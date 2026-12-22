@@ -26,17 +26,34 @@ It is not investment advice and never emits buy or sell calls. The dashboard say
 
 ## 3. Target and universe
 
-**Primary target [DECIDE: confirm]:** direction of the next earnings surprise (beat, in line, miss) versus the
-consensus EPS estimate, for each company-quarter.
-**Secondary target:** the 5-trading-day return after the earnings release, market-adjusted against a sector ETF.
+**Primary target (decided 2026-12-22): an EPS-based surprise proxy, not consensus.** Consensus EPS estimates are not
+free point-in-time, so the target is the standardized unexpected earnings (SUE) of each company-quarter:
+
+    SUE = (EPS_q - EPS_{q-4}) / std(EPS_k - EPS_{k-4}) over the prior 8 quarters
+
+that is, how far this quarter's EPS moved from the same quarter a year earlier, in units of that company's own recent
+variability. The label is the sign class: `up` (SUE > +0.5), `flat` (within 0.5) or `down` (SUE < -0.5). The thresholds
+are fixed here before any data is looked at and are not tuned.
+
+- **Name it honestly.** This is a seasonal-random-walk surprise, a standard academic measure. It is **not** a beat or
+  miss against analyst consensus, and no document, dashboard or CV line may call it that.
+- **Source.** GAAP diluted EPS from EDGAR XBRL company facts, using the value as first filed (the `filed` date is the
+  point-in-time stamp) and never a later restated value. GAAP is used because adjusted EPS is not standardized across
+  companies; the cost is noise from one-off items, which the README must note.
+- **History needed.** At least 12 quarters of EPS per company (4 for the lag plus 8 for the variability window).
+- **Foreign private issuers.** SKHY has SEC filings only since 2026 and reports in KRW under K-IFRS; SPOT reports in
+  EUR under IFRS with quarterly figures in 6-K press releases. Unless a quarterly EPS history is sourced and its first
+  publication dates are recorded, SKHY and SPOT are evaluated on the secondary target only in v1.
+- **PRGS** is on the secondary target only this quarter (see the pre-announcement note below).
+
+**Secondary target:** the 5-trading-day return after the earnings release, market-adjusted against a sector ETF. It
+needs only prices and the release timestamp, so it applies to every name.
 
 Rationale: both are checkable, each company produces a new data point every quarter, and filings plus alternative data
-are plausible inputs.
+are plausible inputs. Reporting both guards against a conclusion that depends on one definition of "surprise".
 
-**Data caveat to resolve first [DECIDE]:** consensus EPS estimates are not free point-in-time. Options: (a) use a free
-source and document its limits, (b) define "surprise" as reported EPS versus the same quarter last year or versus the
-trailing average (a weaker, fully free proxy), (c) use only the 5-day return target. Pick before building the model.
-Do not silently fall back.
+**Baselines for these targets.** For the SUE class: always predict the most common class in the training window, and
+"same class as last quarter". For the return: predict zero excess return, and the sign of last quarter's reaction.
 
 **Universe (v1, decided 2026-12-22):** 11 evaluated names in technology, media and telecom. Small enough that every
 feature can be inspected by hand.
@@ -200,7 +217,7 @@ Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 
 ## 12. Open decisions
 
-- [ ] Prediction target and the consensus-EPS fallback (section 3)
+- [x] Prediction target (decided 2026-12-22, section 3): SUE proxy from GAAP diluted EPS, plus the 5-day excess return
 - [x] Universe list (v1 decided 2026-12-22, section 3). Remaining: re-check the estimated earnings dates when companies announce them
 - [ ] Price data provider
 - [ ] Model id and cost cap
