@@ -38,8 +38,48 @@ source and document its limits, (b) define "surprise" as reported EPS versus the
 trailing average (a weaker, fully free proxy), (c) use only the 5-day return target. Pick before building the model.
 Do not silently fall back.
 
-**Universe:** about 12 liquid US TMT names with earnings in the 4 to 8 weeks after the build starts [DECIDE: list].
-Keep it small so every feature can be inspected by hand.
+**Universe (v1, decided 2026-12-22):** 11 evaluated names in technology, media and telecom. Small enough that every
+feature can be inspected by hand.
+
+| Ticker | Company | Filing forms | Earnings date |
+|---|---|---|---|
+| NFLX | Netflix | 10-Q, 10-K, 8-K | 2027-01-21 (announced) |
+| PRGS | Progress Software | 10-Q, 10-K, 8-K | 2027-01-19 (announced; see the pre-announcement note below) |
+| CMCSA | Comcast | 10-Q, 10-K, 8-K | 2027-01-28 (announced 2026-12-17) |
+| MSFT | Microsoft | 10-Q, 10-K, 8-K | about 2027-01-27 or 28 (estimate; last year 01-28) |
+| META | Meta Platforms | 10-Q, 10-K, 8-K | about 2027-01-27 or 28 (estimate; announces about two weeks ahead) |
+| SKHY | SK hynix (Nasdaq ADR, listed 2026-07-10) | 20-F, 6-K (foreign private issuer; KRW, K-IFRS) | about 2027-01-28 (estimate) |
+| VZ | Verizon | 10-Q, 10-K, 8-K | about 2027-01-29 (estimate; one calendar says 01-26) |
+| AMD | AMD | 10-Q, 10-K, 8-K | about 2027-02-02 or 03 (estimate) |
+| FOXA | Fox Corporation (Class A) | 10-Q, 10-K, 8-K | about 2027-02-03 (estimate; one calendar says 02-10) |
+| SPOT | Spotify | 20-F, 6-K (foreign private issuer, Luxembourg; EUR, IFRS; 20-F confirmed for FY2018 to FY2025) | about 2027-02-09 (estimate) |
+| NVDA | NVIDIA | 10-Q, 10-K, 8-K | about 2027-02-24 (estimate; just past the 8-week window) |
+
+Dates last checked 2026-12-22 against third-party calendars and company releases. "Announced" means the company
+published it. "Estimate" means a calendar projection from past patterns, not a company statement. Re-check each estimate
+against the company's investor-relations page once the company announces, and before a name enters a run.
+
+**PRGS pre-announcement.** On 2026-12-17 Progress released preliminary Q4 and FY2026 results (revenue about $288M versus
+guidance of $297M to $305M, a miss). The full report on 2027-01-19 will mostly confirm numbers already public, so the
+earnings-surprise target for this quarter is largely resolved before the event and is not a clean test. For PRGS this
+quarter, use only the 5-day-return target, or exclude it from the surprise metrics and say so. The pre-announcement is
+itself a filing (8-K) and a useful fixture for the brief agent.
+
+**Display-only, outside every evaluation: ANT (Anthropic).** Listed on Nasdaq on 2026-11-19, so it has no earnings
+history, no consensus history and no backtest. It appears on the dashboard and in the forward log only, and is labelled
+as such. Disclosure: the filing-brief agent runs on Claude, which is made by Anthropic, so briefs for ANT are produced
+by the issuer's own model family. Label them that way, and do not use ANT in any reported result.
+
+**Phase 2 cohort (not built in v1): COST, CVX, JEF.** Added only after v1 is working, evaluated separately, with the
+question "does the approach generalize beyond TMT?" stated here in advance so a good result is not a cherry-picked
+addition. These names need sector-specific features, which is why they wait.
+
+**Dropped: BRK-A.** Not TMT, and GAAP earnings are dominated by investment gains, which fits an earnings-surprise
+target poorly.
+
+**Known limits of the universe.** NVDA, AMD, SKHY, MSFT and META share the AI trade, so the effective sample is smaller
+than 11 and results must say so. SKHY has SEC filings only since 2026 and files different forms from the rest. PRGS is a
+small cap with thin coverage, so alt-data signal is expected to be weak.
 
 ## 4. Architecture
 
@@ -95,7 +135,7 @@ Rules, enforced in code:
 
 | Source | Use | Point-in-time? | Notes |
 |---|---|---|---|
-| SEC EDGAR | 10-Q, 10-K, 8-K, earnings releases | Yes (acceptance timestamp) | Free. Identifying User-Agent required, at most 10 requests per second |
+| SEC EDGAR | 10-Q, 10-K, 8-K, earnings releases; 20-F and 6-K for foreign private issuers (SKHY, SPOT) | Yes (acceptance timestamp) | Free. Identifying User-Agent required, at most 10 requests per second. The client must handle both form families |
 | Prices | Returns, sector ETF | Yes | Free source with split and dividend adjustment; document the provider [DECIDE] |
 | Google Trends | Search interest | Partly | Unofficial, rate-limited, values are re-scaled per query; store raw pulls with the date retrieved |
 | News | Tone and events | Limited | GDELT has history; other sources only from the day collection starts |
@@ -161,7 +201,7 @@ Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 ## 12. Open decisions
 
 - [ ] Prediction target and the consensus-EPS fallback (section 3)
-- [ ] Universe list
+- [x] Universe list (v1 decided 2026-12-22, section 3). Remaining: re-check the estimated earnings dates when companies announce them
 - [ ] Price data provider
 - [ ] Model id and cost cap
 - [ ] Public or private repo
