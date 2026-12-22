@@ -153,7 +153,7 @@ Rules, enforced in code:
 | Source | Use | Point-in-time? | Notes |
 |---|---|---|---|
 | SEC EDGAR | 10-Q, 10-K, 8-K, earnings releases; 20-F and 6-K for foreign private issuers (SKHY, SPOT) | Yes (acceptance timestamp) | Free. Identifying User-Agent required, at most 10 requests per second. The client must handle both form families |
-| Prices | Returns, sector ETF | Yes | Free source with split and dividend adjustment; document the provider [DECIDE] |
+| Prices | Returns, sector ETF | Partly | Yahoo Finance via `yfinance` (decided 2026-12-22). Unofficial and free, for research use. Adjusted prices are revised retroactively after splits and dividends, so store each raw pull with its retrieval date and compute returns from stored unadjusted closes plus a corporate-actions table, or from one pull taken after the window closes. Never mix pulls from different dates in one return series |
 | Google Trends | Search interest | Partly | Unofficial, rate-limited, values are re-scaled per query; store raw pulls with the date retrieved |
 | News | Tone and events | Limited | GDELT has history; other sources only from the day collection starts |
 | Job postings | Hiring signal | **No history** | Forward-collected only; first to cut if time is short |
@@ -207,7 +207,21 @@ Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 - `data/` is gitignored except `data/forward_log/`, which is the committed audit trail.
 - Every agent has a fixed prompt file, a JSON output schema and tests that run against stored fixtures, so tests
   never need a network or an API key.
-- Model: Claude via the Anthropic API [DECIDE: model id and per-run cost cap].
+- Models (decided 2026-12-22), Claude via the Anthropic API, three tiers set by environment variable so no model id is
+  hard-coded in the code:
+
+  | Tier | Model id | Env var | Used for |
+  |---|---|---|---|
+  | Supervisor | `claude-opus-5-5` | `MODEL_ORCHESTRATOR` | Orchestrator: plans each run, assigns work, reconciles subagent outputs, decides what to re-run, writes the cross-stock synthesis. Few calls |
+  | Subagents | `claude-sonnet-5-5` | `MODEL_SUBAGENT` | Filing brief agent, alt-data and news agent: structured extraction and summarization with cited claims |
+  | Routing and volume | `claude-haiku-5-5` | `MODEL_ROUTER` | Classifying filings and sections, routing items to the right agent, first-pass triage of headlines and postings, any high-volume low-judgment step |
+
+- Escalate a task up a tier only when a cheaper tier fails its tests on stored fixtures, and record why. Do not default
+  upward.
+- **The verifier is code, not a model.** The quote check, the point-in-time check and the schema validation never call
+  an LLM, so no tier can talk its way past them.
+- Per-run cost cap: `LLM_COST_CAP_USD`, default 5, enforced before each call from a running token count. A run that
+  would exceed it stops and reports, never degrades silently to a cheaper tier.
 
 ## 11. Honesty rules for the README and any CV or letter that cites this project
 
@@ -219,6 +233,6 @@ Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 
 - [x] Prediction target (decided 2026-12-22, section 3): SUE proxy from GAAP diluted EPS, plus the 5-day excess return
 - [x] Universe list (v1 decided 2026-12-22, section 3). Remaining: re-check the estimated earnings dates when companies announce them
-- [ ] Price data provider
-- [ ] Model id and cost cap
+- [x] Price data provider: Yahoo Finance via yfinance (section 6)
+- [x] Model tiers: Opus supervisor, Sonnet subagents, Haiku routing and volume (section 10). Cost cap defaults to $5 per run and can be revised after the first real run
 - [ ] Public or private repo
