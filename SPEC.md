@@ -40,6 +40,14 @@ are fixed here before any data is looked at and are not tuned.
 - **Source.** GAAP diluted EPS from EDGAR XBRL company facts, using the value as first filed (the `filed` date is the
   point-in-time stamp) and never a later restated value. GAAP is used because adjusted EPS is not standardized across
   companies; the cost is noise from one-off items, which the README must note.
+- **Stock splits.** A first-filed EPS sits on the share basis at its filing date, so a split makes quarters before and
+  after it incomparable. A live check on Netflix's 10-for-1 split (2025-11-17) showed it: Q2 2025 read 7.19 against
+  0.80 a year later, and a derived Q4 came out at -17.14. The code therefore requires an explicit split table
+  (`splits=`, no default) and puts every value on the share basis of the target's filing date, using only splits
+  effective by then. The derived Q4 first puts Q1 to Q3 on the annual filing's basis. The split table comes from the same
+  corporate-actions source as the price data (section 6). `splits=[]` means "asserted none", never "unknown".
+- **GAAP noise is real.** For example, Meta's Q3 2025 diluted EPS of 1.05 against 3.83 a year later reflects a
+  one-off tax item, so SUE on GAAP EPS can swing on items unrelated to the business. Keep the README's caveat.
 - **History needed.** At least 12 quarters of EPS per company (4 for the lag plus 8 for the variability window).
 - **Foreign private issuers.** SKHY has SEC filings only since 2026 and reports in KRW under K-IFRS; SPOT reports in
   EUR under IFRS with quarterly figures in 6-K press releases. Unless a quarterly EPS history is sourced and its first
