@@ -146,11 +146,39 @@ small cap with thin coverage, so alt-data signal is expected to be weak.
 An "agent" here is an LLM step with a fixed input, a structured JSON output, and a verifier. It is not a free-running
 loop. Each agent must earn its place by producing one structured, timestamped feature set that code can check.
 
-**Framework (decided 2026-12-22): LangGraph.** Each run is a LangGraph `StateGraph` over a typed state. Nodes are plain
-Python functions (route, brief, verify, repair, diff, emit), and conditional edges carry the control flow, including
-the single repair round and the stop on the cost cap. The supervisor is a node on the top model tier, added after the
-sub-agents work. The LLM is reached only through a small `LLMClient` interface, so graph nodes and tests never touch a
-vendor SDK directly, and a fake client drives every test offline.
+**Framework (decided 2026-12-22): LangGraph.** Every agent in this project is a node or a subgraph of one LangGraph
+`StateGraph` over a typed state. Nodes are plain Python functions, and conditional edges carry the control flow. The
+LLM is reached only through a small `LLMClient` interface, so graph nodes and tests never touch a vendor SDK directly,
+and a fake client drives every test offline.
+
+**Graph structure.** The shape is fixed now, even though the nodes are built in the order of section 9. Unbuilt nodes
+exist as stubs that pass state through, so the graph always runs end to end.
+
+```
+START
+  └─► supervisor.plan            (top tier)  choose names and sources for this run, set the budget
+        └─► fan out per ticker (LangGraph Send, parallel)
+              ├─► FILINGS AGENT (subgraph)
+              │     route (router tier + regex) ─► brief (mid tier) ─► verify (code)
+              │       ─► repair once if claims were rejected (mid tier) ─► verify (code)
+              │       ─► diff vs previous filing (code) ─► summarize diff (mid tier) ─► verify (code)
+              └─► ALT-DATA AGENT (subgraph)
+                    collect trends, news, jobs (code, timestamped) ─► triage (router tier)
+                      ─► brief (mid tier) ─► verify (code)
+        └─► join ─► feature store (code, point-in-time guard) ─► score (code, the transparent model)
+              └─► supervisor.reconcile (top tier)  cross-check features against each other and the score,
+                  flag conflicts, request at most one targeted re-run
+                    └─► emit (code)  forward log, dashboard data, run report ─► END
+```
+
+- **Agents are subgraphs.** The filings agent and the alt-data agent each own their nodes, state and tests, and the
+  supervisor treats each as one unit.
+- **Code nodes versus model nodes.** Verify, diff, collect, the feature store, the score and emit never call an LLM.
+  Only route, brief, repair, summarize, triage and the two supervisor nodes do.
+- **Budget guard.** Every model node goes through one budget check. A conditional edge sends the run to a report-and-stop
+  exit when the cost cap would be exceeded, so no node can overspend or degrade silently.
+- **Why the supervisor is not first.** It needs real sub-agent outputs to reconcile, so it is built last. Its place in
+  the graph is reserved from the start.
 
 ## 5. Citation contract (build this first)
 
