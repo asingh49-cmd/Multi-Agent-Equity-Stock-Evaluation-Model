@@ -19,6 +19,10 @@ class LLMOutputError(RuntimeError):
     """The model returned something that is not valid JSON for the requested call."""
 
 
+class LLMUnavailable(RuntimeError):
+    """The provider kept refusing or failing after every retry (overload, rate limit, outage)."""
+
+
 class ModelUnavailable(RuntimeError):
     """A configured model id is not usable with this key."""
 
@@ -75,7 +79,7 @@ class Models:
 
 
 class GeminiClient:
-    def __init__(self, api_key: str | None = None, *, retries: int = 3):
+    def __init__(self, api_key: str | None = None, *, retries: int = 5):
         from google import genai  # imported here so tests and offline use never need the SDK
 
         key = api_key or os.environ.get("GEMINI_API_KEY")
@@ -117,9 +121,11 @@ class GeminiClient:
                 break
             except Exception as exc:  # the SDK raises several types for 429 and 5xx
                 last = exc
-                if attempt == self._retries or not _retryable(exc):
+                if not _retryable(exc):
                     raise
-                time.sleep(2**attempt)
+                if attempt == self._retries:
+                    raise LLMUnavailable(f"{model}: still failing after {self._retries} retries: {exc}") from exc
+                time.sleep(min(2 ** (attempt + 1), 30))
         else:  # pragma: no cover
             raise RuntimeError("unreachable") from last
 

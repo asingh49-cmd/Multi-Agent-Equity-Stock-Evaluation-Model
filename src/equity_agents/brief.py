@@ -24,7 +24,7 @@ from equity_agents.citations import (
     normalize_whitespace,
     verify_claim,
 )
-from equity_agents.llm import LLMClient, LLMOutputError, Models
+from equity_agents.llm import LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.pricing import BudgetExceeded
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
@@ -132,7 +132,7 @@ def build_filings_graph(client: LLMClient, models: Models):
             res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
         except BudgetExceeded as exc:
             return {"stopped_on_budget": True, "errors": [*state.get("errors", []), f"budget: {exc}"]}
-        except LLMOutputError as exc:
+        except (LLMOutputError, LLMUnavailable) as exc:
             return {"raw_claims": [], "guidance_raw": {}, "errors": [*state.get("errors", []), str(exc)]}
         return {"raw_claims": list(res.data.get("claims", [])), "guidance_raw": res.data.get("guidance", {})}
 
@@ -168,7 +168,7 @@ def build_filings_graph(client: LLMClient, models: Models):
         except BudgetExceeded as exc:
             errors = [*state.get("errors", []), f"budget: {exc}"]
             return {"repair_done": True, "stopped_on_budget": True, "errors": errors}
-        except LLMOutputError as exc:
+        except (LLMOutputError, LLMUnavailable) as exc:
             return {"repair_done": True, "errors": [*state.get("errors", []), str(exc)]}
         # Keep the claims that already passed, add the repaired ones, and verify the union once more.
         kept = [e["claim"] for e in state["verified"]]
@@ -217,6 +217,7 @@ def build_filings_graph(client: LLMClient, models: Models):
             "vendor": "google-gemini",
             "repair_used": bool(state.get("repair_done")),
             "stopped_on_budget": bool(state.get("stopped_on_budget")),
+            "errors": list(state.get("errors", [])),
         }
         return {"brief": brief_out}
 

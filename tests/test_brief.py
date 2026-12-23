@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from fakes import FakeClient
 
 from equity_agents.brief import build_filings_graph, prompt_hash
-from equity_agents.llm import BudgetedClient, Models
+from equity_agents.llm import BudgetedClient, LLMUnavailable, Models
 from equity_agents.pricing import BudgetGuard
 
 TEXT = (
@@ -160,3 +160,17 @@ def test_oversized_text_is_truncated_and_noted():
 
 def test_prompt_hash_is_stable_and_short():
     assert prompt_hash() == prompt_hash() and len(prompt_hash()) == 12
+
+
+def test_a_provider_outage_is_recorded_and_the_run_finishes_with_an_empty_brief():
+    out = build_filings_graph(FakeClient([LLMUnavailable("503 high demand")]), MODELS).invoke(state())
+    assert out["brief"]["claims"] == []
+    assert any("503" in e for e in out["brief"]["errors"])
+
+
+def test_an_outage_during_repair_keeps_the_claims_that_already_passed():
+    bad = {**GOOD, "claim": "Invented", "quote": "not in the filing"}
+    out = build_filings_graph(FakeClient([reply([GOOD, bad]), LLMUnavailable("503")]), MODELS).invoke(state())
+    brief = out["brief"]
+    assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
+    assert any("503" in e for e in brief["errors"])
