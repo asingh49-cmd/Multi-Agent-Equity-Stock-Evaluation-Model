@@ -510,7 +510,7 @@ all from free daily data, which decides whether paying for anything is worth it.
 
 ## 2026-12-24 (later): the reaction-size result
 
-Run once, exactly as pre-registered (commit `9c464bf`; code in `ae39ad4`, committed before this run). The dataset was
+Run once, exactly as pre-registered (commit `9498648`; code in `cc48a32`, committed before this run). The dataset was
 rebuilt first so the price pulls carry volume. **The SUE and return results above are identical to the digit after the
 re-pull**, so Yahoo's revisions did not move anything that mattered.
 
@@ -582,7 +582,7 @@ existing one, and no claim is made until forward releases are graded.
 
 ## 2026-12-24 (later still): the tree-model result
 
-Run once, as pre-registered (`077bd2b`; code committed in `9f60834` before this run), on the same saved dataset as the
+Run once, as pre-registered (`ce3f005`; code committed in `6735fa0` before this run), on the same saved dataset as the
 linear models: 258 SUE rows, 258 return rows, 259 size rows, 30 to 31 quarters. Hyper-parameters were not touched.
 Every verdict below uses the 99% interval; positive means the model is better.
 
