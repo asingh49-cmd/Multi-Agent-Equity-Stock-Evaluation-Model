@@ -104,8 +104,10 @@ itself a filing (8-K) and a useful fixture for the brief agent.
 
 **Display-only, outside every evaluation: ANT (Anthropic).** Listed on Nasdaq on 2026-11-19, so it has no earnings
 history, no consensus history and no backtest. It appears on the dashboard and in the forward log only, and is labelled
-as such. Disclosure: the filing-brief agent runs on Claude, which is made by Anthropic, so briefs for ANT are produced
-by the issuer's own model family. Label them that way, and do not use ANT in any reported result.
+as such. Do not use ANT in any reported result. (Superseded 2026-12-22: the brief agent was first going to run on
+Claude, which Anthropic makes, so ANT briefs would have been written by the issuer's own model family. The project now
+uses Gemini, which removes that particular conflict. Every brief still records its model vendor and id, so the
+provenance is visible whichever model wrote it.)
 
 **Phase 2 cohort (not built in v1): COST, CVX, JEF.** Added only after v1 is working, evaluated separately, with the
 question "does the approach generalize beyond TMT?" stated here in advance so a good result is not a cherry-picked
@@ -143,6 +145,12 @@ small cap with thin coverage, so alt-data signal is expected to be weak.
 
 An "agent" here is an LLM step with a fixed input, a structured JSON output, and a verifier. It is not a free-running
 loop. Each agent must earn its place by producing one structured, timestamped feature set that code can check.
+
+**Framework (decided 2026-12-22): LangGraph.** Each run is a LangGraph `StateGraph` over a typed state. Nodes are plain
+Python functions (route, brief, verify, repair, diff, emit), and conditional edges carry the control flow, including
+the single repair round and the stop on the cost cap. The supervisor is a node on the top model tier, added after the
+sub-agents work. The LLM is reached only through a small `LLMClient` interface, so graph nodes and tests never touch a
+vendor SDK directly, and a fake client drives every test offline.
 
 ## 5. Citation contract (build this first)
 
@@ -227,14 +235,25 @@ Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 - `data/` is gitignored except `data/forward_log/`, which is the committed audit trail.
 - Every agent has a fixed prompt file, a JSON output schema and tests that run against stored fixtures, so tests
   never need a network or an API key.
-- Models (decided 2026-12-22), Claude via the Anthropic API, three tiers set by environment variable so no model id is
-  hard-coded in the code:
+- Models (revised 2026-12-22 from Claude to Gemini), Google Gemini API through the `google-genai` SDK, key in
+  `GEMINI_API_KEY`. Three tiers set by environment variable, with **no model id in the code or in this file**: Gemini
+  model names and availability change often and the sources disagree, so the ids are read from `.env` and checked
+  against the key's live model list (`models.list`) at startup. A configured id the key cannot use stops the run with a
+  clear error and never falls back silently.
 
-  | Tier | Model id | Env var | Used for |
-  |---|---|---|---|
-  | Supervisor | `claude-opus-5-5` | `MODEL_ORCHESTRATOR` | Orchestrator: plans each run, assigns work, reconciles subagent outputs, decides what to re-run, writes the cross-stock synthesis. Few calls |
-  | Subagents | `claude-sonnet-5-5` | `MODEL_SUBAGENT` | Filing brief agent, alt-data and news agent: structured extraction and summarization with cited claims |
-  | Routing and volume | `claude-haiku-5-5` | `MODEL_ROUTER` | Classifying filings and sections, routing items to the right agent, first-pass triage of headlines and postings, any high-volume low-judgment step |
+  | Tier | Env var | Used for |
+  |---|---|---|
+  | Supervisor (top tier) | `MODEL_ORCHESTRATOR` | Orchestrator: plans each run, assigns work, reconciles subagent outputs, decides what to re-run, writes the cross-stock synthesis. Few calls |
+  | Subagents (mid tier) | `MODEL_SUBAGENT` | Filing brief agent, alt-data and news agent: structured extraction and summarization with cited claims |
+  | Routing and volume (lowest tier) | `MODEL_ROUTER` | Classifying filings and sections, routing items to the right agent, first-pass triage of headlines and postings, any high-volume low-judgment step |
+
+- **Free versus paid tier.** Google says free-tier content may be used to improve its products and paid-tier content
+  is not. Only public SEC filings, public prices and public web data are sent, never personal data, but prefer a paid
+  key for any run whose output is kept, and never put anything private in a prompt. Free-tier rate limits are low and
+  will slow the larger filings.
+- **Thinking tokens are billed.** Gemini reasoning ("thinking") tokens count toward output cost. The cost cap counts
+  them, from the usage metadata of each response, and the price table lives in config and carries the date it was
+  last checked, because rates change.
 
 - Escalate a task up a tier only when a cheaper tier fails its tests on stored fixtures, and record why. Do not default
   upward.
@@ -254,5 +273,7 @@ Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 - [x] Prediction target (decided 2026-12-22, section 3): SUE proxy from GAAP diluted EPS, plus the 5-day excess return
 - [x] Universe list (v1 decided 2026-12-22, section 3). Remaining: re-check the estimated earnings dates when companies announce them
 - [x] Price data provider: Yahoo Finance via yfinance (section 6)
-- [x] Model tiers: Opus supervisor, Sonnet subagents, Haiku routing and volume (section 10). Cost cap defaults to $5 per run and can be revised after the first real run
+- [x] Model tiers: top, mid and lowest tier by role (section 10), vendor changed from Claude to Gemini on 2026-12-22. Cost cap defaults to $5 per run and can be revised after the first real run
+- [x] Orchestration framework: LangGraph (section 4)
+- [ ] Gemini model id for each tier: pick from the key's live model list once the key is in `.env`
 - [ ] Public or private repo
