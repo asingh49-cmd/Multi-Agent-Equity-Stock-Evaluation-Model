@@ -324,8 +324,11 @@ any feature not public, or not yet fetched, at the cutoff.
 - Progress's 10-K diff had 41 changes and only 30 were ever offered to the model. The cap is now 60 (ten batches); a diff
   with more lists the rest as undescribed.
 
-**After those fixes** (`evals/run_brief.py`, 3 repeats): 10 of 10 gold facts in all three, 0 rejected claims in all three,
-$0.16 for the three. The prompt change was checked against recall before it was kept.
+**After those fixes**, 3 repeats each. `evals/run_brief.py`: 10 of 10 gold facts in all three, 0 rejected claims in all
+three, $0.16 for the three. `evals/run_headline.py`: all 4 headline figures present in 3 of 3 SK hynix runs and 3 of 3
+Progress runs (the coverage step requested 4 or 5 rows for Progress and 1 for SK hynix, and none of its claims was
+rejected this time), $0.28. The prompt change was checked against recall before it was kept. Six runs of one prompt is
+still a small sample, and the row labels the coverage step looks for were fitted on these same filings.
 
 **Not covered.** Two tickers live. The foreign-filer path through `run` is a skip, not a run. The fan-out has been
 exercised with two or three tickers; its behavior with eleven (EDGAR rate, thread count, cost) has not been measured. The
