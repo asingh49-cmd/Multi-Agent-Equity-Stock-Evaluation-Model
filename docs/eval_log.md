@@ -411,3 +411,53 @@ the author's, the sets are small, and the planted flaws are easy.
 $9.00 out the user gave for 3.5 and marks 3.6 unverified, so judged costs print as estimates. Without any price the judge
 is skipped by design, which is why an entry was needed at all. Read the real rate from the billing dashboard and correct
 `PRICES` and `UNVERIFIED_PRICE_MODELS`.
+
+## 2026-12-23 (evening): the first model and its backtest
+
+`python -m equity_agents model backtest` costs nothing and calls no model. Setup, all fixed in code before the first run:
+four signals (last SUE, mean of the last four SUEs, last 5-day excess return, 20-day stock-minus-ETF drift), a softmax
+regression for the SUE class and a ridge regression for the return, both L2 = 1.0, one fit per calendar quarter on rows
+whose labels were already known, at least 40 usable training rows and 30 with complete signals. One model, one feature
+set, one run: 4 features tried, 0 tuned. The point-in-time guard rejected 0 signals (it must be 0).
+
+**What it found** (258 SUE rows and 258 return rows scored, 31 quarters, 9 names; intervals resample whole quarters):
+
+| | model | baseline | model minus baseline (95% CI) | reading |
+|---|---|---|---|---|
+| SUE class accuracy | 55.4% | 59.7% same class as last quarter | -4.3 pts (-12.1 to +3.9) | not distinguishable |
+| | | 46.1% most common class | +9.3 pts (+2.0 to +17.1) | beats |
+| Rank correlation with realised SUE, mean over quarters | +0.325 | +0.358 ranking by last SUE alone | -0.033 (-0.120 to +0.064) | not distinguishable |
+| 5-day return, absolute error | 6.38% | 6.15% predict zero | -0.22 pts (-0.40 to -0.06) | worse |
+| Sign of the 5-day return | 47.7% | 51.9% sign of last reaction | -4.3 pts (-13.5 to +5.0) | not distinguishable |
+
+**Reading it.** The score does rank companies by how their next SUE comes out (+0.33), and that signal is persistence:
+ranking by last quarter's SUE alone does as well (+0.36). The model adds nothing the one-line baseline does not already
+have. It also never predicts `down` (1 of 258 predictions), so its accuracy is the weaker reading and the ranking is the
+fairer one. The return model is slightly worse than predicting zero, which is what fitting noise looks like. I did not
+change the signals, the regularisation or the thresholds after seeing this, because that would be tuning on the result;
+any new variant must be declared as a new try and counted.
+
+**One thing I added after seeing the first run, and why.** The first run reported the model's rank correlation (+0.325)
+with no comparator, which cannot be read: SUE persistence is well known and would produce a positive number by itself. I
+added the paired "ranking by last SUE alone" comparison and re-ran. The model, its settings and the data did not change;
+the numbers above are identical to the first run's. The comparator was chosen after the result was in view, so treat that
+row as exploratory.
+
+**What this does not show.**
+- It is a reconstruction. Prices and filings were fetched on 2026-12-23, after every event, and Yahoo revises history.
+  The guard checks only when each signal became public. The forward log is the test that cannot be reconstructed.
+- About nine names that share market weeks and the AI trade. The effective sample is smaller than 258.
+- GAAP EPS one-offs add noise to every SUE. Four signals is a small model; "no edge here" does not mean no edge exists.
+- Nothing here says anything about a dashboard-worthy ranking: the honest summary is that a transparent model built from
+  these filings and prices did not beat persistence.
+
+**Defect found by the tests while building this.** A row released after the log time but carrying an earlier-stamped 10-Q
+was counted as training data, because only "label known" was checked and not "release happened". It cannot occur on live
+data, but the guard now requires both, in `scoring.py` and in `splits.walk_forward`, each with a test.
+
+**Forward log.** Built and tested, and a live dry run (`forward log --dry-run`) scored the nine names from fresh data:
+AMD ranked first and PRGS last, with SKHY and SPOT skipped for having no rows. **Nothing has been written to the log
+yet.** The log starts when someone decides it should, and its value is the hours-before-the-release timestamps, so it
+should be run before each release. It needs about 30 graded releases before any reading means anything; at roughly nine
+a quarter that is a year.
+

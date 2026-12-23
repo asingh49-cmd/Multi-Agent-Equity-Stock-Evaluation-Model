@@ -24,6 +24,11 @@ class Feature:
     available_at: datetime  # when that filing became public (SEC acceptance time)
     retrieved_at: datetime
     llm_derived: bool
+    # True when the feature was rebuilt from data fetched after the time it describes (every backtest feature). Its
+    # ``available_at`` is still when the information became public, but ``retrieved_at`` is later than the
+    # prediction time by construction, so only ``available_at`` can be checked. A forward feature is never
+    # reconstructed: it was fetched before the event, and both stamps count.
+    reconstructed: bool = False
 
     def __post_init__(self):
         for stamp in (self.available_at, self.retrieved_at):

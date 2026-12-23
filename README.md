@@ -6,9 +6,11 @@ a small universe of stocks, and an interactive dashboard shows the ranking, the 
 model has performed.
 
 > **Status: early build.** Two agents work: one writes a cited brief from an earnings filing (8-K, 6-K) and one
-> describes the changes between two years' risk factors (10-K). Everything else in [SPEC.md](SPEC.md) (the ranking
-> model, alt-data agent, dashboard) is not built. No performance numbers are reported until a backtest or forward test
-> has produced them; what has been measured so far, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
+> describes the changes between two years' risk factors (10-K). A dataset of earnings events, a transparent model with
+> a walk-forward backtest, and an append-only forward-test log are built. **The backtest does not show the model beating
+> a simple baseline** (last quarter's SUE class), and its return model is no better than predicting zero; the forward
+> log has no graded results yet. Not built: the alt-data agent, the dashboard, and scoring inside the run graph. What has
+> been measured, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
 
 **This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
 
@@ -68,6 +70,10 @@ python -m equity_agents run   --tickers PRGS,NFLX [--judge | --judge-bulk] [--ru
                               [--cap 2] [--out report.json] [--trace]
 python -m equity_agents dataset build  [--tickers NFLX,MSFT] [--since 2017-01-01]
 python -m equity_agents dataset report [--path data/datasets]
+python -m equity_agents model backtest
+python -m equity_agents forward log [--dry-run]     # score the universe now and append it to the log
+python -m equity_agents forward grade               # grade entries whose earnings release now has an outcome
+python -m equity_agents forward report              # graded results so far; checks the log's hash chain
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
@@ -88,6 +94,17 @@ python -m equity_agents dataset report [--path data/datasets]
   release marker for 6-K filers). Rows with two earnings releases in one quarter are kept but excluded from scoring.
   Excess returns before mid-2018 are empty for NFLX, META, CMCSA, FOXA and VZ, because their sector ETF (XLC) did not
   exist yet. Read `docs/eval_log.md` for what the table does and does not show before quoting any number from it.
+- `model backtest` fits a transparent model per quarter on four code-only signals (last SUE, mean of the last four SUEs,
+  last reaction, 20-day drift against the sector ETF) and scores it walk-forward against the naive baselines, on the same
+  rows, with intervals that resample whole quarters. Nothing is tuned. **Read the result in `docs/eval_log.md` before
+  quoting anything: on this data the model does not beat "same class as last quarter", and the return model is no better
+  than predicting zero.** It is a reconstruction (data fetched after the events); the forward log is the real test.
+- `forward log` scores the universe from data fetched at that moment and appends one entry per name to
+  `data/forward_log/log.jsonl`: the score (P(up) minus P(down)), the rank, the signals with their timestamps, the model
+  id, and the baselines' own predictions. Entries are hash-chained, so editing or removing one is detected and further
+  writes are refused. `forward grade` adds outcomes to a separate file once a release has resolved, and `forward report`
+  says how many releases are graded and whether that is enough to read anything (below 30, it says it is not). Run
+  `forward log --dry-run` first to look. Logging is not scheduled: run it before each release, ideally weekly.
 - `--judge` adds the faithfulness flag: a second model checks each claim against its quote and marks doubtful ones
   `REVIEW`. It is a flag, never a gate. The code verifier (the quote exists, its numbers match) is the only hard gate.
 - Every run prints its cost against the cap, notes any model whose price is not confirmed, and notes any call the API
@@ -105,7 +122,8 @@ python -m equity_agents dataset report [--path data/datasets]
 | `data/datasets/` | The earnings-event table (`earnings_events.json` with its manifest, `.csv` to read by eye). Rebuilt by `dataset build`. |
 | `data/evals/` | Raw output of the eval drivers. |
 | `data/phoenix/` | The local Phoenix trace database, if you run tracing. |
-| `data/forward_log/` | The committed audit trail for the forward test (empty until that exists). |
+| `data/models/` | The last backtest report (`backtest.json`). |
+| `data/forward_log/` | The committed audit trail for the forward test: `log.jsonl` (hash-chained, append-only) and `grades.jsonl`. |
 
 Deleting `data/raw/` is safe for the commands above (filings are fetched again), but it discards the record of when each
 document was first seen, which the point-in-time rules depend on.

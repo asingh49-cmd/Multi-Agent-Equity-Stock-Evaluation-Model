@@ -70,6 +70,12 @@ class TestWalkForward:
             fold = next(f for f in walk_forward(rows, target, min_train=1) if f.test_quarter == "2020Q2")
             assert early in fold.train and late not in fold.train  # known only in April: after the quarter began
 
+    def test_a_row_released_inside_the_test_quarter_is_never_training_data_even_if_its_label_looks_early(self):
+        odd = make_row(released=(2020, 5, 5), eps_filed=date(2020, 3, 1), end_day=date(2020, 3, 2))  # stamps predate it
+        rows = [make_row(released=(2020, 1, 30)), odd, make_row(released=(2020, 5, 20))]
+        fold = next(f for f in walk_forward(rows, "sue", min_train=1) if f.test_quarter == "2020Q2")
+        assert odd not in fold.train and odd in fold.test
+
     def test_unusable_rows_are_in_neither_side(self):
         bad = make_row(released=(2020, 7, 30), n_releases=2, sue_usable=False, return_usable=False)
         folds = walk_forward([*table(), bad], "sue", min_train=2)

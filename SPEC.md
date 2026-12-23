@@ -287,9 +287,27 @@ fixed in code before any result: a release is matched to the latest quarter that
 most 110; a quarter with two Item 2.02 releases is kept but excluded from both targets; only simple ratios from the price
 source count as share splits (spin-off adjustments do not); a training row counts only once its label was known when the
 test quarter began; at least 40 training rows before a fold is scored. SKHY and SPOT are not built (no automatic
-release marker for 6-K filers). The model and the forward-test log (step 3) are not built, so no score or ranking
-exists. `baselines.py` scores the naive baselines of section 3 walk-forward; see `docs/eval_log.md` for the numbers and
+release marker for 6-K filers). `baselines.py` scores the naive baselines of section 3 walk-forward; see `docs/eval_log.md` for the numbers and
 their limits.
+
+Step 3 is built (2026-12-23): `signals.py`, `model.py`, `backtest.py`, `forward.py`, `scoring.py`, with the commands
+`model backtest` and `forward log|grade|report`. Decisions I made where this file was silent, open to review:
+
+- **The score** is `P(up) - P(down)` from a softmax regression on the SUE class (-1 to +1); names are ranked by it. The
+  5-day return model's prediction is logged and ranked too, but is a record, not a recommendation.
+- **Four signals, all code-only, fixed before any result:** last SUE, mean of the last four SUEs, last 5-day excess return,
+  and 20-day stock-minus-ETF drift up to the last public close. Regularisation is fixed at L2 = 1.0, and nothing is tuned.
+  The report states the number of features tried.
+- **Backtest signals are reconstructed.** Filings and prices were fetched after the events, so a backtest signal cannot
+  satisfy "retrieved before t". The guard checks `published_at` for it (as section 7's second sentence says), flags it
+  `reconstructed`, and the backtest is reported as a reconstruction. Forward signals are never reconstructed: both stamps
+  count, and a signal fetched after the log time is refused.
+- **A fixed verdict rule:** a model "beats" a baseline only if the 95% interval of the paired difference, resampled by
+  calendar quarter, is entirely above zero; "worse" if entirely below; otherwise not distinguishable.
+- **The forward log** is a hash-chained JSONL file, append-only in code and in git; grades live in a separate file; a
+  release with two earnings filings is recorded as excluded rather than left waiting. For Progress this is stricter
+  than section 3 (which allows its 5-day return): it excludes both targets for a quarter with a pre-announcement.
+- **Not wired into the run graph:** `score` there is still a stub, and the report says so.
 
 1. **Ingestion and citation layer.** EDGAR client, immutable timestamped store, the citation schema and the
    verbatim-quote verifier, with tests. Build the verifier before any agent.

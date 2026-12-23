@@ -7,6 +7,10 @@ Commands
     run     the whole LangGraph pipeline for several tickers at once (alt-data, score and reconcile are stubs)
     dataset build   the earnings-event table (both targets) from EDGAR and Yahoo Finance; no model call, no cost
     dataset report  the naive baselines on a saved table, scored walk-forward
+    model backtest  the transparent models against those baselines, walk-forward; no model call, no cost
+    forward log     score the universe now and append it to the forward-test log (--dry-run to look first)
+    forward grade   grade logged entries whose earnings release now has an outcome
+    forward report  the graded results so far, and whether the log's hash chain is intact
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -22,10 +26,11 @@ import sys
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+from equity_agents.backtest import format_backtest, run_backtest
 from equity_agents.baselines import baseline_report, format_report
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
@@ -33,6 +38,17 @@ from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, sav
 from equity_agents.diffbrief import build_diff_graph
 from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
 from equity_agents.filings import load_filing_text
+from equity_agents.forward import (
+    ForwardLogError,
+    append_entries,
+    append_grades,
+    format_forward,
+    forward_report,
+    grade_entries,
+    graded_hashes,
+    verify_chain,
+)
+from equity_agents.forward import load as load_forward
 from equity_agents.llm import (
     BudgetedClient,
     GeminiClient,
@@ -41,9 +57,10 @@ from equity_agents.llm import (
     Models,
     ModelUnavailable,
 )
-from equity_agents.prices import Fetcher
+from equity_agents.prices import Fetcher, PricePull, load_pull, sector_etf
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
+from equity_agents.scoring import ScoringError, score_universe
 from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
 from equity_agents.tracing import TracedClient, run_traced_brief
@@ -441,6 +458,91 @@ def cmd_dataset(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_INCOMPLETE if ds.problems else EXIT_OK
 
 
+DEFAULT_SINCE = "2017-01-01"
+
+
+def _stored_pulls(store: RawStore, tickers: set[str]) -> dict[str, PricePull]:
+    pulls: dict[str, PricePull] = {}
+    for sym in sorted(tickers | {sector_etf(t) for t in tickers}):
+        pull = load_pull(store, sym)
+        if pull is None:
+            raise CliError(f"no stored price pull for {sym}; run `python -m equity_agents dataset build` first")
+        pulls[sym] = pull
+    return pulls
+
+
+def cmd_model(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    ds = load_dataset(Path(args.data_dir) / "datasets")
+    store = RawStore(Path(args.data_dir) / "raw")
+    pulls = _stored_pulls(store, {r.ticker for r in ds.rows})
+    built = datetime.fromisoformat(ds.manifest["built_at"])
+    report = run_backtest(ds.rows, pulls, built)
+    out.write("\n".join(format_backtest(report)) + "\n")
+    path = Path(args.data_dir) / "models" / "backtest.json"
+    _write_json(str(path), report)
+    out.write(f"full report written to {path}\n")
+    return EXIT_INCOMPLETE if report["signals"]["guard_rejects"] else EXIT_OK
+
+
+def _fresh_dataset(args: argparse.Namespace, deps: Deps, now: datetime):
+    store = RawStore(Path(args.data_dir) / "raw")
+    kwargs: dict[str, Any] = {"since": date.fromisoformat(DEFAULT_SINCE), "now": now}
+    if deps.prices is not None:
+        kwargs["fetcher"] = deps.prices
+    tickers = [n.ticker for n in UNIVERSE.values() if n.role == EVALUATED]
+    with deps.edgar() as edgar:
+        ds = build_dataset(edgar, store, tickers, **kwargs)
+    return ds, store
+
+
+def _entry_lines(bodies: list[dict]) -> list[str]:
+    scored = sorted((b for b in bodies if not b["skipped"]), key=lambda b: b["rank_sue"])
+    lines = [f"  {'rank':>4} {'name':6} {'score':>7} {'class':6} {'pred 5d excess':>14}  signals"]
+    for b in scored:
+        sig = ", ".join(f"{k}={v:+.2f}" for k, v in b["signals"].items())
+        lines.append(
+            f"  {b['rank_sue']:>4} {b['ticker']:6} {b['score_sue']:>+7.3f} {b['pred_class']:6} "
+            f"{b['pred_excess_return']:>+14.2%}  {sig}"
+        )
+    for b in bodies:
+        if b["skipped"]:
+            lines.append(f"  skipped {b['ticker']}: {b['skipped']}")
+    return lines
+
+
+def cmd_forward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    directory = Path(args.data_dir) / "forward_log"
+    entries, grades = load_forward(directory)
+    problems = verify_chain(entries)
+    if args.action == "report":
+        out.write("\n".join(format_forward(forward_report(entries, grades), problems)) + "\n")
+        return EXIT_INCOMPLETE if problems else EXIT_OK
+    if problems:
+        raise CliError("the forward log's hash chain is broken, so nothing was written: " + "; ".join(problems[:2]))
+    clock = deps.now or (lambda: datetime.now(UTC))
+    ds, store = _fresh_dataset(args, deps, clock())
+    if ds.problems:
+        out.write("\n".join(f"problem: {p}" for p in ds.problems) + "\n")
+        out.write("a name failed to fetch, so the log was not touched (a partial fetch would look like a skip)\n")
+        return EXIT_INCOMPLETE
+    built = datetime.fromisoformat(ds.manifest["built_at"])
+    if args.action == "grade":
+        new = grade_entries(entries, ds.rows, graded_hashes(grades), clock())
+        append_grades(directory, new)
+        out.write(f"graded {len(new)} entr{'y' if len(new) == 1 else 'ies'} this time\n")
+        out.write("\n".join(format_forward(forward_report(entries, [*grades, *new]), problems)) + "\n")
+        return EXIT_OK
+    pulls = _stored_pulls(store, {r.ticker for r in ds.rows})
+    bodies = score_universe(ds.rows, pulls, clock(), dataset_built_at=built)
+    out.write("\n".join(_entry_lines(bodies)) + "\n")
+    if args.dry_run:
+        out.write("dry run: nothing was written\n")
+        return EXIT_OK
+    written = append_entries(directory, bodies)
+    out.write(f"appended {len(written)} entries to {directory / 'log.jsonl'}\n")
+    return EXIT_OK
+
+
 # --- argument parsing ---------------------------------------------------------------------------------------
 
 
@@ -491,6 +593,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--since", default="2017-01-01", help="first release date to include (default 2017-01-01)")
     p.add_argument("--path", help=f"report only: a saved {DATASET_FILE} (default: data/datasets)")
     p.add_argument("--data-dir", default="data", help="where raw pulls and the table are stored (default: data)")
+
+    p = sub.add_parser("model", help="backtest the transparent models against the baselines (no model call, no cost)")
+    p.add_argument("action", choices=["backtest"])
+    p.add_argument("--data-dir", default="data", help="where the saved dataset and price pulls are (default: data)")
+
+    p = sub.add_parser("forward", help="the forward-test log: what the model said before the outcome existed")
+    p.add_argument("action", choices=["log", "grade", "report"])
+    p.add_argument("--dry-run", action="store_true", help="log only: show the scores without writing the log")
+    p.add_argument("--data-dir", default="data", help="holds raw pulls and forward_log/ (default: data)")
     return ap
 
 
@@ -502,9 +613,19 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
     if getattr(args, "runs", 1) < 1:
         sys.stderr.write("error: --runs must be at least 1\n")
         return EXIT_USAGE
-    handlers = {"check": cmd_check, "brief": cmd_brief, "diff": cmd_diff, "run": cmd_run, "dataset": cmd_dataset}
+    handlers = {
+        "check": cmd_check,
+        "brief": cmd_brief,
+        "diff": cmd_diff,
+        "run": cmd_run,
+        "dataset": cmd_dataset,
+        "model": cmd_model,
+        "forward": cmd_forward,
+    }
     try:
         return handlers[args.command](args, deps or Deps(), out)
-    except (SelectionError, EdgarConfigError, ModelUnavailable, FileNotFoundError) as exc:
+    except (
+        SelectionError, EdgarConfigError, ModelUnavailable, FileNotFoundError, ForwardLogError, ScoringError
+    ) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE

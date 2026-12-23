@@ -37,7 +37,8 @@ from equity_agents.universe import DISPLAY_ONLY, PHASE_2, lookup
 STUBS = {
     "plan": "code only (checks the universe); no model call yet",
     "altdata_agent": "not built (SPEC.md section 9, step 4)",
-    "score": "not built: the model needs the walk-forward dataset (SPEC.md section 9, step 3); nothing is ranked",
+    "score": "not wired into this graph: the model exists (`model backtest`, `forward log`) but ranks outside it; "
+    "nothing is ranked here",
     "reconcile": "not built; it needs real alt-data and score outputs to cross-check",
 }
 

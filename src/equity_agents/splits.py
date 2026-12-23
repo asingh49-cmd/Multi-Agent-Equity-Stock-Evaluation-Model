@@ -44,7 +44,7 @@ def walk_forward(rows: Sequence[Row], target: str, *, min_train: int = MIN_TRAIN
     folds: list[Fold] = []
     for q in sorted({quarter_of(r.release_published_at) for r in usable}):
         start = quarter_start(q)
-        train = tuple(r for r in usable if r.label_known_at(target) <= start)
+        train = tuple(r for r in usable if r.release_published_at < start and r.label_known_at(target) <= start)
         if len(train) < min_train:
             continue
         test = tuple(r for r in usable if quarter_of(r.release_published_at) == q)
@@ -53,15 +53,23 @@ def walk_forward(rows: Sequence[Row], target: str, *, min_train: int = MIN_TRAIN
 
 
 def features_for(row: Row, features: Sequence[Feature]) -> tuple[list[Feature], list[dict]]:
-    """The features of ``row``'s ticker that were public and fetched before its release, and the rejects.
+    """The features of ``row``'s ticker that were public before its release, and the rejects with a reason.
 
-    A model input must come through here. A feature stamped at or after the release time, or fetched after it, is
-    refused with a reason, never silently used. LLM-derived features are refused outright: they are live-only and
-    never backtest evidence (SPEC.md section 7).
+    A model input must come through here. A feature stamped at or after the release time is refused. A live feature
+    must also have been fetched before the release; a ``reconstructed`` one (a backtest feature rebuilt from data
+    fetched today) cannot meet that by construction, so only its ``available_at`` is checked and the backtest is
+    reported as a reconstruction. LLM-derived features are refused outright: they are live-only and never backtest
+    evidence (SPEC.md section 7).
     """
     mine = [f for f in features if f.ticker == row.ticker]
     eligible = [f for f in mine if f.backtest_eligible]
-    kept, rejected = point_in_time(eligible, row.prediction_time)
+    live = [f for f in eligible if not f.reconstructed]
+    kept, rejected = point_in_time(live, row.prediction_time)
+    for f in (f for f in eligible if f.reconstructed):
+        if f.available_at > row.prediction_time:
+            rejected.append({**f.to_dict(), "reason": f"became public {f.available_at.isoformat()}, after the release"})
+        else:
+            kept.append(f)
     rejected += [
         {**f.to_dict(), "reason": "model-derived: live-only, never backtest evidence"}
         for f in mine
