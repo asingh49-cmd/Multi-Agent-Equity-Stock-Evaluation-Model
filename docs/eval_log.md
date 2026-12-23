@@ -507,3 +507,42 @@ it is not added to the forward log, and no variant is run to rescue it. A differ
 **Not in this experiment, on purpose.** Intraday microstructure (Databento), SEC MIDAS activity metrics and options
 implied moves are not used. They would test whether richer data helps; this tests whether the target is predictable at
 all from free daily data, which decides whether paying for anything is worth it.
+
+## 2026-12-24 (later): the reaction-size result
+
+Run once, exactly as pre-registered (commit `9c464bf`; code in `ae39ad4`, committed before this run). The dataset was
+rebuilt first so the price pulls carry volume. **The SUE and return results above are identical to the digit after the
+re-pull**, so Yahoo's revisions did not move anything that mattered.
+
+259 rows scored over 30 quarters (304 of 349 rows had all five signals); mean size 6.21%.
+
+| | mean absolute error |
+|---|---|
+| model (five signals, ridge on log size) | 3.76% |
+| B1: the company's own average reaction | 3.84% |
+| B2: pooled mean | 3.91% |
+| B3: the company's last reaction | 4.76% |
+
+- **Primary (the only decisive comparison): model against the company's own average, +0.07 pts better (95% CI -0.26 to
+  +0.39 over 30 quarters): not distinguishable.** By the rule fixed in advance, the model is reported as not beating
+  its baseline, it is **not** added to the forward log, and no variant was run to rescue it.
+- Secondary (multiplicity applies): against the pooled mean +0.14 pts (-0.09 to +0.41, not distinguishable); against the
+  last reaction +0.99 pts (+0.44 to +1.52, better). Rank correlation with realised size: model +0.187 (+0.040 to
+  +0.326), company's own average +0.247 (+0.117 to +0.378), difference -0.060 (-0.183 to +0.061). Top-3 capture over 30
+  quarters: model 1.33 of 3, company's own average 1.43, chance 1.06.
+- Largest weights in the last fold (standardised, on log size): `rv_60d` 0.126, `mean_abs_reaction_all` 0.069,
+  `last_abs_reaction` 0.033; `rv_20d` and `log_volume_ratio` about zero.
+
+**Reading it.** Size is partly predictable, in a way direction was not: how big a company's reactions usually are ranks
+the next one at +0.25 and picks 1.43 of the top 3 against 1.06 by chance. But that is a simple per-company average, and
+five signals (volatility, volume, past reactions) add nothing detectable on top of it. The interval rules out an
+improvement larger than about 0.4 pts of error (roughly a tenth of the 3.8% error); smaller ones cannot be seen in
+about 260 rows. "Not distinguishable" is not "no effect".
+
+**What this does and does not say about better data.** It used free daily bars only. It does not test intraday
+microstructure, the SEC's MIDAS activity counts, or options-implied moves. It does say the cheap daily proxies for
+volatility and volume are not enough to improve on a company's own history, which is the bar richer data would have to
+clear. That is evidence about this sample, not about those sources.
+
+**Tries to date, for the record:** 3 models (softmax SUE, ridge return, ridge log-size), 2 signal sets (4 and 5
+signals), each set run on the same data once or repeated with identical results.
