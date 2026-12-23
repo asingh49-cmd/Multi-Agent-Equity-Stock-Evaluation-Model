@@ -73,7 +73,7 @@ class TestStatistics:
         assert ci["ci95"] == pytest.approx([0.5, 0.5])
 
     def test_empty_input_says_so(self):
-        assert cluster_mean_ci({}) == {"value": None, "ci95": None, "n": 0, "clusters": 0}
+        assert cluster_mean_ci({}) == {"value": None, "ci95": None, "ci99": None, "n": 0, "clusters": 0}
 
     @pytest.mark.parametrize(
         ("ci", "word"),

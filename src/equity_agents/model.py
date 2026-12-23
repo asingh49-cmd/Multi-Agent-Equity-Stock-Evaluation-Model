@@ -1,5 +1,6 @@
 """The transparent models (SPEC.md sections 2 and 4): L2-regularised softmax regression for the SUE class and ridge
-regression for the 5-day excess return, on standardised signals. Plain numpy, no tuning, deterministic.
+regression for the 5-day excess return, on standardised signals. Plain numpy, no tuning, deterministic. Shallow decision
+trees and a small random forest sit at the bottom of the file for the pre-registered model-class comparison.
 
 The regularisation strength is fixed here (``L2 = 1.0``) and never chosen by looking at results. Every coefficient is
 readable with ``coefficients()``, which is the point: a model that cannot be inspected cannot be defended.
@@ -16,6 +17,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor, export_text
 
 CLASSES = ("down", "flat", "up")  # fixed order: column 0, 1, 2 of every probability array
 L2 = 1.0
@@ -155,3 +158,105 @@ class RidgeModel:
 
     def coefficients(self) -> dict[str, float]:
         return {**{n: float(self.weights[i]) for i, n in enumerate(self.names)}, "intercept": self.intercept}
+
+
+# --- tree models (pre-registered in docs/eval_log.md, 2026-12-24) -------------------------------------------
+# Same interface as the linear models above, so the backtest takes either. Hyper-parameters are fixed constants,
+# conventional values for a few hundred rows; they are not tuned and a different choice could give a different answer.
+
+TREE_PARAMS = {"max_depth": 3, "min_samples_leaf": 20, "random_state": 0}
+FOREST_PARAMS = {
+    "n_estimators": 300,
+    "max_depth": 3,
+    "min_samples_leaf": 10,
+    "max_features": "sqrt",
+    "random_state": 0,
+    "n_jobs": 1,
+}
+
+
+def _tree_id(kind: str, names: Sequence[str], importances: np.ndarray) -> str:
+    blob = json.dumps({"kind": kind, "names": list(names), "imp": np.round(importances, 6).tolist()})
+    return hashlib.sha256(blob.encode()).hexdigest()[:12]
+
+
+class _TreeBase:
+    """Shared plumbing. ``estimator`` is a fitted scikit-learn tree or forest."""
+
+    kind = ""
+    converged = True  # nothing to converge: kept so reports can read the attribute from any model
+
+    def __init__(self, names: Sequence[str], estimator, n_train: int):
+        self.names = tuple(names)
+        self.estimator = estimator
+        self.n_train = n_train
+        self.id = _tree_id(self.kind, names, estimator.feature_importances_)
+
+    def coefficients(self) -> dict[str, float]:
+        """Feature importances (they sum to 1; not signed, not comparable to linear weights)."""
+        return {n: float(v) for n, v in zip(self.names, self.estimator.feature_importances_, strict=True)}
+
+
+class TreeClassifierModel(_TreeBase):
+    kind = "tree_classifier"
+    _factory = staticmethod(lambda: DecisionTreeClassifier(**TREE_PARAMS))
+
+    @classmethod
+    def fit(cls, rows: Sequence[dict[str, float]], labels: Sequence[str], names: Sequence[str]):
+        if len(rows) != len(labels):
+            raise ModelError("rows and labels differ in length")
+        if len(rows) < 2:
+            raise ModelError("need at least two training rows")
+        bad = sorted(set(labels) - set(CLASSES))
+        if bad:
+            raise ModelError(f"unknown class label(s): {bad}")
+        est = cls._factory().fit(_matrix(rows, names), list(labels))
+        return cls(names, est, len(rows))
+
+    def predict_proba(self, rows: Sequence[dict[str, float]]) -> np.ndarray:
+        raw = self.estimator.predict_proba(_matrix(rows, self.names))
+        out = np.zeros((len(rows), 3))
+        for col, label in enumerate(self.estimator.classes_):
+            out[:, CLASSES.index(label)] = raw[:, col]  # a class never seen in training stays at probability 0
+        return out
+
+    def score(self, rows: Sequence[dict[str, float]]) -> np.ndarray:
+        p = self.predict_proba(rows)
+        return p[:, 2] - p[:, 0]
+
+    def predict_class(self, rows: Sequence[dict[str, float]]) -> list[str]:
+        return [CLASSES[i] for i in self.predict_proba(rows).argmax(axis=1)]
+
+    def describe(self) -> str:
+        """The tree as readable rules (a forest has no single tree to print)."""
+        return export_text(self.estimator, feature_names=list(self.names)) if self.kind == "tree_classifier" else ""
+
+
+class ForestClassifierModel(TreeClassifierModel):
+    kind = "forest_classifier"
+    _factory = staticmethod(lambda: RandomForestClassifier(**FOREST_PARAMS))
+
+
+class TreeRegressorModel(_TreeBase):
+    kind = "tree_regressor"
+    _factory = staticmethod(lambda: DecisionTreeRegressor(**TREE_PARAMS))
+
+    @classmethod
+    def fit(cls, rows: Sequence[dict[str, float]], y: Sequence[float], names: Sequence[str]):
+        if len(rows) != len(y):
+            raise ModelError("rows and targets differ in length")
+        if len(rows) < 2:
+            raise ModelError("need at least two training rows")
+        est = cls._factory().fit(_matrix(rows, names), np.asarray(y, dtype=float))
+        return cls(names, est, len(rows))
+
+    def predict(self, rows: Sequence[dict[str, float]]) -> np.ndarray:
+        return self.estimator.predict(_matrix(rows, self.names))
+
+    def describe(self) -> str:
+        return export_text(self.estimator, feature_names=list(self.names)) if self.kind == "tree_regressor" else ""
+
+
+class ForestRegressorModel(TreeRegressorModel):
+    kind = "forest_regressor"
+    _factory = staticmethod(lambda: RandomForestRegressor(**FOREST_PARAMS))

@@ -30,7 +30,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from equity_agents.backtest import format_backtest, run_backtest
+from equity_agents.backtest import format_backtest, format_tree_family, run_backtest, run_tree_family
 from equity_agents.baselines import baseline_report, format_report
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
@@ -479,7 +479,9 @@ def cmd_model(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     pulls = _stored_pulls(store, {r.ticker for r in ds.rows})
     built = datetime.fromisoformat(ds.manifest["built_at"])
     report = run_backtest(ds.rows, pulls, built)
+    report["tree_family"] = run_tree_family(ds.rows, pulls, built)
     out.write("\n".join(format_backtest(report)) + "\n")
+    out.write("\n".join(format_tree_family(report["tree_family"])) + "\n")
     path = Path(args.data_dir) / "models" / "backtest.json"
     _write_json(str(path), report)
     out.write(f"full report written to {path}\n")

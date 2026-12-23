@@ -28,7 +28,17 @@ import numpy as np
 
 from equity_agents.baselines import majority_class, previous_row, wilson
 from equity_agents.dataset import RETURN, SUE, Row
-from equity_agents.model import CLASSES, RidgeModel, SoftmaxModel
+from equity_agents.model import (
+    CLASSES,
+    FOREST_PARAMS,
+    TREE_PARAMS,
+    ForestClassifierModel,
+    ForestRegressorModel,
+    RidgeModel,
+    SoftmaxModel,
+    TreeClassifierModel,
+    TreeRegressorModel,
+)
 from equity_agents.prices import PricePull, sector_etf
 from equity_agents.signals import (
     FEATURES,
@@ -118,29 +128,35 @@ def spearman(x: Sequence[float], y: Sequence[float]) -> float | None:
 
 
 def cluster_mean_ci(clusters: dict[str, list[float]], *, seed: int = SEED, n: int = BOOTSTRAP) -> dict:
-    """Mean of all values and its 95% interval from resampling whole clusters (quarters) with replacement."""
+    """Mean of all values and its 95% and 99% intervals from resampling whole clusters (quarters) with replacement."""
     keys = sorted(clusters)
     if not keys:
-        return {"value": None, "ci95": None, "n": 0, "clusters": 0}
+        return {"value": None, "ci95": None, "ci99": None, "n": 0, "clusters": 0}
     sums = np.array([sum(clusters[k]) for k in keys])
     counts = np.array([len(clusters[k]) for k in keys], dtype=float)
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(keys), size=(n, len(keys)))
     boot = sums[idx].sum(axis=1) / counts[idx].sum(axis=1)
     lo, hi = np.percentile(boot, [2.5, 97.5])
+    lo99, hi99 = np.percentile(boot, [0.5, 99.5])
     return {
         "value": float(sums.sum() / counts.sum()),
         "ci95": [float(lo), float(hi)],
+        "ci99": [float(lo99), float(hi99)],
         "n": int(counts.sum()),
         "clusters": len(keys),
     }
 
 
-def verdict(ci: dict) -> str:
-    """The fixed reading rule for a paired difference (model minus baseline, higher is better)."""
-    if ci["ci95"] is None:
+def verdict(ci: dict, level: str = "ci95") -> str:
+    """The fixed reading rule for a paired difference (model minus baseline, higher is better).
+
+    ``level`` is ``"ci95"`` for the single-comparison models and ``"ci99"`` for the tree family, which makes six
+    comparisons at once (pre-registered in docs/eval_log.md).
+    """
+    if ci.get(level) is None:
         return "not enough data"
-    lo, hi = ci["ci95"]
+    lo, hi = ci[level]
     if lo > 0:
         return "beats the baseline"
     if hi < 0:
@@ -182,11 +198,11 @@ def _ic(records: list[dict], score_key: str, truth_key: str) -> dict:
     return {**ci, "quarters_with_a_cross_section": len(ics), "quarters_scored": len({r["quarter"] for r in records})}
 
 
-def _ic_difference(records: list[dict], a_key: str, b_key: str, truth_key: str) -> dict:
+def _ic_difference(records: list[dict], a_key: str, b_key: str, truth_key: str, level: str = "ci95") -> dict:
     """Per-quarter rank correlation of score ``a`` minus that of score ``b``, averaged, with its interval."""
     a, b = _quarter_ics(records, a_key, truth_key), _quarter_ics(records, b_key, truth_key)
     ci = cluster_mean_ci({q: [a[q] - b[q]] for q in a if q in b})
-    return {**ci, "verdict": verdict(ci)}
+    return {**ci, "verdict": verdict(ci, level)}
 
 
 # --- the two targets ----------------------------------------------------------------------------------------
@@ -205,18 +221,22 @@ def _sign_hit(r: dict, key: str) -> float:
 
 
 def backtest_sue(rows: Sequence[Row], table: dict[str, dict], *, min_train: int = MIN_TRAIN_ROWS) -> dict:
+    return _sue(rows, table, min_train, SoftmaxModel, "ci95")[0]
+
+
+def _sue(rows: Sequence[Row], table: dict[str, dict], min_train: int, model_cls, level: str) -> tuple[dict, list[dict]]:
     by_ticker: dict[str, list[Row]] = defaultdict(list)
     for r in sorted((r for r in rows if r.sue_usable), key=lambda r: r.release_published_at):
         by_ticker[r.ticker].append(r)
     recs: list[dict] = []
     folds_used = skipped = 0
-    last_model: SoftmaxModel | None = None
+    last_model = None
     for fold in walk_forward(rows, SUE, min_train=min_train):
         train = [(r, table[r.release_accession]) for r in fold.train if r.release_accession in table]
         if len(train) < MIN_FIT_ROWS:
             skipped += 1
             continue
-        model = SoftmaxModel.fit([v for _, v in train], [r.sue_label for r, _ in train], FEATURES)
+        model = model_cls.fit([v for _, v in train], [r.sue_label for r, _ in train], FEATURES)
         last_model = model
         folds_used += 1
         major = majority_class(fold.train)
@@ -229,6 +249,7 @@ def backtest_sue(rows: Sequence[Row], table: dict[str, dict], *, min_train: int 
             prev = previous_row(r, by_ticker, SUE)
             recs.append(
                 {
+                    "acc": r.release_accession,
                     "ticker": r.ticker,
                     "quarter": quarter_of(r.release_published_at),
                     "truth": r.sue_label,
@@ -243,7 +264,7 @@ def backtest_sue(rows: Sequence[Row], table: dict[str, dict], *, min_train: int 
     common = [r for r in recs if r["last"] is not None]
     d_last = cluster_mean_ci(_by_quarter(common, lambda r: _hit(r, "pred") - _hit(r, "last")))
     d_major = cluster_mean_ci(_by_quarter(common, lambda r: _hit(r, "pred") - _hit(r, "majority")))
-    return {
+    report = {
         "folds_scored": folds_used,
         "folds_skipped_too_few_complete_rows": skipped,
         "n_scored": len(recs),
@@ -254,31 +275,38 @@ def backtest_sue(rows: Sequence[Row], table: dict[str, dict], *, min_train: int 
             "always_most_common_class": _acc([r["majority"] == r["truth"] for r in common]),
             "same_class_as_last_quarter": _acc([r["last"] == r["truth"] for r in common]),
         },
-        "model_minus_last_quarter": {**d_last, "verdict": verdict(d_last)},
-        "model_minus_most_common": {**d_major, "verdict": verdict(d_major)},
+        "model_minus_last_quarter": {**d_last, "verdict": verdict(d_last, level)},
+        "model_minus_most_common": {**d_major, "verdict": verdict(d_major, level)},
         "rank_correlation_with_realised_sue": _ic(recs, "score", "sue"),
         "rank_correlation_of_last_sue_alone": _ic(recs, "last_sue", "sue"),
-        "rank_correlation_model_minus_last_sue": _ic_difference(recs, "score", "last_sue", "sue"),
+        "rank_correlation_model_minus_last_sue": _ic_difference(recs, "score", "last_sue", "sue", level),
         "predicted_class_counts": dict(Counter(r["pred"] for r in recs)),
         "last_fold_coefficients": last_model.coefficients() if last_model else None,
         "last_fold_model_id": last_model.id if last_model else None,
         "converged": bool(last_model.converged) if last_model else None,
     }
+    return report, recs
 
 
 def backtest_return(rows: Sequence[Row], table: dict[str, dict], *, min_train: int = MIN_TRAIN_ROWS) -> dict:
+    return _return(rows, table, min_train, RidgeModel, "ci95")[0]
+
+
+def _return(
+    rows: Sequence[Row], table: dict[str, dict], min_train: int, model_cls, level: str
+) -> tuple[dict, list[dict]]:
     by_ticker: dict[str, list[Row]] = defaultdict(list)
     for r in sorted((r for r in rows if r.return_usable), key=lambda r: r.release_published_at):
         by_ticker[r.ticker].append(r)
     recs: list[dict] = []
     folds_used = skipped = 0
-    last_model: RidgeModel | None = None
+    last_model = None
     for fold in walk_forward(rows, RETURN, min_train=min_train):
         train = [(r, table[r.release_accession]) for r in fold.train if r.release_accession in table]
         if len(train) < MIN_FIT_ROWS:
             skipped += 1
             continue
-        model = RidgeModel.fit([v for _, v in train], [r.excess_return for r, _ in train], FEATURES)
+        model = model_cls.fit([v for _, v in train], [r.excess_return for r, _ in train], FEATURES)
         last_model = model
         folds_used += 1
         test = [(r, table[r.release_accession]) for r in fold.test if r.release_accession in table]
@@ -289,6 +317,7 @@ def backtest_return(rows: Sequence[Row], table: dict[str, dict], *, min_train: i
             prev = previous_row(r, by_ticker, RETURN)
             recs.append(
                 {
+                    "acc": r.release_accession,
                     "ticker": r.ticker,
                     "quarter": quarter_of(r.release_published_at),
                     "truth": r.excess_return,
@@ -299,23 +328,24 @@ def backtest_return(rows: Sequence[Row], table: dict[str, dict], *, min_train: i
     common = [r for r in recs if r["last"] is not None]
     d_mae = cluster_mean_ci(_by_quarter(recs, lambda r: abs(r["truth"]) - abs(r["truth"] - r["pred"])))
     d_sign = cluster_mean_ci(_by_quarter(common, lambda r: _sign_hit(r, "pred") - _sign_hit(r, "last")))
-    return {
+    report = {
         "folds_scored": folds_used,
         "folds_skipped_too_few_complete_rows": skipped,
         "n_scored": len(recs),
         "n_common": len(common),
         "mean_abs_excess_return_predict_zero": float(np.mean([abs(r["truth"]) for r in recs])) if recs else None,
         "mean_abs_error_model": float(np.mean([abs(r["truth"] - r["pred"]) for r in recs])) if recs else None,
-        "zero_minus_model_abs_error": {**d_mae, "verdict": verdict(d_mae)},
+        "zero_minus_model_abs_error": {**d_mae, "verdict": verdict(d_mae, level)},
         "sign_accuracy": {
             "model": _acc([bool(_sign_hit(r, "pred")) for r in common]),
             "sign_of_last_reaction": _acc([bool(_sign_hit(r, "last")) for r in common]),
         },
-        "model_minus_last_sign": {**d_sign, "verdict": verdict(d_sign)},
+        "model_minus_last_sign": {**d_sign, "verdict": verdict(d_sign, level)},
         "rank_correlation_with_realised_return": _ic(recs, "pred", "truth"),
         "last_fold_coefficients": last_model.coefficients() if last_model else None,
         "last_fold_model_id": last_model.id if last_model else None,
     }
+    return report, recs
 
 
 def top_capture(records: list[dict], key: str, truth_key: str) -> dict:
@@ -342,15 +372,21 @@ def top_capture(records: list[dict], key: str, truth_key: str) -> dict:
 
 def backtest_magnitude(rows: Sequence[Row], table: dict[str, dict], *, min_train: int = MIN_TRAIN_ROWS) -> dict:
     """Reaction size (|5-day excess return|), as pre-registered in docs/eval_log.md on 2026-12-24."""
+    return _magnitude(rows, table, min_train, RidgeModel, "ci95")[0]
+
+
+def _magnitude(
+    rows: Sequence[Row], table: dict[str, dict], min_train: int, model_cls, level: str
+) -> tuple[dict, list[dict]]:
     recs: list[dict] = []
     folds_used = skipped = 0
-    last_model: RidgeModel | None = None
+    last_model = None
     for fold in walk_forward(rows, RETURN, min_train=min_train):
         train = [(r, table[r.release_accession]) for r in fold.train if r.release_accession in table]
         if len(train) < MIN_FIT_ROWS:
             skipped += 1
             continue
-        model = RidgeModel.fit(
+        model = model_cls.fit(
             [v for _, v in train], [math.log(abs(r.excess_return) + SIZE_OFFSET) for r, _ in train], MAGNITUDE_FEATURES
         )
         last_model = model
@@ -363,6 +399,7 @@ def backtest_magnitude(rows: Sequence[Row], table: dict[str, dict], *, min_train
         for (r, v), p in zip(test, pred, strict=True):
             recs.append(
                 {
+                    "acc": r.release_accession,
                     "ticker": r.ticker,
                     "quarter": quarter_of(r.release_published_at),
                     "m": abs(r.excess_return),
@@ -381,29 +418,95 @@ def backtest_magnitude(rows: Sequence[Row], table: dict[str, dict], *, min_train
         return float(np.mean([abs(r["m"] - r[key]) for r in recs])) if recs else None
 
     primary = cluster_mean_ci(_by_quarter(recs, better("b_name")))
-    return {
+    report = {
         "folds_scored": folds_used,
         "folds_skipped_too_few_complete_rows": skipped,
         "n_scored": len(recs),
         "mean_abs_size": float(np.mean([r["m"] for r in recs])) if recs else None,
         "mae": {k: mae(k) for k in ("pred", "b_name", "b_pool", "b_last")},
-        "primary_model_vs_name_mean": {**primary, "verdict": verdict(primary)},
+        "primary_model_vs_name_mean": {**primary, "verdict": verdict(primary, level)},
         "secondary": {
-            "model_vs_pooled_mean": _verdicted(cluster_mean_ci(_by_quarter(recs, better("b_pool")))),
-            "model_vs_last_size": _verdicted(cluster_mean_ci(_by_quarter(recs, better("b_last")))),
+            "model_vs_pooled_mean": _verdicted(cluster_mean_ci(_by_quarter(recs, better("b_pool"))), level),
+            "model_vs_last_size": _verdicted(cluster_mean_ci(_by_quarter(recs, better("b_last"))), level),
             "rank_correlation_model": _ic(recs, "pred", "m"),
             "rank_correlation_name_mean": _ic(recs, "b_name", "m"),
-            "rank_correlation_model_minus_name_mean": _ic_difference(recs, "pred", "b_name", "m"),
+            "rank_correlation_model_minus_name_mean": _ic_difference(recs, "pred", "b_name", "m", level),
             "top3_capture_model": top_capture(recs, "pred", "m"),
             "top3_capture_name_mean": top_capture(recs, "b_name", "m"),
         },
         "last_fold_coefficients": last_model.coefficients() if last_model else None,
         "last_fold_model_id": last_model.id if last_model else None,
     }
+    return report, recs
 
 
-def _verdicted(ci: dict) -> dict:
-    return {**ci, "verdict": verdict(ci)}
+def _verdicted(ci: dict, level: str = "ci95") -> dict:
+    return {**ci, "verdict": verdict(ci, level)}
+
+
+# --- the tree family (pre-registered in docs/eval_log.md, 2026-12-24) -------------------------------------------
+
+FAMILIES = {
+    "tree": (TreeClassifierModel, TreeRegressorModel),
+    "forest": (ForestClassifierModel, ForestRegressorModel),
+}
+FAMILY_LEVEL = "ci99"  # six primary comparisons at once, so the verdict uses the 99% interval
+
+
+def _paired_vs(recs_a: list[dict], recs_b: list[dict], f: Callable[[dict, dict], float]) -> dict:
+    """Mean of ``f(a, b)`` over rows both scored (positive: ``a`` is better), by quarter, with the family's verdict."""
+    other = {r["acc"]: r for r in recs_b}
+    clusters: dict[str, list[float]] = defaultdict(list)
+    for a in recs_a:
+        b = other.get(a["acc"])
+        if b is not None:
+            clusters[a["quarter"]].append(f(a, b))
+    ci = cluster_mean_ci(clusters)
+    return {**ci, "verdict": verdict(ci, FAMILY_LEVEL)}
+
+
+def run_tree_family(
+    rows: Sequence[Row],
+    pulls: dict[str, PricePull],
+    rows_retrieved_at: datetime,
+    *,
+    min_train: int = MIN_TRAIN_ROWS,
+) -> dict:
+    """Trees and a forest on the same three targets, each against its pre-named baseline and the linear model."""
+    table, _ = signal_table(rows, pulls, rows_retrieved_at)
+    mag_table, _ = signal_table(
+        rows, pulls, rows_retrieved_at, builder=build_magnitude_signals, names=MAGNITUDE_FEATURES
+    )
+    lin_sue = _sue(rows, table, min_train, SoftmaxModel, FAMILY_LEVEL)[1]
+    lin_ret = _return(rows, table, min_train, RidgeModel, FAMILY_LEVEL)[1]
+    lin_mag = _magnitude(rows, mag_table, min_train, RidgeModel, FAMILY_LEVEL)[1]
+    out: dict = {
+        "design": {
+            "interval": "99% for every verdict here: six primary comparisons (two model classes, three targets)",
+            "tree": TREE_PARAMS,
+            "forest": FOREST_PARAMS,
+            "tuning": "none; the hyper-parameters are fixed constants",
+        }
+    }
+    for name, (clf, reg) in FAMILIES.items():
+        sue_rep, sue_recs = _sue(rows, table, min_train, clf, FAMILY_LEVEL)
+        ret_rep, ret_recs = _return(rows, table, min_train, reg, FAMILY_LEVEL)
+        mag_rep, mag_recs = _magnitude(rows, mag_table, min_train, reg, FAMILY_LEVEL)
+        out[name] = {
+            "sue": sue_rep,
+            "return": ret_rep,
+            "magnitude": mag_rep,
+            "versus_linear": {
+                "sue_accuracy": _paired_vs(sue_recs, lin_sue, lambda a, b: _hit(a, "pred") - _hit(b, "pred")),
+                "return_abs_error": _paired_vs(
+                    ret_recs, lin_ret, lambda a, b: abs(b["truth"] - b["pred"]) - abs(a["truth"] - a["pred"])
+                ),
+                "size_abs_error": _paired_vs(
+                    mag_recs, lin_mag, lambda a, b: abs(b["m"] - b["pred"]) - abs(a["m"] - a["pred"])
+                ),
+            },
+        }
+    return out
 
 
 def run_backtest(
@@ -512,6 +615,59 @@ def _magnitude_lines(m: dict) -> list[str]:
             f"    top-{cap_m['k']} capture over {cap_m['quarters']} quarters: model {_capture(cap_m)}, "
             f"company's own average {_capture(cap_b)}, chance {cap_m['chance']:.2f}"
         )
+    return lines
+
+
+def _band(ci: dict, key: str, digits: int) -> str:
+    lo, hi = ci[key]
+    return f"{_pts(lo, digits)} to {_pts(hi, digits)}"
+
+
+def _d_family(ci: dict, digits: int = 1) -> str:
+    if ci["value"] is None:
+        return "n/a"
+    return (
+        f"{_pts(ci['value'], digits)} (99% CI {_band(ci, 'ci99', digits)}; 95% CI {_band(ci, 'ci95', digits)}, "
+        f"for reference; {ci['clusters']} quarters) -> {ci['verdict']}"
+    )
+
+
+def format_tree_family(rep: dict) -> list[str]:
+    d = rep["design"]
+    lines = [
+        "tree models, pre-registered 2026-12-24 (hyper-parameters fixed, not tuned). Six primary comparisons, so every "
+        "verdict below uses the 99% interval:"
+    ]
+    for name in FAMILIES:
+        m = rep[name]
+        params = d[name]
+        shown = {k: v for k, v in params.items() if k not in ("random_state", "n_jobs")}
+        lines.append(f"  {name} ({', '.join(f'{k}={v}' for k, v in shown.items())}):")
+        s, r, g, v = m["sue"], m["return"], m["magnitude"], m["versus_linear"]
+        if s["n_scored"]:
+            w = s["on_the_same_rows"]
+            lines += [
+                f"    SUE class, {s['n_scored']} rows: model {_p(w['model'])} vs same class as last quarter "
+                f"{_p(w['same_class_as_last_quarter'])}",
+                f"      PRIMARY model minus last quarter: {_d_family(s['model_minus_last_quarter'])}",
+                f"      model minus the linear model: {_d_family(v['sue_accuracy'])}",
+            ]
+        if r["n_scored"]:
+            lines += [
+                f"    5-day return, {r['n_scored']} rows: error model {r['mean_abs_error_model']:.2%} vs "
+                f"predict-zero {r['mean_abs_excess_return_predict_zero']:.2%}",
+                f"      PRIMARY predict-zero error minus model error: {_d_family(r['zero_minus_model_abs_error'], 2)}",
+                f"      model minus the linear model (error): {_d_family(v['return_abs_error'], 2)}",
+            ]
+        if g["n_scored"]:
+            e = g["mae"]
+            lines += [
+                f"    reaction size, {g['n_scored']} rows: error model {e['pred']:.2%} vs company's own average "
+                f"{e['b_name']:.2%}",
+                "      PRIMARY model better than company's own average: "
+                f"{_d_family(g['primary_model_vs_name_mean'], 2)}",
+                f"      model minus the linear model (error): {_d_family(v['size_abs_error'], 2)}",
+            ]
     return lines
 
 
