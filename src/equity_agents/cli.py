@@ -95,7 +95,7 @@ OPTIONAL_ENV = {
     "TRACE_CONTENT": "set to 0 to record trace metadata only",
     "PHOENIX_TRACES_ENDPOINT": "where --trace sends spans (default http://localhost:6006/v1/traces)",
     "TAVILY_API_KEY": "Tavily news search; set for the planned live news agent, which is not built yet",
-    "DATABENTO_API_KEY": "Databento market data; set for the planned intraday experiment, which is not built yet",
+    "DATABENTO_API_KEY": "Databento minute bars; used only by `intraday pull`, which prices every request first",
 }
 
 

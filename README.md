@@ -10,7 +10,7 @@ model has performed.
 > a walk-forward backtest, and an append-only forward-test log are built. **The backtest does not show the model beating
 > a simple baseline** (last quarter's SUE class), its return model is no better than predicting zero, and a
 > pre-registered reaction-size model does not beat each company's own average reaction. A decision tree and a random
-> forest do not beat their baselines either. The forward log has no graded results yet. Not built: the alt-data agent, the dashboard, and scoring inside the run graph. What has
+> forest do not beat their baselines either, and adding intraday minute-bar signals does not improve the size forest. The forward log has no graded results yet. Not built: the alt-data agent, the dashboard, and scoring inside the run graph. What has
 > been measured, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
 
 **This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
@@ -53,7 +53,7 @@ by name only; it never prints a value.
 | `TRACE_CONTENT` | no | `0` records trace metadata only, without prompts and outputs. |
 | `PHOENIX_TRACES_ENDPOINT` | no | Where `--trace` sends spans (default `http://localhost:6006/v1/traces`). |
 | `TAVILY_API_KEY` | no | For the planned live news agent. Nothing reads it yet. |
-| `DATABENTO_API_KEY` | no | For a planned intraday-data experiment. Nothing reads it yet. |
+| `DATABENTO_API_KEY` | no | Used only by `intraday pull` (Databento minute bars). Pulls are priced first and capped at $10 by default. |
 
 Model ids are not guessed or defaulted: which Gemini ids exist depends on your account, so pick them from your key's list.
 `check --live` asks the API (no model call) and stops if an id is not usable. The price table in
@@ -77,6 +77,8 @@ python -m equity_agents model backtest
 python -m equity_agents forward log [--dry-run]     # score the universe now and append it to the log
 python -m equity_agents forward grade               # grade entries whose earnings release now has an outcome
 python -m equity_agents forward report              # graded results so far; checks the log's hash chain
+python -m equity_agents intraday pull [--dry-run] [--cap 10]   # Databento minute bars; prices each request first
+python -m equity_agents intraday backtest           # the pre-registered intraday experiment (null result)
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass

@@ -677,3 +677,44 @@ not a new try; B is the new one).
 **Not tested.** Quote- and order-level microstructure (spreads, order imbalance, depth) needs a different, much larger
 Databento feed (quotes and trades, not bars); consolidated volume; options-implied moves. This tests the cheapest
 intraday data only.
+
+## 2026-12-23 (night): the intraday-data result
+
+Run once, as pre-registered (`79d5ef6`; code committed in `7bdb318` before any bar was pulled).
+
+**The pull.** 81 pieces of `ohlcv-1m`, priced by Databento at **$6.72** of the $10 cap (their pricing endpoint's figure; I
+have not checked it against the invoice). About 2,174 sessions per name from 2018-05-01 (Fox: 1,952, listed 2019).
+Databento flagged 11 days across the requests as "reduced quality" (2018-05-01, 2018-11-19, 2020-06-12, 2021-01-21,
+2021-07-07, 2021-10-26, 2022-09-19, 2023-01-24, 2023-12-04, 2023-12-11, 2024-08-08). I kept them in, because dropping
+days after the fact would depart from the pre-registration; at most 0.5% of sessions are affected.
+
+**Rows.** 286 of 349 rows had all eleven signals; 245 were scored over 28 quarters (the forest needs 30 complete training
+rows per fold). The point-in-time guard rejected 0 signals.
+
+| | mean absolute error |
+|---|---|
+| A: forest on the five daily size signals | 3.63% |
+| B: the same forest plus the six intraday signals | 3.67% |
+| the company's own average reaction | 3.80% |
+
+- **Primary: B better than A by -0.04 pts (95% CI -0.09 to +0.01 over 28 quarters): not distinguishable.** By the rule
+  fixed in advance, the intraday signals are reported as not adding to the daily ones, nothing goes into the forward
+  log, no variant was run, and Databento is not pursued further for this question.
+- Secondary: B against the company's own average +0.13 pts (-0.13 to +0.40), not distinguishable. Rank correlation with
+  realised size: A +0.261, B +0.246, company's own average +0.266; B minus A -0.015 (-0.102 to +0.068). Top-3 capture:
+  A 1.57, B 1.57, company's own average 1.50, chance 1.04.
+- The forest did use the intraday signals (38% of its importance in the last fold, mostly `rv5m_20d` and `rv5m_5d`),
+  which is a statement about the fit, not about out-of-sample value.
+
+**Reading it.** This interval is narrow: adding the intraday signals changes the error by somewhere between -0.09 and
++0.01 points, so any gain is under a hundredth of a point on a 3.6% error. Unlike the earlier size results, this is not
+"too small a sample to see": it is a fairly precise zero. A natural reading, which I have not tested, is that the
+intraday volatility and volume are largely redundant with the 20- and 60-day daily versions already in A.
+
+**What this does not say.** The data were single-venue minute bars, a partial and noisier view than the consolidated
+feed (which only starts in 2023). It does not test quote- and order-level microstructure (spreads, depth, imbalance),
+which needs a different and much larger Databento feed, nor options-implied moves. All data are reconstructed. About 245
+rows over nine correlated names.
+
+**Tries to date:** 10 model-target pairs, 3 signal sets, each run once or repeated identically. Across everything tried,
+no model has beaten its baseline at the level it was held to.
