@@ -5,6 +5,8 @@ Commands
     brief   build the cited brief for one earnings filing (8-K, 6-K)
     diff    compare the risk factors of two annual reports (10-K)
     run     the whole LangGraph pipeline for several tickers at once (alt-data, score and reconcile are stubs)
+    dataset build   the earnings-event table (both targets) from EDGAR and Yahoo Finance; no model call, no cost
+    dataset report  the naive baselines on a saved table, scored walk-forward
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -20,11 +22,14 @@ import sys
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+from equity_agents.baselines import baseline_report, format_report
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
+from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, save_dataset
 from equity_agents.diffbrief import build_diff_graph
 from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
 from equity_agents.filings import load_filing_text
@@ -36,11 +41,13 @@ from equity_agents.llm import (
     Models,
     ModelUnavailable,
 )
+from equity_agents.prices import Fetcher
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
 from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
 from equity_agents.tracing import TracedClient, run_traced_brief
+from equity_agents.universe import EVALUATED, UNIVERSE
 
 EXIT_OK = 0
 EXIT_USAGE = 1  # bad arguments, missing settings, nothing found
@@ -73,6 +80,8 @@ class Deps:
     edgar: Callable[[], AbstractContextManager[Any]] = EdgarClient
     llm: Callable[[Models, JudgeModels | None], LLMClient] | None = None  # None means the real Gemini client
     setup_tracing: Callable[[], Any] | None = None  # None means Phoenix export
+    prices: Fetcher | None = None  # None means Yahoo Finance
+    now: Callable[[], datetime] | None = None  # None means the wall clock
 
 
 def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
@@ -371,6 +380,67 @@ def cmd_run(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK if report["status"] == "complete" else EXIT_INCOMPLETE
 
 
+def dataset_summary(ds, paths: tuple[Path, Path] | None = None) -> list[str]:
+    lines = [f"dataset: {len(ds.rows)} rows, {len(ds.diagnostics)} names built, since {ds.manifest.get('since')}"]
+    cols = ("name", "rows", "sue ok", "ret ok", "multi", "intra", "Q4 drv", "pending")
+    lines.append("  " + " ".join(f"{c:>7}" if i else f"{c:6}" for i, c in enumerate(cols)))
+    for t, d in ds.diagnostics.items():
+        vals = (d["rows"], d["sue_usable"], d["return_usable"], d["multiple_releases"], d["intraday"])
+        vals += (d["eps_derived"], d["return_pending"])
+        lines.append(f"  {t:6} " + " ".join(f"{v:>7}" for v in vals))
+        if d["releases_unmatched_since"]:
+            lines.append(f"         releases matching no quarter: {', '.join(d['releases_unmatched_since'])}")
+        if d["quarters_with_eps_but_no_release_since"]:
+            missing = ", ".join(d["quarters_with_eps_but_no_release_since"])
+            lines.append(f"         quarters with EPS but no release: {missing}")
+        if d["adjustments_ignored_as_not_splits"]:
+            ign = ", ".join(f"{day} x{ratio}" for day, ratio in d["adjustments_ignored_as_not_splits"])
+            lines.append(f"         ignored as not share splits: {ign}")
+    for e in ds.excluded:
+        lines.append(f"  not built: {e['ticker']}: {e['reason']}")
+    for prob in ds.problems:
+        lines.append(f"  problem: {prob}")
+    if paths:
+        lines.append(f"written: {paths[0]} and {paths[1]}")
+    return lines
+
+
+def cmd_dataset(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    directory = Path(args.data_dir) / "datasets"
+    if args.action == "report":
+        ds = load_dataset(args.path or directory)
+        out.write("\n".join(dataset_summary(ds)) + "\n")
+        out.write("\n".join(format_report(baseline_report(ds.rows))) + "\n")
+        return EXIT_OK
+    try:
+        since = date.fromisoformat(args.since)
+    except ValueError as exc:
+        raise CliError(f"--since must be a date like 2017-01-01: {exc}") from exc
+    tickers = (
+        [x.strip().upper() for x in args.tickers.split(",") if x.strip()]
+        if args.tickers
+        else [n.ticker for n in UNIVERSE.values() if n.role == EVALUATED]
+    )
+    if not tickers:
+        raise CliError("--tickers needs at least one ticker")
+    store = RawStore(Path(args.data_dir) / "raw")
+    kwargs: dict[str, Any] = {"since": since}
+    if deps.prices is not None:
+        kwargs["fetcher"] = deps.prices
+    if deps.now is not None:
+        kwargs["now"] = deps.now()
+    with deps.edgar() as edgar:
+        ds = build_dataset(edgar, store, tickers, **kwargs)
+    if not ds.rows:
+        out.write("\n".join(dataset_summary(ds)) + "\n")
+        sys.stderr.write("error: no rows were built (see above)\n")
+        return EXIT_USAGE
+    paths = save_dataset(ds, directory)
+    out.write("\n".join(dataset_summary(ds, paths)) + "\n")
+    out.write("\n".join(format_report(baseline_report(ds.rows))) + "\n")
+    return EXIT_INCOMPLETE if ds.problems else EXIT_OK
+
+
 # --- argument parsing ---------------------------------------------------------------------------------------
 
 
@@ -414,6 +484,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--runs", type=int, default=2, help="independent brief runs to merge per ticker (default 2)")
     p.add_argument("--no-diff", action="store_true", help="skip the 10-K risk-factor diff")
     p.add_argument("--no-coverage", action="store_true", help="skip the headline-table coverage step")
+
+    p = sub.add_parser("dataset", help="the earnings-event table and its baselines (no model call, no cost)")
+    p.add_argument("action", choices=["build", "report"], help="build: fetch and assemble; report: score a saved table")
+    p.add_argument("--tickers", help="comma-separated; default: every evaluated name")
+    p.add_argument("--since", default="2017-01-01", help="first release date to include (default 2017-01-01)")
+    p.add_argument("--path", help=f"report only: a saved {DATASET_FILE} (default: data/datasets)")
+    p.add_argument("--data-dir", default="data", help="where raw pulls and the table are stored (default: data)")
     return ap
 
 
@@ -425,9 +502,9 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
     if getattr(args, "runs", 1) < 1:
         sys.stderr.write("error: --runs must be at least 1\n")
         return EXIT_USAGE
-    handlers = {"check": cmd_check, "brief": cmd_brief, "diff": cmd_diff, "run": cmd_run}
+    handlers = {"check": cmd_check, "brief": cmd_brief, "diff": cmd_diff, "run": cmd_run, "dataset": cmd_dataset}
     try:
         return handlers[args.command](args, deps or Deps(), out)
-    except (SelectionError, EdgarConfigError, ModelUnavailable) as exc:
+    except (SelectionError, EdgarConfigError, ModelUnavailable, FileNotFoundError) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE

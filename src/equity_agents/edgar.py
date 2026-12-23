@@ -84,31 +84,49 @@ class Filing:
         )
 
 
-def parse_filings(submissions: dict, forms: frozenset[str] = ALL_FORMS) -> list[Filing]:
-    """Turn an EDGAR submissions JSON into Filing records, newest first, keeping only ``forms``."""
-    cik = int(submissions["cik"])
-    recent = submissions["filings"]["recent"]
+def _rows_to_filings(cik: int, block: dict, forms: frozenset[str]) -> list[Filing]:
+    """Filing records from one columnar block: ``filings.recent`` or one of the older pages."""
     out: list[Filing] = []
-    n = len(recent["accessionNumber"])
+    n = len(block["accessionNumber"])
     for i in range(n):
-        form = recent["form"][i]
+        form = block["form"][i]
         if form not in forms:
             continue
-        accepted = datetime.fromisoformat(recent["acceptanceDateTime"][i].replace("Z", "+00:00"))
+        accepted = datetime.fromisoformat(block["acceptanceDateTime"][i].replace("Z", "+00:00"))
         if accepted.tzinfo is None:
             accepted = accepted.replace(tzinfo=UTC)
         out.append(
             Filing(
                 cik=cik,
-                accession=recent["accessionNumber"][i],
+                accession=block["accessionNumber"][i],
                 form=form,
-                filing_date=recent["filingDate"][i],
+                filing_date=block["filingDate"][i],
                 accepted_at=accepted.astimezone(UTC),
-                primary_document=recent["primaryDocument"][i],
-                items=recent.get("items", [""] * n)[i] or "",
+                primary_document=block["primaryDocument"][i],
+                items=block.get("items", [""] * n)[i] or "",
             )
         )
+    return out
+
+
+def parse_filings(submissions: dict, forms: frozenset[str] = ALL_FORMS) -> list[Filing]:
+    """Turn an EDGAR submissions JSON into Filing records, newest first, keeping only ``forms``.
+
+    Reads only the ``recent`` block (roughly the last thousand filings). ``EdgarClient.all_filings`` also reads the
+    older pages.
+    """
+    out = _rows_to_filings(int(submissions["cik"]), submissions["filings"]["recent"], forms)
     return sorted(out, key=lambda f: f.accepted_at, reverse=True)
+
+
+def older_pages(submissions: dict, since: str | None = None) -> list[str]:
+    """File names of the older submission pages, skipping pages that end before ``since`` (YYYY-MM-DD)."""
+    names = []
+    for page in submissions["filings"].get("files", []):
+        if since and page.get("filingTo") and page["filingTo"] < since:
+            continue
+        names.append(page["name"])
+    return names
 
 
 def forms_for(ticker_family: str) -> frozenset[str]:
@@ -183,6 +201,23 @@ class EdgarClient:
 
     def filings(self, cik: int, forms: frozenset[str] = ALL_FORMS) -> list[Filing]:
         return parse_filings(self.submissions(cik), forms)
+
+    def all_filings(
+        self, cik: int, forms: frozenset[str] = ALL_FORMS, *, since: str | None = None
+    ) -> tuple[list[Filing], list[dict]]:
+        """Filings from the ``recent`` block and every older page that reaches ``since``, newest first.
+
+        Also returns the raw JSON of each page read (the submissions document first), so a caller can store exactly
+        what was fetched.
+        """
+        subs = self.submissions(cik)
+        pages = [subs]
+        out = _rows_to_filings(cik, subs["filings"]["recent"], forms)
+        for name in older_pages(subs, since):
+            page = self.get_json(f"{self.DATA}/submissions/{name}")
+            pages.append(page)
+            out.extend(_rows_to_filings(cik, page, forms))
+        return sorted(out, key=lambda f: f.accepted_at, reverse=True), pages
 
     def document(self, filing: Filing) -> bytes:
         return self.get_bytes(filing.url)

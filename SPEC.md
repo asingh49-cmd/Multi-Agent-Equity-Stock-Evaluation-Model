@@ -281,6 +281,16 @@ feature store and emit. **Stubs, listed in every report:** `plan` (code only, no
 (returns no scores and no ranking) and `reconcile`. The budget guard reserves each call's worst case, so parallel branches
 cannot together pass the cap.
 
+The earnings-event dataset is built (`dataset.py`, `splits.py`, `baselines.py`, `python -m equity_agents dataset build`):
+one row per company-quarter for the nine evaluated domestic filers, with both targets, no model call and no cost. Rules
+fixed in code before any result: a release is matched to the latest quarter that ended at least 7 days before it and at
+most 110; a quarter with two Item 2.02 releases is kept but excluded from both targets; only simple ratios from the price
+source count as share splits (spin-off adjustments do not); a training row counts only once its label was known when the
+test quarter began; at least 40 training rows before a fold is scored. SKHY and SPOT are not built (no automatic
+release marker for 6-K filers). The model and the forward-test log (step 3) are not built, so no score or ranking
+exists. `baselines.py` scores the naive baselines of section 3 walk-forward; see `docs/eval_log.md` for the numbers and
+their limits.
+
 1. **Ingestion and citation layer.** EDGAR client, immutable timestamped store, the citation schema and the
    verbatim-quote verifier, with tests. Build the verifier before any agent.
 2. **Filing brief agent.** Structured brief plus features, every claim through the verifier.

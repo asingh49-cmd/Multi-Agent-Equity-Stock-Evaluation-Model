@@ -334,3 +334,65 @@ still a small sample, and the row labels the coverage step looks for were fitted
 exercised with two or three tickers; its behavior with eleven (EDGAR rate, thread count, cost) has not been measured. The
 `gemini-3.5-flash` judge is routed to `gemini-3.6-flash` and its price is unconfirmed, so every judged run's cost is an
 estimate.
+
+## 2026-12-23 (later): the earnings-event dataset and its baselines
+
+No model call, no cost: EDGAR and Yahoo Finance only. `python -m equity_agents dataset build` took about 12 seconds for
+nine names and produced **349 rows** (since 2017-01-01; 40 quarters per name, 30 for FOXA, which listed in 2019).
+
+**A check against a number recorded earlier.** SPEC.md section 3 records Netflix's Q3 2026 release as SUE +1.74 and a
+5-day excess return of about -3%, taken by hand before this code existed. The table gives +1.74 and -2.98%. That is one
+row agreeing with one earlier calculation, from the same underlying modules, so it shows the join is wired correctly and
+not that the numbers are right. The most extreme 5-day reactions are events I recognise (Netflix April 2022 -43% raw,
+Meta October 2022 -30%, Nvidia May 2017 +33%, Nvidia November 2018 -28%), which is a plausibility check on the price and
+window code, nothing more.
+
+**Defects the real data exposed, all fixed before the numbers below.**
+- Progress's 2026-12-17 preliminary 8-K was attached to the previous quarter (FY2026 Q3), marking it as having two
+  releases, because the quarter it belongs to has no filed EPS yet. Releases after a projected next quarter-end are now
+  unmatched instead.
+- Yahoo lists spin-off adjustments as "splits" (Comcast's Versant spin-off, 16/15 on 2026-01-05; three Verizon ratios
+  between 1.005 and 1.066, all before 2011). A spin-off does not change the share count. Applying Comcast's would have
+  changed the SUE of four rows (2025Q4 to 2026Q3, checked by recomputing with and without it) and flipped one label,
+  `down` to `flat`. Only simple ratios (2, 3/2, 10, 1/10 and so on) now count; the rest are listed in the manifest
+  under each name.
+- The "unmatched release" counts included releases before 2017 (23 for AMD, 18 for NVDA, none in range). They now count
+  only releases inside the window, and the per-name diagnostics list the dates.
+
+**What the table cannot do, by construction.**
+- 24 rows have no excess return: XLC, the sector ETF for NFLX, META, CMCSA, FOXA and VZ, began trading in June 2018, so
+  those names have a return target only from mid-2018 (SUE is unaffected). I did not substitute another ETF, because the
+  mapping is fixed in SPEC.md section 3.
+- Comcast's Q2 2018 earnings 8-K was filed under Item 9.01 only, with no Item 2.02, so the selector does not see it and
+  that quarter has no row. The diagnostics list it; I did not guess a release.
+- 13 quarters have two Item 2.02 releases and are excluded from scoring. I have not read each second filing. One
+  (Progress, 2026-07-22) also carries Item 1.01, so it is not a plain results release, and Progress's 2022 second filing
+  is dated three weeks after the first. The rule is conservative and was fixed beforehand, so it very likely drops some
+  ordinary quarters along with real pre-announcements.
+- SUE is heavy-tailed on GAAP EPS (Comcast's Q4 2017 reads 68.3, the tax-reform one-off), so only the class is used.
+- Release time is the SEC acceptance time; one release (Progress, 2017-01-18) was inside the session and is flagged.
+- SKHY and SPOT are not built. 6-K filings carry no results marker, and SPEC.md section 3 requires a sourced quarterly
+  history for SUE.
+
+**The bar a model has to beat** (`dataset report`; walk-forward by release quarter, at least 40 training rows, fixed in
+advance; 95% Wilson intervals, which assume independent rows and so are narrower than the truth because the names share
+market weeks and the AI trade):
+
+| Target | Baseline | Result | n |
+|---|---|---|---|
+| SUE class (test labels: up 131, flat 103, down 45) | always the training window's most common class | 45.2% (39.4 to 51.0) | 279 |
+| | same class as last quarter | 59.7% (53.9 to 65.3) | 278 |
+| 5-day excess return | share of reactions above zero | 48.7% (42.8 to 54.6) | 269 |
+| | predict zero: mean absolute excess return | 6.10% (5.50 to 6.71) | 269 |
+| | sign of last quarter's reaction | 52.2% (46.3 to 58.1) | 268 |
+
+Reading these. Last quarter's SUE class beats the majority class by about 14 points. Persistence of earnings surprises
+is a well-known property, so any feature must beat 60%, not 45%. The sign of the last reaction is
+indistinguishable from a coin flip on 268 rows. These are baselines, not model results: nothing here is a claim that any
+feature predicts anything.
+
+**Not covered.** No feature has been scored against these baselines. The table has not been checked row by row against
+company releases (only Netflix Q3 2026 and the extremes above). The matching rules were tuned by reading the live output
+(the projected quarter-end and the spin-off filter), so the table is not a blind test of them. `MIN_TRAIN_ROWS = 40` is a
+choice, not a derived value.
+

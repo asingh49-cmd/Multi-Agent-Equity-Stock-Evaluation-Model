@@ -66,6 +66,8 @@ python -m equity_agents diff  --ticker NFLX [--new ACC --old ACC] [--judge | --j
                               [--cap 1.50] [--out diff.json] [--trace]
 python -m equity_agents run   --tickers PRGS,NFLX [--judge | --judge-bulk] [--runs 2] [--no-diff]
                               [--cap 2] [--out report.json] [--trace]
+python -m equity_agents dataset build  [--tickers NFLX,MSFT] [--since 2017-01-01]
+python -m equity_agents dataset report [--path data/datasets]
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
@@ -78,6 +80,14 @@ python -m equity_agents run   --tickers PRGS,NFLX [--judge | --judge-bulk] [--ru
   real.** The alt-data agent, the score and the reconcile step are stubs, and the report lists them as such: nothing is
   scored or ranked yet. Names outside the v1 universe, phase-2 names, and foreign filers (no automatic results-filing
   marker) are listed as not run, and a run that skips or fails anything exits 3.
+- `dataset build` assembles the earnings-event table (SPEC.md section 3): one row per company-quarter with the earnings
+  release's SEC acceptance time, the SUE class from first-filed GAAP EPS, and the 5-trading-day excess return against
+  the sector ETF. It calls no model and costs nothing, only EDGAR and Yahoo Finance, and takes about fifteen seconds for
+  nine names. `dataset report` scores the naive baselines on the saved table, walk-forward by quarter, with n and 95%
+  intervals: this is the bar any feature or model has to beat. SKHY and SPOT are listed as not built (no automatic
+  release marker for 6-K filers). Rows with two earnings releases in one quarter are kept but excluded from scoring.
+  Excess returns before mid-2018 are empty for NFLX, META, CMCSA, FOXA and VZ, because their sector ETF (XLC) did not
+  exist yet. Read `docs/eval_log.md` for what the table does and does not show before quoting any number from it.
 - `--judge` adds the faithfulness flag: a second model checks each claim against its quote and marks doubtful ones
   `REVIEW`. It is a flag, never a gate. The code verifier (the quote exists, its numbers match) is the only hard gate.
 - Every run prints its cost against the cap, notes any model whose price is not confirmed, and notes any call the API
@@ -91,7 +101,8 @@ python -m equity_agents run   --tickers PRGS,NFLX [--judge | --judge-bulk] [--ru
 
 | Path | Contents |
 |---|---|
-| `data/raw/` | Every filing fetched, stored once with its source URL and publish and retrieval times. Never edited; a changed document becomes a new version. |
+| `data/raw/` | Every filing, EDGAR submissions and company-facts pull, and price pull fetched, stored once with its source URL and publish and retrieval times. Never edited; a changed document becomes a new version. |
+| `data/datasets/` | The earnings-event table (`earnings_events.json` with its manifest, `.csv` to read by eye). Rebuilt by `dataset build`. |
 | `data/evals/` | Raw output of the eval drivers. |
 | `data/phoenix/` | The local Phoenix trace database, if you run tracing. |
 | `data/forward_log/` | The committed audit trail for the forward test (empty until that exists). |
