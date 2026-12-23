@@ -79,14 +79,15 @@ class Models:
 
 
 class GeminiClient:
-    def __init__(self, api_key: str | None = None, *, retries: int = 5):
+    def __init__(self, api_key: str | None = None, *, retries: int = 5, timeout_s: float = 120.0):
         from google import genai  # imported here so tests and offline use never need the SDK
 
         key = api_key or os.environ.get("GEMINI_API_KEY")
         if not key:
             raise ModelUnavailable("GEMINI_API_KEY is not set")
         self._genai = genai
-        self._client = genai.Client(api_key=key)
+        # A hard per-request timeout: without one a stalled call can hang a whole run for tens of minutes.
+        self._client = genai.Client(api_key=key, http_options=genai.types.HttpOptions(timeout=int(timeout_s * 1000)))
         self._retries = retries
 
     def available_models(self) -> set[str]:
@@ -144,7 +145,10 @@ class GeminiClient:
 
 def _retryable(exc: Exception) -> bool:
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    return code in (429, 500, 502, 503, 504)
+    if code in (429, 500, 502, 503, 504):
+        return True
+    # A stalled request that hit our own timeout is worth another try.
+    return "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower()
 
 
 @dataclass

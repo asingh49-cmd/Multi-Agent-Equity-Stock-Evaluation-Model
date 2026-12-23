@@ -130,3 +130,47 @@ def test_second_load_comes_from_the_store_with_no_request(tmp_path):
     again = load_filing_text(http, store, filing(), now=datetime(2026, 12, 18, 9, tzinfo=UTC) + timedelta(days=1))
     assert len(http.requests) == n
     assert again.text == first.text and again.doc_name == first.doc_name
+
+
+TABLE = """<table>
+<tr><td>Diluted (loss) earnings per share</td><td>~ $(0.74)</td><td>~ $1.37</td></tr>
+<tr><td>Operating margin</td><td>~ 12</td><td>%</td><td>13</td><td>%</td></tr>
+<tr><td>Net</td><td>$</td><td>(5</td><td>)</td></tr>
+<tr><td></td><td></td></tr>
+</table>"""
+
+
+def test_table_rows_become_one_line_with_cells_joined():
+    t = html_to_text(TABLE)
+    assert "Diluted (loss) earnings per share | ~ $(0.74) | ~ $1.37" in t
+
+
+def test_symbol_only_cells_attach_to_the_neighbouring_number():
+    t = html_to_text(TABLE)
+    assert "Operating margin | ~ 12% | 13%" in t
+    assert "Net | $(5)" in t
+
+
+def test_empty_rows_leave_no_stray_separators():
+    assert " |  | " not in html_to_text(TABLE) and "| |" not in html_to_text(TABLE)
+
+
+def test_a_stale_stored_text_is_recleaned_from_the_stored_html_as_a_new_version(tmp_path):
+    store, http = RawStore(tmp_path), StubHttp()
+    now = datetime(2026, 12, 18, 9, tzinfo=UTC)
+    load_filing_text(http, store, filing(), now=now)
+    # Simulate an older cleaner having produced different text for the same stored HTML.
+    stale = "OLD CLEANER OUTPUT"
+    store.put(
+        "filing_text",
+        f"{ACC}/exhibit991-q42026earningsp.htm",
+        stale.encode(),
+        url="u",
+        published_at=filing().accepted_at,
+        retrieved_at=now + timedelta(hours=1),
+    )
+    n = len(http.requests)
+    ft = load_filing_text(http, store, filing(), now=now + timedelta(days=1))
+    assert ft.text == "Revenue was $288 million." and len(http.requests) == n
+    versions = store.versions("filing_text", f"{ACC}/exhibit991-q42026earningsp.htm")
+    assert [v.read_text() for v in versions][-2:] == [stale, "Revenue was $288 million."]

@@ -64,7 +64,7 @@ def load_filing_text(
     key_prefix = filing.accession
     cached = _cached(store, filing)
     if cached is not None:
-        return cached
+        return _refresh_if_cleaner_changed(store, filing, cached, now)
 
     index = http.get_json(f"{folder_url(filing)}/index.json")
     names = [item["name"] for item in index.get("directory", {}).get("item", [])]
@@ -104,3 +104,29 @@ def _cached(store: RawStore, filing: Filing) -> FilingText | None:
                 rec.retrieved_at,
             )
     return None
+
+
+def _refresh_if_cleaner_changed(
+    store: RawStore, filing: Filing, cached: FilingText, now: datetime | None
+) -> FilingText:
+    """The stored HTML is the source of truth. If today's cleaner produces different text from it, save the new text
+    as a new version (the old one is kept) and return that, so a cleaner fix reaches every stored filing."""
+    key = f"{filing.accession}/{cached.doc_name}"
+    html_rec = store.get("filing_html", key)
+    if html_rec is None:
+        return cached
+    fresh = html_to_text(html_rec.read_bytes())
+    if fresh == cached.text:
+        return cached
+    retrieved = (now or datetime.now(UTC)).astimezone(UTC)
+    store.put(
+        "filing_text",
+        key,
+        fresh.encode("utf-8"),
+        url=cached.url,
+        published_at=cached.published_at,
+        retrieved_at=max(retrieved, cached.published_at),
+    )
+    return FilingText(
+        cached.accession, cached.form, cached.doc_name, cached.url, fresh, cached.published_at, retrieved
+    )

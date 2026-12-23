@@ -61,7 +61,7 @@ class RawStore:
         published_at: datetime,
         retrieved_at: datetime,
     ) -> Record:
-        """Write one version. Re-putting identical content for the same key is a no-op returning the original."""
+        """Write one version. Re-putting content identical to the latest version is a no-op returning that version."""
         published_at, retrieved_at = _utc(published_at), _utc(retrieved_at)
         if published_at > retrieved_at:
             raise ValueError("published_at is after retrieved_at")
@@ -69,9 +69,11 @@ class RawStore:
         d = self._dir(kind, key)
         d.mkdir(parents=True, exist_ok=True)
 
-        for existing in self._versions(kind, key):
-            if existing.sha256 == digest:
-                return existing
+        # Only a repeat of the LATEST version is a no-op. Content that returns to an earlier state (A, B, A) is a new
+        # version, otherwise B would stay "latest" and the store would report a state that no longer holds.
+        versions = self._versions(kind, key)
+        if versions and versions[-1].sha256 == digest:
+            return versions[-1]
 
         stamp = retrieved_at.strftime("%Y%m%dT%H%M%S%fZ")
         base = d / f"{stamp}_{digest[:12]}"

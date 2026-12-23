@@ -77,3 +77,13 @@ def test_keys_with_path_characters_stay_inside_the_store(tmp_path):
     put(s, b"x", key="../../escape")
     assert not (tmp_path / "escape").exists()
     assert list((tmp_path / "raw").rglob("*.bin"))
+
+
+def test_content_that_reverts_to_an_earlier_state_is_a_new_latest_version(tmp_path):
+    s = RawStore(tmp_path)
+    put(s, b"A", ret=T0 + timedelta(hours=1))
+    put(s, b"B", ret=T0 + timedelta(hours=2))
+    put(s, b"A", ret=T0 + timedelta(hours=3))
+    versions = s.versions("filing", "0001-26-000001")
+    assert [v.read_bytes() for v in versions] == [b"A", b"B", b"A"]
+    assert s.get("filing", "0001-26-000001").read_bytes() == b"A"

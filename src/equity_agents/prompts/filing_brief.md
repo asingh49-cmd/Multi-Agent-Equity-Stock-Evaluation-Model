@@ -11,14 +11,28 @@ Return JSON matching the schema. A list of `claims`, each one of:
   character for character, including numbers, punctuation and capitalization. Do not paraphrase inside `quote`, do not
   fix typos, do not join text from different places, and do not use an ellipsis. Quote the shortest span that fully
   supports the claim, usually one sentence or less. Every number you state in `claim` must appear in `quote`.
-- `inference`: your reading of what a sourced fact might imply for the company. Leave `quote` empty. Keep inferences few
-  and plainly worded, and never present one as something the filing says.
+- `inference`: what the sourced facts you listed imply together (for example, that results missed on revenue but beat
+  on non-GAAP profit). Leave `quote` empty. An inference may only combine or restate sourced claims. It must not
+  introduce a cause, motive, strategy or fact that no sourced claim states, and it must not rely on anything outside
+  the filing. Keep inferences to two or fewer, plainly worded, and never present one as something the filing says.
+- Keep dates exact. If the filing says something was announced on a date, do not say it happened on that date. State
+  only what the quote states.
+
+Tables appear as one row per line with the cells separated by " | ". A quote may span a whole row, copied exactly
+including the " | " separators. Do not skip figures that appear only in tables.
+
+A claim may contain only numbers and dates that also appear in its own quote. If a date or year matters, include it in
+the quote or leave it out of the claim.
 
 Cover, in this order of priority, only what the filing actually states:
-1. Results versus the company's own prior guidance: revenue, earnings per share, margins, and any preliminary figures.
+1. Results versus the company's own prior guidance: revenue, earnings per share (both GAAP and non-GAAP when the filing
+   gives both), margins, and any preliminary figures.
 2. Forward guidance: whether the company raised, lowered, maintained, introduced or withdrew guidance, with the numbers.
 3. Stated reasons for the results, and any one-off or non-recurring items the company names.
-4. Anything unusual or newly disclosed: restructuring, impairments, leadership changes, legal matters, audit status.
+4. Anything unusual or newly disclosed: restructuring, impairments, leadership changes, legal matters.
+5. Operating metrics the company reports (for example recurring revenue, retention, subscribers, backlog or margins by
+   segment), with their figures.
+6. The status of the numbers: whether they are preliminary, unaudited, restated, or subject to audit or review.
 
 Set `section` to the nearest heading or item label in the text (for example "Item 2.02" or "Outlook"), or "" if there is
 none. Do not invent facts, estimates or context from outside the filing. If the filing does not say something, do not
