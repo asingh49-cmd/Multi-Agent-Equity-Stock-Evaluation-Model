@@ -1,4 +1,4 @@
-"""The reaction-size experiment's signals and backtest (pre-registered in docs/eval_log.md, 2026-12-24)."""
+"""The reaction-size experiment's signals and backtest (pre-registered in docs/eval_log.md, 2026-12-23)."""
 
 from __future__ import annotations
 

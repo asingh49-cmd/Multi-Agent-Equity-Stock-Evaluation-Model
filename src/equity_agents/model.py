@@ -160,7 +160,7 @@ class RidgeModel:
         return {**{n: float(self.weights[i]) for i, n in enumerate(self.names)}, "intercept": self.intercept}
 
 
-# --- tree models (pre-registered in docs/eval_log.md, 2026-12-24) -------------------------------------------
+# --- tree models (pre-registered in docs/eval_log.md, 2026-12-23) -------------------------------------------
 # Same interface as the linear models above, so the backtest takes either. Hyper-parameters are fixed constants,
 # conventional values for a few hundred rows; they are not tuned and a different choice could give a different answer.
 

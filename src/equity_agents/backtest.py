@@ -371,7 +371,7 @@ def top_capture(records: list[dict], key: str, truth_key: str) -> dict:
 
 
 def backtest_magnitude(rows: Sequence[Row], table: dict[str, dict], *, min_train: int = MIN_TRAIN_ROWS) -> dict:
-    """Reaction size (|5-day excess return|), as pre-registered in docs/eval_log.md on 2026-12-24."""
+    """Reaction size (|5-day excess return|), as pre-registered in docs/eval_log.md on 2026-12-23."""
     return _magnitude(rows, table, min_train, RidgeModel, "ci95")[0]
 
 
@@ -444,7 +444,7 @@ def _verdicted(ci: dict, level: str = "ci95") -> dict:
     return {**ci, "verdict": verdict(ci, level)}
 
 
-# --- the tree family (pre-registered in docs/eval_log.md, 2026-12-24) -------------------------------------------
+# --- the tree family (pre-registered in docs/eval_log.md, 2026-12-23) -------------------------------------------
 
 FAMILIES = {
     "tree": (TreeClassifierModel, TreeRegressorModel),
@@ -534,7 +534,7 @@ def run_backtest(
             "magnitude": {
                 "signals": list(MAGNITUDE_FEATURES),
                 "model": "ridge regression on log(|excess return| + 0.01), L2 = 1.0",
-                "pre_registered": "docs/eval_log.md, 2026-12-24, before any result",
+                "pre_registered": "docs/eval_log.md, 2026-12-23, before any result",
             },
         },
         "signals": audit,
@@ -598,7 +598,7 @@ def _magnitude_lines(m: dict) -> list[str]:
     e, sec = m["mae"], m["secondary"]
     cap_m, cap_b = sec["top3_capture_model"], sec["top3_capture_name_mean"]
     lines = [
-        f"  reaction size, |5-day excess return| (pre-registered 2026-12-24): {m['n_scored']} rows scored over "
+        f"  reaction size, |5-day excess return| (pre-registered 2026-12-23): {m['n_scored']} rows scored over "
         f"{m['folds_scored']} quarters; mean size {m['mean_abs_size']:.2%}",
         f"    mean absolute error: model {e['pred']:.2%}; company's own average {e['b_name']:.2%}; "
         f"pooled mean {e['b_pool']:.2%}; last size {e['b_last']:.2%}",
@@ -635,7 +635,7 @@ def _d_family(ci: dict, digits: int = 1) -> str:
 def format_tree_family(rep: dict) -> list[str]:
     d = rep["design"]
     lines = [
-        "tree models, pre-registered 2026-12-24 (hyper-parameters fixed, not tuned). Six primary comparisons, so every "
+        "tree models, pre-registered 2026-12-23 (hyper-parameters fixed, not tuned). Six primary comparisons, so every "
         "verdict below uses the 99% interval:"
     ]
     for name in FAMILIES:

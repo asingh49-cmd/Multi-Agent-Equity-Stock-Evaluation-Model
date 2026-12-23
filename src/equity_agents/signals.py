@@ -12,7 +12,7 @@ state because many tries on a small sample find noise.
 
 A second, separate set (``MAGNITUDE_FEATURES``) feeds the reaction-size experiment: mean and last absolute reaction, 20-
 and 60-day realised volatility of the stock relative to its ETF, and a volume ratio. It was pre-registered in
-``docs/eval_log.md`` (2026-12-24) before any of it was run.
+``docs/eval_log.md`` (2026-12-23) before any of it was run.
 
 Each signal carries when the information behind it became public (``available_at``), when it was fetched, and
 ``reconstructed``: True when it is rebuilt from data fetched after ``as_of`` (every backtest signal), which is what
@@ -37,7 +37,7 @@ REACTION_CLIP = 0.25
 DRIFT_DAYS = 20
 MAX_BAR_AGE_DAYS = 6  # the last usable bar may be this many calendar days old (a long weekend), no more
 
-# The reaction-size experiment's signals (pre-registered in docs/eval_log.md, 2026-12-24).
+# The reaction-size experiment's signals (pre-registered in docs/eval_log.md, 2026-12-23).
 MAGNITUDE_FEATURES = ("mean_abs_reaction_all", "last_abs_reaction", "rv_60d", "rv_20d", "log_volume_ratio")
 ABS_CLIP = 0.30
 RV_WINDOWS = {"rv_60d": (60, 55), "rv_20d": (20, 18)}  # name: (trading days, minimum valid daily returns)

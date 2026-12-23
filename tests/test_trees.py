@@ -1,4 +1,4 @@
-"""Tree and forest models and the pre-registered family comparison (docs/eval_log.md, 2026-12-24)."""
+"""Tree and forest models and the pre-registered family comparison (docs/eval_log.md, 2026-12-23)."""
 
 from __future__ import annotations
 

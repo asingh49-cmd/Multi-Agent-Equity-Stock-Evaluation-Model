@@ -462,7 +462,7 @@ should be run before each release. It needs about 30 graded releases before any 
 a quarter that is a year.
 
 
-## 2026-12-24: pre-registration for the reaction-size experiment (written before any code or result)
+## 2026-12-23: pre-registration for the reaction-size experiment (written before any code or result)
 
 **Question.** Is the *size* of the 5-day earnings reaction predictable from public information, better than the obvious
 baseline? The direction target found nothing (see the entry above). Size is a different target: the tool ranks names to
@@ -508,7 +508,7 @@ it is not added to the forward log, and no variant is run to rescue it. A differ
 implied moves are not used. They would test whether richer data helps; this tests whether the target is predictable at
 all from free daily data, which decides whether paying for anything is worth it.
 
-## 2026-12-24 (later): the reaction-size result
+## 2026-12-23 (later): the reaction-size result
 
 Run once, exactly as pre-registered (commit `9498648`; code in `cc48a32`, committed before this run). The dataset was
 rebuilt first so the price pulls carry volume. **The SUE and return results above are identical to the digit after the
@@ -547,7 +547,7 @@ clear. That is evidence about this sample, not about those sources.
 **Tries to date, for the record:** 3 models (softmax SUE, ridge return, ridge log-size), 2 signal sets (4 and 5
 signals), each set run on the same data once or repeated with identical results.
 
-## 2026-12-24 (later still): pre-registration for tree models (written before any tree code or result)
+## 2026-12-23 (later still): pre-registration for tree models (written before any tree code or result)
 
 **Question.** Linear models found nothing on three targets. Trees can capture thresholds and interactions a linear model
 cannot (for example "SUE persistence only matters when drift is negative"). Is the null a property of the model class?
@@ -580,7 +580,7 @@ existing one, and no claim is made until forward releases are graded.
 
 **Tries after this: 9 model-target pairs (3 linear, 6 tree), 2 signal sets, each run once.** The tree run is one run.
 
-## 2026-12-24 (later still): the tree-model result
+## 2026-12-23 (later still): the tree-model result
 
 Run once, as pre-registered (`ce3f005`; code committed in `6735fa0` before this run), on the same saved dataset as the
 linear models: 258 SUE rows, 258 return rows, 259 size rows, 30 to 31 quarters. Hyper-parameters were not touched.
@@ -622,3 +622,9 @@ an uninformative first split (a unit test found exactly that on XOR), so the tre
 forest's. All data are reconstructed (fetched after the events). The forward log is still the only test that cannot be.
 
 **Tries to date:** 9 model-target pairs (3 linear, 6 tree), 2 signal sets, each run once or repeated identically.
+
+**Correction to the dates above.** Three entries and some code strings were first labelled 2026-12-24 in error (the work
+was done on 2026-12-23) and have been corrected. The commit timestamps are the authoritative record, and they show each
+pre-registration committed before the code and the result it governs: reaction size 15:57, then 15:59, then 16:00;
+trees 17:24, then 17:28 for the code, then the result. (Commit hashes changed once, when the author metadata was
+rewritten; the order did not.)

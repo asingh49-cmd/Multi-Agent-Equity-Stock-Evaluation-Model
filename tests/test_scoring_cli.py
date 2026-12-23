@@ -142,7 +142,7 @@ class TestModelCommand:
         assert run(["dataset", "build"], tmp_path)[0] == cli.EXIT_OK
         code, text = run(["model", "backtest"], tmp_path)
         assert code == cli.EXIT_OK and "walk-forward backtest" in text and "(must be 0)" in text
-        assert "tree models, pre-registered 2026-12-24" in text and "99% interval" in text
+        assert "tree models, pre-registered 2026-12-23" in text and "99% interval" in text
         assert (tmp_path / "models" / "backtest.json").is_file()
 
     def test_without_a_dataset_it_says_how_to_build_one(self, tmp_path, capsys):
