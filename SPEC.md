@@ -308,6 +308,8 @@ Step 3 is built (2026-12-23): `signals.py`, `model.py`, `backtest.py`, `forward.
   release with two earnings filings is recorded as excluded rather than left waiting. For Progress this is stricter
   than section 3 (which allows its 5-day return): it excludes both targets for a quarter with a pre-announcement.
 - **Not wired into the run graph:** `score` there is still a stub, and the report says so.
+- **Tree models were also tried** (a depth-3 tree and a 300-tree forest, fixed hyper-parameters, 99% intervals for the
+  six comparisons). Neither beat its baseline; see `docs/eval_log.md`. The score remains the softmax model's.
 
 1. **Ingestion and citation layer.** EDGAR client, immutable timestamped store, the citation schema and the
    verbatim-quote verifier, with tests. Build the verifier before any agent.

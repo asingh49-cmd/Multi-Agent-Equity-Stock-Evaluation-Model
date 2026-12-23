@@ -579,3 +579,46 @@ reconstructed data, small sample. It may be added to the forward log only as a c
 existing one, and no claim is made until forward releases are graded.
 
 **Tries after this: 9 model-target pairs (3 linear, 6 tree), 2 signal sets, each run once.** The tree run is one run.
+
+## 2026-12-24 (later still): the tree-model result
+
+Run once, as pre-registered (`077bd2b`; code committed in `9f60834` before this run), on the same saved dataset as the
+linear models: 258 SUE rows, 258 return rows, 259 size rows, 30 to 31 quarters. Hyper-parameters were not touched.
+Every verdict below uses the 99% interval; positive means the model is better.
+
+**The six primary comparisons, each against its pre-named baseline:**
+
+| model | target | model | baseline | model better by (99% CI) | reading |
+|---|---|---|---|---|---|
+| tree | SUE accuracy | 55.0% | 59.7% same class as last quarter | -4.7 pts (-12.3 to +1.8) | not distinguishable |
+| tree | return error | 6.75% | 6.15% predict zero | -0.59 pts (-0.97 to -0.23) | worse |
+| tree | size error | 3.64% | 3.84% company's own average | +0.19 pts (-0.18 to +0.63) | not distinguishable |
+| forest | SUE accuracy | 58.1% | 59.7% | -1.6 pts (-8.4 to +5.9) | not distinguishable |
+| forest | return error | 6.33% | 6.15% | -0.17 pts (-0.37 to +0.02) | not distinguishable (its 95% interval alone says worse) |
+| forest | size error | 3.61% | 3.84% | +0.22 pts (-0.14 to +0.63) | not distinguishable |
+
+**None beats its baseline.** By the rule fixed in advance: they are reported as not beating it, no depth search or extra
+signals were tried, and none goes into the forward log.
+
+**Against the linear models (secondary, 99%):** the tree is not distinguishable on SUE (-0.4 pts) and size (+0.12 pts)
+and worse on return (-0.37 pts, interval -0.73 to -0.01). The forest is not distinguishable on SUE (+2.7 pts) or return
+(+0.05 pts), and **better than the linear size model: +0.15 pts of error (99% CI +0.02 to +0.30).**
+
+**How to read that one result.** It is a secondary comparison, one of six against the linear models, so a single
+99% hit is a weak signal (the chance that at least one of six clears a 99% bar by luck alone is about 6%). It also beats
+only the linear model, which itself was not distinguishable from the company's own average; the forest does not beat
+that baseline (+0.22 pts, interval -0.14 to +0.63). It is the one place a non-linear model looks better than a linear
+one, so if reaction size is pursued, a forest is the model class to carry forward, as a new pre-registered try and not as
+a result. Nothing here has been shown to predict reaction size better than a company's own history.
+
+**Overall, across all three targets and three model classes (nine model-target pairs, each run once):** no model beat
+its baseline at the level it was held to. Direction and the 5-day return are unpredictable from these signals. Reaction
+size is partly predictable from a company's own history, and nothing tried improves on that detectably. The sample (about
+260 rows, nine correlated names) can only rule out improvements larger than roughly half a point of error on size.
+
+**What this does not say.** The hyper-parameters are conventional, not optimal; depth 3 with a minimum leaf of 20 may be
+wrong for this data in either direction, and I did not look. A single greedy tree is known to miss interactions that need
+an uninformative first split (a unit test found exactly that on XOR), so the tree's result is weaker evidence than the
+forest's. All data are reconstructed (fetched after the events). The forward log is still the only test that cannot be.
+
+**Tries to date:** 9 model-target pairs (3 linear, 6 tree), 2 signal sets, each run once or repeated identically.
