@@ -1,0 +1,246 @@
+"""The filings agent as a LangGraph subgraph (SPEC.md section 4).
+
+route (code) -> brief (LLM) -> verify (code) -> repair once (LLM) -> verify (code) -> finalize (code)
+
+The model supplies only claim text, a section label and a quote. Source ids, urls and timestamps are attached by code
+from the stored filing, so the model can never invent them, and every claim goes through ``verify_claim``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from equity_agents.citations import (
+    INFERENCE,
+    SOURCED,
+    Claim,
+    Verification,
+    normalize_whitespace,
+    verify_claim,
+)
+from equity_agents.llm import LLMClient, LLMOutputError, Models
+from equity_agents.pricing import BudgetExceeded
+
+PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
+GUIDANCE_DIRECTIONS = ["raised", "lowered", "maintained", "introduced", "withdrawn", "none", "unclear"]
+MAX_TEXT_CHARS = 150_000  # a press release is far below this; guards against a full 10-K sent by mistake
+
+BRIEF_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "claims": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": [SOURCED, INFERENCE]},
+                    "claim": {"type": "string"},
+                    "section": {"type": "string"},
+                    "quote": {"type": "string"},
+                },
+                "required": ["kind", "claim", "section", "quote"],
+            },
+        },
+        "guidance": {
+            "type": "object",
+            "properties": {
+                "direction": {"type": "string", "enum": GUIDANCE_DIRECTIONS},
+                "supporting_quote": {"type": "string"},
+            },
+            "required": ["direction"],
+        },
+    },
+    "required": ["claims", "guidance"],
+}
+
+
+class FilingState(TypedDict, total=False):
+    # inputs
+    ticker: str
+    accession: str
+    form: str
+    source_url: str
+    text: str
+    published_at: Any  # datetime
+    retrieved_at: Any  # datetime
+    # working
+    raw_claims: list[dict]
+    guidance_raw: dict
+    verified: list[dict]
+    rejected: list[dict]
+    first_pass_rejected: list[dict]
+    repair_done: bool
+    # outputs
+    brief: dict
+    errors: list[str]
+    stopped_on_budget: bool
+
+
+def prompt_text() -> str:
+    return PROMPT_PATH.read_text(encoding="utf-8")
+
+
+def prompt_hash() -> str:
+    return hashlib.sha256(prompt_text().encode("utf-8")).hexdigest()[:12]
+
+
+def _to_claim(raw: dict, state: FilingState) -> Claim:
+    return Claim(
+        claim=str(raw.get("claim", "")),
+        kind=str(raw.get("kind", "")),
+        source_id=state["accession"],
+        source_url=state["source_url"],
+        section=str(raw.get("section", "")),
+        quote=str(raw.get("quote", "")),
+        published_at=state["published_at"],
+        retrieved_at=state["retrieved_at"],
+    )
+
+
+def _verify_all(raw_claims: list[dict], state: FilingState) -> tuple[list[dict], list[dict]]:
+    ok, bad = [], []
+    for i, raw in enumerate(raw_claims):
+        claim = _to_claim(raw, state)
+        result: Verification = verify_claim(claim, state["text"])
+        entry = {"index": i, "claim": claim, "problems": list(result.problems)}
+        (ok if result.ok else bad).append(entry)
+    return ok, bad
+
+
+def build_filings_graph(client: LLMClient, models: Models):
+    system = prompt_text()
+
+    def route(state: FilingState) -> dict:
+        # Code-only routing for now: an 8-K or 6-K exhibit and a short 10-Q section are read whole. A router-tier
+        # model call is added here only for documents code cannot classify (see SPEC.md section 4).
+        text = state["text"]
+        errors = list(state.get("errors", []))
+        if len(text) > MAX_TEXT_CHARS:
+            errors.append(f"text truncated from {len(text)} to {MAX_TEXT_CHARS} characters")
+            text = text[:MAX_TEXT_CHARS]
+        return {"text": text, "errors": errors, "repair_done": False}
+
+    def brief(state: FilingState) -> dict:
+        prompt = f"Filing: {state['form']} {state['accession']} ({state['ticker']})\n\nFILING TEXT:\n{state['text']}"
+        try:
+            res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+        except BudgetExceeded as exc:
+            return {"stopped_on_budget": True, "errors": [*state.get("errors", []), f"budget: {exc}"]}
+        except LLMOutputError as exc:
+            return {"raw_claims": [], "guidance_raw": {}, "errors": [*state.get("errors", []), str(exc)]}
+        return {"raw_claims": list(res.data.get("claims", [])), "guidance_raw": res.data.get("guidance", {})}
+
+    def verify(state: FilingState) -> dict:
+        ok, bad = _verify_all(state.get("raw_claims", []), state)
+        return {"verified": ok, "rejected": bad}
+
+    def needs_repair(state: FilingState) -> str:
+        if state.get("stopped_on_budget"):
+            return "finalize"
+        if state.get("rejected") and not state.get("repair_done"):
+            return "repair"
+        return "finalize"
+
+    def repair(state: FilingState) -> dict:
+        problems = [
+            {
+                "index": r["index"],
+                "claim": r["claim"].claim,
+                "quote": r["claim"].quote,
+                "problems": r["problems"],
+            }
+            for r in state["rejected"]
+        ]
+        prompt = (
+            "Some claims you returned failed verification against the filing text. For each one, return a corrected "
+            "version with a quote copied exactly from the text, or omit it if the filing does not support it. "
+            "Return ONLY the corrected claims, not the ones that already passed.\n\n"
+            f"FAILED CLAIMS:\n{json.dumps(problems, indent=2)}\n\nFILING TEXT:\n{state['text']}"
+        )
+        try:
+            res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+        except BudgetExceeded as exc:
+            errors = [*state.get("errors", []), f"budget: {exc}"]
+            return {"repair_done": True, "stopped_on_budget": True, "errors": errors}
+        except LLMOutputError as exc:
+            return {"repair_done": True, "errors": [*state.get("errors", []), str(exc)]}
+        # Keep the claims that already passed, add the repaired ones, and verify the union once more.
+        kept = [e["claim"] for e in state["verified"]]
+        merged = [_claim_to_raw(c) for c in kept] + list(res.data.get("claims", []))
+        first = [
+            {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]}
+            for r in state["rejected"]
+        ]
+        return {
+            "raw_claims": merged,
+            "repair_done": True,
+            "guidance_raw": state.get("guidance_raw", {}),
+            "first_pass_rejected": first,
+        }
+
+    def finalize(state: FilingState) -> dict:
+        verified = [e["claim"] for e in state.get("verified", [])]
+        rejected = [
+            {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]}
+            for r in state.get("rejected", [])
+        ]
+        g = state.get("guidance_raw") or {}
+        direction = g.get("direction") if g.get("direction") in GUIDANCE_DIRECTIONS else "unclear"
+        supporting_quote = None
+        quote = str(g.get("supporting_quote") or "").strip()
+        # Guidance is only a feature if its supporting quote appears verbatim in the filing text.
+        if direction not in ("none", "unclear"):
+            if quote and normalize_whitespace(quote) in normalize_whitespace(state["text"]):
+                supporting_quote = quote
+            else:
+                direction = "unsupported"
+        brief_out = {
+            "ticker": state["ticker"],
+            "accession": state["accession"],
+            "form": state["form"],
+            "source_url": state["source_url"],
+            "claims": [_claim_record(c) for c in verified],
+            "rejected": rejected,
+            "rejected_first_pass": state.get("first_pass_rejected", []),
+            "guidance": {
+                "direction": direction,
+                "supporting_quote": supporting_quote,
+            },
+            "prompt_hash": prompt_hash(),
+            "models": {"subagent": models.subagent},
+            "vendor": "google-gemini",
+            "repair_used": bool(state.get("repair_done")),
+            "stopped_on_budget": bool(state.get("stopped_on_budget")),
+        }
+        return {"brief": brief_out}
+
+    g = StateGraph(FilingState)
+    g.add_node("route", route)
+    g.add_node("brief", brief)
+    g.add_node("verify", verify)
+    g.add_node("repair", repair)
+    g.add_node("finalize", finalize)
+    g.add_edge(START, "route")
+    g.add_edge("route", "brief")
+    g.add_edge("brief", "verify")
+    g.add_conditional_edges("verify", needs_repair, {"repair": "repair", "finalize": "finalize"})
+    g.add_edge("repair", "verify")
+    g.add_edge("finalize", END)
+    return g.compile()
+
+
+def _claim_to_raw(c: Claim) -> dict:
+    return {"kind": c.kind, "claim": c.claim, "section": c.section, "quote": c.quote}
+
+
+def _claim_record(c: Claim) -> dict:
+    d = asdict(c)
+    d["published_at"] = c.published_at.isoformat() if c.published_at else None
+    d["retrieved_at"] = c.retrieved_at.isoformat() if c.retrieved_at else None
+    return d

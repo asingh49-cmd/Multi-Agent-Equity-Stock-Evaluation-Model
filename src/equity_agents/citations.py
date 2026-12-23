@@ -15,8 +15,9 @@ INFERENCE = "inference"
 KINDS = (SOURCED, INFERENCE)
 
 _WS = re.compile(r"\s+")
-# A number as a reader sees it: 1,234.5  -12  3.4%  $5  (currency and % are stripped before comparing)
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# A number as a reader sees it: 1,234.5  3.4%  $5 (currency and % are not part of the match). Digits glued to a letter
+# are labels, not figures (Q4, FY27, H1), so a number must not start right after a letter.
+_NUMBER = re.compile(r"(?<![A-Za-z\d])\d[\d,]*(?:\.\d+)?")
 
 
 def normalize_whitespace(text: str) -> str:

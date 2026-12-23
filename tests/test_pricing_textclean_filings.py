@@ -1,0 +1,132 @@
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from equity_agents.edgar import Filing
+from equity_agents.filings import find_exhibit, load_filing_text, pick_document
+from equity_agents.pricing import (
+    BudgetExceeded,
+    BudgetGuard,
+    UnknownModelPrice,
+    cost_usd,
+    rate_for,
+)
+from equity_agents.store import RawStore
+from equity_agents.textclean import html_to_text
+
+# --- pricing ------------------------------------------------------------------------------------------------
+
+
+def test_cost_arithmetic():
+    # 1M in at $0.30 and 1M out at $2.50 on the lite tier
+    assert cost_usd("gemini-3.5-flash-lite", 1_000_000, 1_000_000) == pytest.approx(2.80)
+
+
+def test_announced_price_change_applies_from_its_date():
+    assert rate_for("gemini-3.8-flash", date(2026, 12, 31)).input_per_m == 0.75
+    assert rate_for("gemini-3.8-flash", date(2027, 1, 1)).input_per_m == 1.50
+    assert rate_for("gemini-3.8-flash", date(2027, 1, 1)).output_per_m == 7.50
+
+
+def test_unknown_model_is_refused_not_priced_at_zero():
+    with pytest.raises(UnknownModelPrice):
+        rate_for("gemini-mystery")
+
+
+def test_guard_blocks_a_call_that_could_pass_the_cap():
+    g = BudgetGuard(0.01, today=date(2026, 12, 22))
+    with pytest.raises(BudgetExceeded):
+        g.check("gemini-4-carbon", 100_000, 8192)
+
+
+def test_guard_tracks_spend_and_the_remaining_budget():
+    g = BudgetGuard(1.0, today=date(2026, 12, 22))
+    g.check("gemini-3.5-flash-lite", 1000, 1000)
+    g.record("gemini-3.5-flash-lite", 1_000_000, 0)
+    assert g.spent_usd == pytest.approx(0.30) and g.remaining_usd == pytest.approx(0.70)
+
+
+def test_guard_rejects_a_nonpositive_cap():
+    with pytest.raises(ValueError):
+        BudgetGuard(0)
+
+
+# --- text cleaning ------------------------------------------------------------------------------------------
+
+HTML = """<html><head><title>x</title><style>p{}</style></head><body>
+<div style="display:none">hidden xbrl block</div>
+<p>Revenue was “about” $288&nbsp;million – below guidance.</p>
+<table><tr><td>Revenue</td><td>288.0</td></tr></table>
+<script>alert(1)</script></body></html>"""
+
+
+def test_html_to_text_drops_hidden_script_and_head():
+    t = html_to_text(HTML)
+    assert "hidden xbrl" not in t and "alert" not in t and "title" not in t.lower().split()
+
+
+def test_typography_is_normalized_once():
+    t = html_to_text(HTML)
+    assert 'Revenue was "about" $288 million - below guidance.' in t
+
+
+def test_table_cells_stay_readable():
+    t = html_to_text(HTML)
+    assert "Revenue" in t and "288.0" in t
+
+
+# --- filings ------------------------------------------------------------------------------------------------
+
+ACC = "0000876167-26-000145"
+NAMES = ["prgs-20261217.htm", "exhibit991-q42026earningsp.htm", "R1.htm", "report.css", "logo.jpg"]
+
+
+def filing(form="8-K"):
+    return Filing(
+        876167, ACC, form, "2026-12-17", datetime(2026, 12, 17, 21, 6, tzinfo=UTC), "prgs-20261217.htm", "2.02,9.01"
+    )
+
+
+def test_find_exhibit_picks_the_press_release():
+    assert find_exhibit(NAMES) == "exhibit991-q42026earningsp.htm"
+    assert find_exhibit(["a.htm", "ex-99.1.htm"]) == "ex-99.1.htm"
+    assert find_exhibit(["a.htm", "R1.htm", "exhibit31.htm"]) is None
+
+
+def test_8k_prefers_the_exhibit_but_10q_uses_the_primary_document():
+    assert pick_document(filing("8-K"), NAMES) == "exhibit991-q42026earningsp.htm"
+    assert pick_document(filing("10-Q"), NAMES) == "prgs-20261217.htm"
+    assert pick_document(filing("8-K"), ["prgs-20261217.htm"]) == "prgs-20261217.htm"
+
+
+class StubHttp:
+    def __init__(self):
+        self.requests = []
+
+    def get_json(self, url):
+        self.requests.append(url)
+        return {"directory": {"item": [{"name": n} for n in NAMES]}}
+
+    def get_bytes(self, url):
+        self.requests.append(url)
+        return b"<html><body><p>Revenue was $288 million.</p></body></html>"
+
+
+def test_load_stores_html_and_text_and_stamps_the_acceptance_time(tmp_path):
+    store, http = RawStore(tmp_path), StubHttp()
+    now = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
+    ft = load_filing_text(http, store, filing(), now=now)
+    assert ft.text == "Revenue was $288 million."
+    assert ft.doc_name == "exhibit991-q42026earningsp.htm"
+    assert ft.published_at == filing().accepted_at and ft.retrieved_at == now
+    assert http.requests[-1].endswith("/000087616726000145/exhibit991-q42026earningsp.htm")
+    assert list((tmp_path / "filing_html").rglob("*.bin")) and list((tmp_path / "filing_text").rglob("*.bin"))
+
+
+def test_second_load_comes_from_the_store_with_no_request(tmp_path):
+    store, http = RawStore(tmp_path), StubHttp()
+    first = load_filing_text(http, store, filing(), now=datetime(2026, 12, 18, 9, tzinfo=UTC))
+    n = len(http.requests)
+    again = load_filing_text(http, store, filing(), now=datetime(2026, 12, 18, 9, tzinfo=UTC) + timedelta(days=1))
+    assert len(http.requests) == n
+    assert again.text == first.text and again.doc_name == first.doc_name

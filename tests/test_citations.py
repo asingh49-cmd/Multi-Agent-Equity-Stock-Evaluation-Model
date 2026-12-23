@@ -107,3 +107,15 @@ def test_partition_never_silently_keeps_a_bad_claim():
 def test_normalize_whitespace_only_touches_whitespace():
     assert normalize_whitespace("a\n\t b\xa0 c") == "a b c"
     assert normalize_whitespace("It’s") == "It’s"
+
+
+def test_period_labels_like_q4_and_fy27_are_not_figures():
+    assert numbers_in("Q4 and FY27 and H1 revenue was $288 million") == {"288"}
+
+
+def test_a_claim_may_say_q4_without_q4_being_in_the_quote():
+    assert verify_claim(sourced(claim="Q4 revenue was about $288 million"), SOURCE)
+
+
+def test_real_figures_next_to_labels_are_still_checked():
+    assert numbers_in("fiscal 2027 revenue of $1,080 million") == {"2027", "1,080".replace(",", "")}

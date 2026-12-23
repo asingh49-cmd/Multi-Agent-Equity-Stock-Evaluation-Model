@@ -1,0 +1,162 @@
+from datetime import UTC, datetime
+
+from fakes import FakeClient
+
+from equity_agents.brief import build_filings_graph, prompt_hash
+from equity_agents.llm import BudgetedClient, Models
+from equity_agents.pricing import BudgetGuard
+
+TEXT = (
+    "Item 2.02 Results of Operations.\n"
+    "Preliminary fourth quarter revenue is expected to be approximately $288 million, below the guidance range "
+    "of $297 million to $305 million.\n"
+    "The company expects fiscal 2027 revenue of $1,080 million to $1,100 million.\n"
+)
+MODELS = Models("top", "mid", "low")
+PUB = datetime(2026, 12, 17, 21, 6, tzinfo=UTC)
+RET = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
+
+GOOD = {
+    "kind": "sourced",
+    "claim": "Q4 revenue was about $288 million, below guidance",
+    "section": "Item 2.02",
+    "quote": "approximately $288 million, below the guidance range of $297 million to $305 million",
+}
+GUIDE_QUOTE = "expects fiscal 2027 revenue of $1,080 million to $1,100 million"
+
+
+def state():
+    return {
+        "ticker": "PRGS",
+        "accession": "0000876167-26-000145",
+        "form": "8-K",
+        "source_url": "https://www.sec.gov/x",
+        "text": TEXT,
+        "published_at": PUB,
+        "retrieved_at": RET,
+    }
+
+
+def run(responses, client_wrapper=None):
+    fake = FakeClient(list(responses))
+    client = client_wrapper(fake) if client_wrapper else fake
+    out = build_filings_graph(client, MODELS).invoke(state())
+    return out["brief"], fake
+
+
+def reply(claims, direction="none", quote=""):
+    return {"claims": claims, "guidance": {"direction": direction, "supporting_quote": quote}}
+
+
+def test_valid_claims_pass_with_no_repair_call():
+    brief, fake = run([reply([GOOD], "introduced", GUIDE_QUOTE)])
+    assert len(fake.calls) == 1
+    assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
+    assert brief["rejected"] == [] and not brief["repair_used"]
+    assert brief["guidance"] == {"direction": "introduced", "supporting_quote": GUIDE_QUOTE}
+
+
+def test_provenance_comes_from_code_not_the_model():
+    brief, _ = run([reply([GOOD])])
+    c = brief["claims"][0]
+    assert c["source_id"] == "0000876167-26-000145"
+    assert c["source_url"] == "https://www.sec.gov/x"
+    assert c["published_at"] == PUB.isoformat()
+
+
+def test_subagent_tier_model_is_used():
+    _, fake = run([reply([GOOD])])
+    assert fake.calls[0]["model"] == "mid"
+
+
+def test_bad_quote_triggers_exactly_one_repair_and_the_fix_is_kept():
+    bad = {**GOOD, "claim": "Revenue missed", "quote": "revenue fell well short of guidance"}
+    fixed = {**GOOD, "claim": "Revenue missed guidance"}
+    brief, fake = run([reply([GOOD, bad]), reply([fixed])])
+    assert len(fake.calls) == 2
+    assert "FAILED CLAIMS" in fake.calls[1]["prompt"]
+    claims = [c["claim"] for c in brief["claims"]]
+    assert GOOD["claim"] in claims and "Revenue missed guidance" in claims
+    assert brief["repair_used"] and brief["rejected"] == []
+    assert len(brief["rejected_first_pass"]) == 1
+
+
+def test_a_claim_that_stays_bad_after_repair_is_dropped_and_logged_and_there_is_no_second_repair():
+    bad = {**GOOD, "claim": "Revenue was $999 million", "quote": "revenue was nine hundred ninety nine million"}
+    brief, fake = run([reply([bad]), reply([bad])])
+    assert len(fake.calls) == 2  # one brief call and one repair call, never a third
+    assert brief["claims"] == []
+    assert len(brief["rejected"]) == 1 and brief["rejected"][0]["problems"]
+
+
+def test_a_repair_that_omits_the_claim_drops_it_but_remembers_it():
+    bad = {**GOOD, "claim": "Invented", "quote": "not in the filing"}
+    brief, _ = run([reply([GOOD, bad]), reply([])])
+    assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
+    assert len(brief["rejected_first_pass"]) == 1 and brief["rejected"] == []
+
+
+def test_a_number_not_in_the_quote_is_rejected():
+    wrong = {**GOOD, "claim": "Q4 revenue was about $290 million"}
+    brief, _ = run([reply([wrong]), reply([])])
+    assert brief["claims"] == []
+    assert any("numbers" in p for r in brief["rejected_first_pass"] for p in r["problems"])
+
+
+def test_an_inference_must_not_carry_a_quote():
+    posing = {"kind": "inference", "claim": "Looks cautious", "section": "", "quote": GOOD["quote"]}
+    brief, _ = run([reply([posing]), reply([])])
+    assert brief["claims"] == []
+
+
+def test_an_inference_without_a_quote_is_kept_and_labelled():
+    inf = {"kind": "inference", "claim": "The miss may pressure the stock", "section": "", "quote": ""}
+    brief, _ = run([reply([inf])])
+    assert brief["claims"][0]["kind"] == "inference"
+
+
+def test_guidance_with_a_quote_not_in_the_filing_becomes_unsupported():
+    brief, _ = run([reply([GOOD], "raised", "management raised guidance substantially")])
+    assert brief["guidance"] == {"direction": "unsupported", "supporting_quote": None}
+
+
+def test_guidance_none_and_unclear_need_no_quote():
+    for d in ("none", "unclear"):
+        brief, _ = run([reply([GOOD], d, "")])
+        assert brief["guidance"]["direction"] == d
+
+
+def test_invalid_json_is_recorded_and_yields_an_empty_brief():
+    out = build_filings_graph(FakeClient(["BAD_JSON"]), MODELS).invoke(state())
+    assert out["brief"]["claims"] == []
+    assert any("invalid JSON" in e for e in out["errors"])
+
+
+def test_budget_exhaustion_stops_cleanly_without_claims():
+    guard = BudgetGuard(0.0001, today=datetime(2026, 12, 22).date())
+    # price table needs the mid-tier id, so give the models real names for this test
+    models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+    client = BudgetedClient(FakeClient([reply([GOOD])]), guard)
+    out = build_filings_graph(client, models).invoke(state())
+    assert out["brief"]["stopped_on_budget"] and out["brief"]["claims"] == []
+    assert guard.calls == 0
+
+
+def test_budgeted_client_records_spend():
+    guard = BudgetGuard(5.0, today=datetime(2026, 12, 22).date())
+    models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+    client = BudgetedClient(FakeClient([reply([GOOD])]), guard)
+    build_filings_graph(client, models).invoke(state())
+    assert guard.calls == 1 and 0 < guard.spent_usd < 0.01
+    assert client.log[0].model == "gemini-3.8-flash"
+
+
+def test_oversized_text_is_truncated_and_noted():
+    s = state()
+    s["text"] = TEXT + "x" * 200_000
+    out = build_filings_graph(FakeClient([reply([GOOD])]), MODELS).invoke(s)
+    assert any("truncated" in e for e in out["errors"])
+
+
+def test_prompt_hash_is_stable_and_short():
+    assert prompt_hash() == prompt_hash() and len(prompt_hash()) == 12
