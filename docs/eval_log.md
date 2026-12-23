@@ -180,3 +180,36 @@ matched the bare word "income"; the pattern is tightened. Cost per SK hynix brie
 
 **Caveat.** Three runs on one small filing, and the label list was written after seeing the misses, so it is fitted to
 these documents. Whether it holds on other issuers' tables is untested.
+
+
+## 2026-12-22 (latest): risk-factor diff, Netflix FY2025 10-K against FY2024 10-K
+
+**Finding that changed the plan.** Netflix's 10-Q does not contain its risk factors. Part II Item 1A says only that "there
+have been no material changes from the risk factors previously disclosed" in the 10-K. So the diff is built between
+consecutive 10-Ks, and a 10-Q gets a code-only status (`no_material_changes`, `short`, `full` or `not_found`) as a feature.
+
+**Method.** Code extracts Item 1A from each 10-K (heading at the start of a line, ending at the next Item 1B, 1C or 2, so
+the table of contents and "see Item 1A" cross-references do not match), rebuilds paragraphs across page breaks, and
+classifies each as unchanged, modified (similar to an old paragraph at 0.60 to 0.97), added or removed. The model is shown
+only the changes (at most 30) and describes them; each claim must quote the new filing (added, modified) or the old filing
+(removed), and a modified claim also needs a verbatim old quote. A model never decides what changed.
+
+**Result.** Risk sections found in both filings (75,060 and 70,160 characters). 123 new paragraphs against 119 old: 5 added,
+12 modified, 1 removed, 106 unchanged. The five additions are one new block, "Risk Factors Related to the WBD
+Transaction" (Netflix's pending acquisition of Warner Bros. Discovery's streaming and studios businesses). The model
+returned 5 claims, none rejected, $0.026: the WBD financing (a $42.2 billion bridge facility and a $5 billion revolving
+facility) and closing conditions including a $5.8 billion termination fee, the guild contract expiry dates, the EU network
+usage fee statement, and the removal of the classified-board bullet. I read each claim against its quote and found none
+unsupported.
+
+**Bugs found on the way.**
+- Page breaks split paragraphs and left the page number and "Table of Contents" between the pieces, which produced a
+  first diff of 10 added, 23 modified, 8 removed (fragments counted as changes). Rebuilding paragraphs gave 5, 12, 1.
+
+**What is not covered.**
+- The model described 5 of 18 changes. Some of the 13 others are cosmetic, but at least two WBD paragraphs (effect on
+  financial results, integration risk) are substantive. The brief now lists every change no claim quotes from
+  (`undescribed`), so nothing is hidden, but they are not summarized.
+- Diff claims are not run through the faithfulness judge. A modified-paragraph claim says what is new, and the judge sees
+  only one filing, so that needs a version that compares both quotes.
+- One filing pair, one company. Extraction depends on heading layout and has not been tried on other issuers' 10-Ks.
