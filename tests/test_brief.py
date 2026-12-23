@@ -44,16 +44,21 @@ def run(responses, client_wrapper=None):
     return out["brief"], fake
 
 
-def reply(claims, direction="none", quote=""):
-    return {"claims": claims, "guidance": {"direction": direction, "supporting_quote": quote}}
+def reply(claims, items=()):
+    return {"claims": claims, "guidance": {"items": list(items)}}
+
+
+def item(metric="FY2027 revenue", direction="introduced", quote=GUIDE_QUOTE):
+    return {"metric": metric, "direction": direction, "supporting_quote": quote}
 
 
 def test_valid_claims_pass_with_no_repair_call():
-    brief, fake = run([reply([GOOD], "introduced", GUIDE_QUOTE)])
+    brief, fake = run([reply([GOOD], [item()])])
     assert len(fake.calls) == 1
     assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
     assert brief["rejected"] == [] and not brief["repair_used"]
-    assert brief["guidance"] == {"direction": "introduced", "supporting_quote": GUIDE_QUOTE}
+    assert brief["guidance"]["direction"] == "introduced"
+    assert brief["guidance"]["items"] == [item()] and brief["guidance"]["unsupported"] == []
 
 
 def test_provenance_comes_from_code_not_the_model():
@@ -115,15 +120,35 @@ def test_an_inference_without_a_quote_is_kept_and_labelled():
     assert brief["claims"][0]["kind"] == "inference"
 
 
-def test_guidance_with_a_quote_not_in_the_filing_becomes_unsupported():
-    brief, _ = run([reply([GOOD], "raised", "management raised guidance substantially")])
-    assert brief["guidance"] == {"direction": "unsupported", "supporting_quote": None}
+def test_a_guidance_item_with_a_quote_not_in_the_filing_is_set_aside_as_unsupported():
+    bad = item(direction="raised", quote="management raised guidance substantially")
+    brief, _ = run([reply([GOOD], [bad])])
+    assert brief["guidance"]["direction"] == "unsupported"
+    assert brief["guidance"]["items"] == [] and brief["guidance"]["unsupported"] == [bad]
 
 
-def test_guidance_none_and_unclear_need_no_quote():
-    for d in ("none", "unclear"):
-        brief, _ = run([reply([GOOD], d, "")])
-        assert brief["guidance"]["direction"] == d
+def test_no_guidance_items_means_none():
+    brief, _ = run([reply([GOOD])])
+    assert brief["guidance"] == {"direction": "none", "items": [], "unsupported": []}
+
+
+def test_items_that_point_different_ways_are_reported_as_mixed_by_code():
+    rev = item("FY2027 revenue", "introduced")
+    fcf = item("revenue range", "lowered", "below the guidance range of $297 million to $305 million")
+    brief, _ = run([reply([GOOD], [rev, fcf])])
+    assert brief["guidance"]["direction"] == "mixed" and len(brief["guidance"]["items"]) == 2
+
+
+def test_one_supported_and_one_unsupported_item_keeps_the_supported_one():
+    ok, bad = item(), item("margin", "raised", "margin will expand next year")
+    brief, _ = run([reply([GOOD], [ok, bad])])
+    assert brief["guidance"]["direction"] == "introduced"
+    assert brief["guidance"]["items"] == [ok] and brief["guidance"]["unsupported"] == [bad]
+
+
+def test_an_invalid_direction_is_unsupported_even_with_a_real_quote():
+    brief, _ = run([reply([GOOD], [item(direction="soared")])])
+    assert brief["guidance"]["direction"] == "unsupported"
 
 
 def test_invalid_json_is_recorded_and_yields_an_empty_brief():

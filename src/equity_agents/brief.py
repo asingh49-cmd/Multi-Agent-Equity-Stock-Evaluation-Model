@@ -28,7 +28,7 @@ from equity_agents.llm import LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.pricing import BudgetExceeded
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
-GUIDANCE_DIRECTIONS = ["raised", "lowered", "maintained", "introduced", "withdrawn", "none", "unclear"]
+ITEM_DIRECTIONS = ["raised", "lowered", "maintained", "introduced", "withdrawn"]
 MAX_TEXT_CHARS = 150_000  # a press release is far below this; guards against a full 10-K sent by mistake
 
 BRIEF_SCHEMA: dict[str, Any] = {
@@ -50,10 +50,20 @@ BRIEF_SCHEMA: dict[str, Any] = {
         "guidance": {
             "type": "object",
             "properties": {
-                "direction": {"type": "string", "enum": GUIDANCE_DIRECTIONS},
-                "supporting_quote": {"type": "string"},
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "metric": {"type": "string"},
+                            "direction": {"type": "string", "enum": ITEM_DIRECTIONS},
+                            "supporting_quote": {"type": "string"},
+                        },
+                        "required": ["metric", "direction", "supporting_quote"],
+                    },
+                }
             },
-            "required": ["direction"],
+            "required": ["items"],
         },
     },
     "required": ["claims", "guidance"],
@@ -190,16 +200,19 @@ def build_filings_graph(client: LLMClient, models: Models):
             {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]}
             for r in state.get("rejected", [])
         ]
-        g = state.get("guidance_raw") or {}
-        direction = g.get("direction") if g.get("direction") in GUIDANCE_DIRECTIONS else "unclear"
-        supporting_quote = None
-        quote = str(g.get("supporting_quote") or "").strip()
-        # Guidance is only a feature if its supporting quote appears verbatim in the filing text.
-        if direction not in ("none", "unclear"):
-            if quote and normalize_whitespace(quote) in normalize_whitespace(state["text"]):
-                supporting_quote = quote
+        items_raw = (state.get("guidance_raw") or {}).get("items") or []
+        text_norm = normalize_whitespace(state["text"])
+        items, unsupported = [], []
+        for it in items_raw:
+            quote = str(it.get("supporting_quote") or "").strip()
+            direction = it.get("direction")
+            entry = {"metric": str(it.get("metric", "")), "direction": direction, "supporting_quote": quote}
+            # A guidance item is only a feature if its quote appears verbatim in the filing text.
+            if direction in ITEM_DIRECTIONS and quote and normalize_whitespace(quote) in text_norm:
+                items.append(entry)
             else:
-                direction = "unsupported"
+                unsupported.append(entry)
+        direction = overall_direction(items, bool(items_raw))
         brief_out = {
             "ticker": state["ticker"],
             "accession": state["accession"],
@@ -208,10 +221,7 @@ def build_filings_graph(client: LLMClient, models: Models):
             "claims": [_claim_record(c) for c in verified],
             "rejected": rejected,
             "rejected_first_pass": state.get("first_pass_rejected", []),
-            "guidance": {
-                "direction": direction,
-                "supporting_quote": supporting_quote,
-            },
+            "guidance": {"direction": direction, "items": items, "unsupported": unsupported},
             "prompt_hash": prompt_hash(),
             "models": {"subagent": models.subagent},
             "vendor": "google-gemini",
@@ -234,6 +244,14 @@ def build_filings_graph(client: LLMClient, models: Models):
     g.add_edge("repair", "verify")
     g.add_edge("finalize", END)
     return g.compile()
+
+
+def overall_direction(items: list[dict], had_raw_items: bool) -> str:
+    """Derived by code from the verified items: the model never gets to summarize its own guidance claims."""
+    if not items:
+        return "unsupported" if had_raw_items else "none"
+    kinds = {i["direction"] for i in items}
+    return kinds.pop() if len(kinds) == 1 else "mixed"
 
 
 def _claim_to_raw(c: Claim) -> dict:

@@ -38,7 +38,10 @@ Set `section` to the nearest heading or item label in the text (for example "Ite
 none. Do not invent facts, estimates or context from outside the filing. If the filing does not say something, do not
 say it. Prefer fewer, well-supported claims to many weak ones.
 
-`guidance` summarizes the company's forward guidance in this filing: `direction` is one of `raised`, `lowered`,
-`maintained`, `introduced`, `withdrawn`, `none` (the filing gives no guidance) or `unclear`, and `supporting_quote` is
-one exact quote from the filing text that supports that direction, copied under the same rules as claim quotes, or ""
-when direction is `none` or `unclear`.
+`guidance.items` lists the company's FORWARD guidance in this filing, one item per metric (for example full-year
+revenue, next-quarter operating margin, free cash flow). Each item has a `metric`, a `direction` (`raised`, `lowered`,
+`maintained`, `introduced` or `withdrawn`, judged against the company's own prior guidance when the filing states it),
+and a `supporting_quote` copied exactly under the same rules as claim quotes. Use an empty list when the filing gives no
+forward guidance. Results compared with earlier guidance (a miss or a beat) are results, not forward guidance, so do not
+list them here. Do not combine metrics into one overall verdict: report each metric separately and let the reader
+decide.

@@ -249,6 +249,12 @@ Streamlit, refreshed on a schedule as new data lands.
 
 Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 
+Status 2026-12-22: steps 1 and 2 are built, and step 2 has been run live on two earnings releases (see
+`docs/eval_log.md`, which also lists what is still open). Guidance is reported per metric, each item needing its own
+verbatim quote, with the overall label (`none`, `introduced`, `raised`, `lowered`, `maintained`, `withdrawn`, `mixed` or
+`unsupported`) derived by code and never by the model. The graph skeleton with stub nodes, the 10-Q risk-factor diff and
+the router-tier call are not built yet.
+
 1. **Ingestion and citation layer.** EDGAR client, immutable timestamped store, the citation schema and the
    verbatim-quote verifier, with tests. Build the verifier before any agent.
 2. **Filing brief agent.** Structured brief plus features, every claim through the verifier.
