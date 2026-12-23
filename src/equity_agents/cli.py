@@ -11,6 +11,8 @@ Commands
     forward log     score the universe now and append it to the forward-test log (--dry-run to look first)
     forward grade   grade logged entries whose earnings release now has an outcome
     forward report  the graded results so far, and whether the log's hash chain is intact
+    intraday pull   fetch Databento minute bars (priced first, hard cap, --dry-run to see the estimate only)
+    intraday backtest  the pre-registered intraday-data experiment on reaction size
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -30,7 +32,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from equity_agents.backtest import format_backtest, format_tree_family, run_backtest, run_tree_family
+from equity_agents.backtest import (
+    backtest_intraday,
+    format_backtest,
+    format_intraday,
+    format_tree_family,
+    intraday_table,
+    run_backtest,
+    run_tree_family,
+)
 from equity_agents.baselines import baseline_report, format_report
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
@@ -49,6 +59,7 @@ from equity_agents.forward import (
     verify_chain,
 )
 from equity_agents.forward import load as load_forward
+from equity_agents.intraday import DEFAULT_CAP_USD, PLAN, load_sessions, pull
 from equity_agents.llm import (
     BudgetedClient,
     GeminiClient,
@@ -100,6 +111,7 @@ class Deps:
     llm: Callable[[Models, JudgeModels | None], LLMClient] | None = None  # None means the real Gemini client
     setup_tracing: Callable[[], Any] | None = None  # None means Phoenix export
     prices: Fetcher | None = None  # None means Yahoo Finance
+    databento: Callable[[], Any] | None = None  # None means a real databento.Historical from DATABENTO_API_KEY
     now: Callable[[], datetime] | None = None  # None means the wall clock
 
 
@@ -547,6 +559,72 @@ def cmd_forward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _databento_client(deps: Deps) -> Any:
+    if deps.databento is not None:
+        return deps.databento()
+    key = os.environ.get("DATABENTO_API_KEY", "").strip()
+    if not key:
+        raise CliError("DATABENTO_API_KEY is not set; add it to .env (see README) and run `check`")
+    import databento
+
+    return databento.Historical(key)
+
+
+def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    store = RawStore(Path(args.data_dir) / "raw")
+    if args.action == "pull":
+        tickers = [x.strip().upper() for x in args.tickers.split(",") if x.strip()] if args.tickers else None
+        known = {p[0] for p in PLAN}
+        bad = sorted(set(tickers or []) - known)
+        if bad:
+            raise CliError(f"not in the intraday plan: {', '.join(bad)} (plan: {', '.join(sorted(known))})")
+        now = deps.now() if deps.now else None
+        rep = pull(_databento_client(deps), store, cap_usd=args.cap, dry_run=args.dry_run, tickers=tickers, now=now)
+        if args.dry_run:
+            out.write(
+                f"dry run: estimated ${rep.estimated_usd:.2f} to fetch what is not already stored "
+                f"({rep.skipped_already_stored} piece(s) already stored); cap is ${args.cap:.2f}. "
+                "Nothing was fetched.\n"
+            )
+        else:
+            out.write(
+                f"fetched {rep.requests} piece(s); Databento priced them at ${rep.spent_usd:.2f} of the "
+                f"${args.cap:.2f} cap; {rep.skipped_already_stored} already stored\n"
+            )
+            out.write("sessions stored: " + ", ".join(f"{t} {n}" for t, n in sorted(rep.sessions.items())) + "\n")
+        if rep.stopped_on_cap:
+            out.write("stopped: the next piece would have passed the cap\n")
+        for f in rep.failures[:5]:
+            out.write(f"problem: {f}\n")
+        if len(rep.failures) > 5:
+            out.write(f"... and {len(rep.failures) - 5} more problems\n")
+        return EXIT_INCOMPLETE if (rep.failures or rep.stopped_on_cap) else EXIT_OK
+
+    ds = load_dataset(Path(args.data_dir) / "datasets")
+    tickers = sorted({r.ticker for r in ds.rows})
+    pulls = _stored_pulls(store, set(tickers))
+    sessions, got = {}, {}
+    for t in tickers:
+        sessions[t], at = load_sessions(store, t)
+        if at is not None:
+            got[t] = at
+    missing = [t for t in tickers if not sessions[t]]
+    if missing:
+        raise CliError(f"no intraday sessions stored for {', '.join(missing)}; run `intraday pull` first")
+    built = datetime.fromisoformat(ds.manifest["built_at"])
+    table, audit = intraday_table(ds.rows, pulls, built, sessions, got)
+    report = {"signals": audit, "experiment": backtest_intraday(ds.rows, table)}
+    out.write(
+        f"signals complete for {audit['complete']} of {audit['rows']} rows; point-in-time guard rejects: "
+        f"{audit['guard_rejects']} (must be 0)\n"
+    )
+    out.write("\n".join(format_intraday(report["experiment"])) + "\n")
+    path = Path(args.data_dir) / "models" / "intraday.json"
+    _write_json(str(path), report)
+    out.write(f"full report written to {path}\n")
+    return EXIT_INCOMPLETE if audit["guard_rejects"] else EXIT_OK
+
+
 # --- argument parsing ---------------------------------------------------------------------------------------
 
 
@@ -606,6 +684,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["log", "grade", "report"])
     p.add_argument("--dry-run", action="store_true", help="log only: show the scores without writing the log")
     p.add_argument("--data-dir", default="data", help="holds raw pulls and forward_log/ (default: data)")
+
+    p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
+    p.add_argument("action", choices=["pull", "backtest"])
+    p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
+    p.add_argument("--dry-run", action="store_true", help="pull only: price the requests, fetch nothing")
+    p.add_argument("--tickers", help="pull only: comma-separated subset of the plan")
+    p.add_argument("--data-dir", default="data", help="where the store, dataset and price pulls are (default: data)")
     return ap
 
 
@@ -625,6 +710,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "dataset": cmd_dataset,
         "model": cmd_model,
         "forward": cmd_forward,
+        "intraday": cmd_intraday,
     }
     try:
         return handlers[args.command](args, deps or Deps(), out)

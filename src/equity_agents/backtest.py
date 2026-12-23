@@ -28,6 +28,7 @@ import numpy as np
 
 from equity_agents.baselines import majority_class, previous_row, wilson
 from equity_agents.dataset import RETURN, SUE, Row
+from equity_agents.intraday import INTRADAY_FEATURES, SessionDay, build_intraday_signals
 from equity_agents.model import (
     CLASSES,
     FOREST_PARAMS,
@@ -376,7 +377,12 @@ def backtest_magnitude(rows: Sequence[Row], table: dict[str, dict], *, min_train
 
 
 def _magnitude(
-    rows: Sequence[Row], table: dict[str, dict], min_train: int, model_cls, level: str
+    rows: Sequence[Row],
+    table: dict[str, dict],
+    min_train: int,
+    model_cls,
+    level: str,
+    names: Sequence[str] = MAGNITUDE_FEATURES,
 ) -> tuple[dict, list[dict]]:
     recs: list[dict] = []
     folds_used = skipped = 0
@@ -387,7 +393,7 @@ def _magnitude(
             skipped += 1
             continue
         model = model_cls.fit(
-            [v for _, v in train], [math.log(abs(r.excess_return) + SIZE_OFFSET) for r, _ in train], MAGNITUDE_FEATURES
+            [v for _, v in train], [math.log(abs(r.excess_return) + SIZE_OFFSET) for r, _ in train], names
         )
         last_model = model
         folds_used += 1
@@ -507,6 +513,86 @@ def run_tree_family(
             },
         }
     return out
+
+
+# --- the intraday-data experiment (pre-registered in docs/eval_log.md, 2026-12-23) ---------------------------
+
+INTRADAY_ALL = (*MAGNITUDE_FEATURES, *INTRADAY_FEATURES)
+
+
+def intraday_table(
+    rows: Sequence[Row],
+    pulls: dict[str, PricePull],
+    rows_retrieved_at: datetime,
+    sessions: dict[str, list[SessionDay]],
+    sessions_retrieved_at: dict[str, datetime],
+) -> tuple[dict[str, dict[str, float]], dict]:
+    """Rows that have all eleven signals (the five daily size signals and the six intraday ones)."""
+
+    def builder(ticker, history, stock, etf, as_of, *, rows_retrieved_at):
+        feats = build_magnitude_signals(ticker, history, stock, etf, as_of, rows_retrieved_at=rows_retrieved_at)
+        feats += build_intraday_signals(
+            ticker,
+            sessions.get(ticker, []),
+            as_of,
+            retrieved_at=sessions_retrieved_at.get(ticker, rows_retrieved_at),
+        )
+        return feats
+
+    return signal_table(rows, pulls, rows_retrieved_at, builder=builder, names=INTRADAY_ALL)
+
+
+def backtest_intraday(rows: Sequence[Row], table: dict[str, dict], *, min_train: int = MIN_TRAIN_ROWS) -> dict:
+    """Forest on the daily size signals (A) against the same forest with six intraday signals added (B), same rows.
+
+    One primary comparison at 95%: A's absolute error minus B's, paired, resampled by quarter.
+    """
+    rep_a, recs_a = _magnitude(rows, table, min_train, ForestRegressorModel, "ci95", names=MAGNITUDE_FEATURES)
+    rep_b, recs_b = _magnitude(rows, table, min_train, ForestRegressorModel, "ci95", names=INTRADAY_ALL)
+    a_by = {r["acc"]: r for r in recs_a}
+    merged = [{**b, "pred_a": a_by[b["acc"]]["pred"], "pred_b": b["pred"]} for b in recs_b if b["acc"] in a_by]
+    primary = cluster_mean_ci(_by_quarter(merged, lambda r: abs(r["m"] - r["pred_a"]) - abs(r["m"] - r["pred_b"])))
+    return {
+        "n_scored": len(merged),
+        "daily_only": {k: rep_a[k] for k in ("folds_scored", "n_scored", "mae", "last_fold_coefficients")},
+        "daily_plus_intraday": {k: rep_b[k] for k in ("folds_scored", "n_scored", "mae", "last_fold_coefficients")},
+        "primary_b_vs_a": {**primary, "verdict": verdict(primary)},
+        "secondary": {
+            "b_vs_company_average": rep_b["primary_model_vs_name_mean"],
+            "rank_correlation_a": _ic(merged, "pred_a", "m"),
+            "rank_correlation_b": _ic(merged, "pred_b", "m"),
+            "rank_correlation_company_average": _ic(merged, "b_name", "m"),
+            "rank_correlation_b_minus_a": _ic_difference(merged, "pred_b", "pred_a", "m"),
+            "top3_capture_a": top_capture(merged, "pred_a", "m"),
+            "top3_capture_b": top_capture(merged, "pred_b", "m"),
+            "top3_capture_company_average": top_capture(merged, "b_name", "m"),
+        },
+    }
+
+
+def format_intraday(rep: dict) -> list[str]:
+    if not rep["n_scored"]:
+        return ["intraday experiment: nothing scored (too few rows with all eleven signals)"]
+    a, b, sec = rep["daily_only"], rep["daily_plus_intraday"], rep["secondary"]
+    lines = [
+        "intraday-data experiment, pre-registered 2026-12-23: random forest on reaction size, "
+        f"{rep['n_scored']} rows scored over {b['folds_scored']} quarters (single-venue minute bars)",
+        f"  mean absolute error: A daily signals {a['mae']['pred']:.2%}; B daily + intraday {b['mae']['pred']:.2%}; "
+        f"company's own average {b['mae']['b_name']:.2%}",
+        f"  PRIMARY, B better than A (error difference): {_d(rep['primary_b_vs_a'], 2)}",
+        f"  secondary, B better than the company's own average: {_d(sec['b_vs_company_average'], 2)}",
+        _ic_line("rank correlation with realised size, A", sec["rank_correlation_a"]),
+        _ic_line("same, B", sec["rank_correlation_b"]),
+        _ic_line("same, company's own average", sec["rank_correlation_company_average"]),
+        f"    B minus A: {_ic_diff(sec['rank_correlation_b_minus_a'])}",
+    ]
+    ca, cb, cn = sec["top3_capture_a"], sec["top3_capture_b"], sec["top3_capture_company_average"]
+    if cb["mean_captured"] is not None:
+        lines.append(
+            f"    top-3 capture over {cb['quarters']} quarters: A {_capture(ca)}, B {_capture(cb)}, "
+            f"company's own average {_capture(cn)}, chance {cb['chance']:.2f}"
+        )
+    return lines
 
 
 def run_backtest(

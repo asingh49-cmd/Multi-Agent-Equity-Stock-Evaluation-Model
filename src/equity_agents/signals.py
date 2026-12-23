@@ -113,7 +113,7 @@ def _stamp(day) -> datetime:
     return datetime.combine(day, CLOSE, tzinfo=NY)
 
 
-def _adder(out: list[Feature], ticker: str, as_of: datetime):
+def feature_adder(out: list[Feature], ticker: str, as_of: datetime):
     def add(name: str, value: float, source_id: str, available: datetime, retrieved: datetime) -> None:
         out.append(
             Feature(
@@ -144,7 +144,7 @@ def build_signals(
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     out: list[Feature] = []
-    add = _adder(out, ticker, as_of)
+    add = feature_adder(out, ticker, as_of)
 
     sue_rows = _known(history, ticker, SUE, as_of)
     if sue_rows:
@@ -185,7 +185,7 @@ def build_magnitude_signals(
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     out: list[Feature] = []
-    add = _adder(out, ticker, as_of)
+    add = feature_adder(out, ticker, as_of)
 
     ret_rows = _known(history, ticker, RETURN, as_of)
     if ret_rows:
