@@ -27,3 +27,22 @@ cp .env.example .env     # then fill in your keys; .env is gitignored
 uv run pytest            # run the tests
 uv run ruff check .      # lint
 ```
+
+## Observability (optional)
+
+Every graph node and every LLM call is recorded as an OpenTelemetry span with OpenInference attribute names, so
+[Arize Phoenix](https://github.com/Arize-ai/phoenix) shows the run as a trace: which node ran, how many tokens and how
+many dollars each model call cost, and agent-quality outcomes on the run span (claims verified, rejected, repaired,
+stable across runs). Without an exporter configured the spans are no-ops, so tests and normal use are unaffected.
+
+```bash
+uv sync --group observability                                   # installs Phoenix (not needed for tests)
+PHOENIX_WORKING_DIR=data/phoenix PHOENIX_TELEMETRY_ENABLED=false \
+  uv run --group observability python -m phoenix.server.main serve    # UI at http://localhost:6006
+```
+
+In code, call `setup_tracing("equity-agents")` once, wrap the client as `TracedClient(BudgetedClient(...))`, and invoke
+a graph with `run_traced_brief(graph, state, guard=guard)`. Traces stay on your machine (the Phoenix database lives
+under the gitignored `data/` directory). They contain the prompt and output, which here are public filings; set
+`TRACE_CONTENT=0` to record only metadata.
+

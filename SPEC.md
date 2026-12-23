@@ -293,6 +293,13 @@ the router-tier call are not built yet.
   upward.
 - **The verifier is code, not a model.** The quote check, the point-in-time check and the schema validation never call
   an LLM, so no tier can talk its way past them.
+- **Observability (added 2026-12-22).** Every node and LLM call is an OpenTelemetry span with OpenInference attributes,
+  exported to a local Arize Phoenix server when `setup_tracing` is called, and a no-op otherwise. The core depends only
+  on `opentelemetry-api`; Phoenix lives in the optional `observability` dependency group. A run's root span records the
+  agent-quality outcomes (claims verified, first-pass and final rejections, repair used, stability across runs,
+  guidance label, cost, call count). These measure the agent, not the model's predictions: whether the scores predict
+  is judged only by the walk-forward backtest and the graded forward log (section 7). Traces stay local, and
+  `TRACE_CONTENT=0` records metadata only.
 - Per-run cost cap: `LLM_COST_CAP_USD`, default 5, enforced before each call from a running token count. A run that
   would exceed it stops and reports, never degrades silently to a cheaper tier.
 

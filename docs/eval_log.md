@@ -100,3 +100,13 @@ characters. No gold set. All 14 claims and 5 guidance items were read against th
   family than the writer.
 - A third run for long, table-heavy documents, or a per-document run count chosen from length.
 - A 10-Q risk-factor diff fixture and an SK hynix 6-K are still not done.
+
+
+## 2026-12-22 (later still): tracing check
+
+One traced run of the Progress 8-K (two merged runs plus a repair round) was sent to a local Phoenix server and read back.
+Phoenix held 10 spans, 9 with a parent: the run span, six node spans (`verify` twice, for before and after the repair),
+and three LLM calls. The run span carried the outcome attributes (13 verified claims, 3 first-pass rejections all
+repaired, 5 of 11 sourced claims in both runs and 6 in one run only), a run cost of $0.0484 over 3 calls, and each LLM
+span carried its own cost, token counts and prompt. This confirms the plumbing works. It is one run, not a measurement of
+agent quality.

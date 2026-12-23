@@ -27,6 +27,7 @@ from equity_agents.citations import (
 from equity_agents.llm import LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.merge import merge_claims, merge_guidance
 from equity_agents.pricing import BudgetExceeded
+from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
 ITEM_DIRECTIONS = ["raised", "lowered", "maintained", "introduced", "withdrawn"]
@@ -272,11 +273,35 @@ def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
         return {"brief": brief_out}
 
     g = StateGraph(FilingState)
-    g.add_node("route", route)
-    g.add_node("brief", brief)
-    g.add_node("verify", verify)
-    g.add_node("repair", repair)
-    g.add_node("finalize", finalize)
+    g.add_node("route", traced_node("route", route, lambda st, up: {"text_chars": len(up.get("text", ""))}))
+    g.add_node(
+        "brief",
+        traced_node(
+            "brief",
+            brief,
+            lambda st, up: {
+                "runs_ok": up.get("runs_ok", 0),
+                "claims_merged": len(up.get("raw_claims", [])),
+                "errors": len(up.get("errors", [])),
+            },
+        ),
+    )
+    g.add_node(
+        "verify",
+        traced_node(
+            "verify",
+            verify,
+            lambda st, up: {"verified": len(up.get("verified", [])), "rejected": len(up.get("rejected", []))},
+        ),
+    )
+    g.add_node(
+        "repair",
+        traced_node("repair", repair, lambda st, up: {"claims_after_repair": len(up.get("raw_claims", []))}),
+    )
+    g.add_node(
+        "finalize",
+        traced_node("finalize", finalize, lambda st, up: {"claims": len(up.get("brief", {}).get("claims", []))}),
+    )
     g.add_edge(START, "route")
     g.add_edge("route", "brief")
     g.add_edge("brief", "verify")
