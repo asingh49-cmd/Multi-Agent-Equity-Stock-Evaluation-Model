@@ -546,3 +546,36 @@ clear. That is evidence about this sample, not about those sources.
 
 **Tries to date, for the record:** 3 models (softmax SUE, ridge return, ridge log-size), 2 signal sets (4 and 5
 signals), each set run on the same data once or repeated with identical results.
+
+## 2026-12-24 (later still): pre-registration for tree models (written before any tree code or result)
+
+**Question.** Linear models found nothing on three targets. Trees can capture thresholds and interactions a linear model
+cannot (for example "SUE persistence only matters when drift is negative"). Is the null a property of the model class?
+
+**What I have and have not seen.** I have seen the three linear results. I have seen no tree result of any kind. The
+hyper-parameters below are conventional values chosen for a sample of about 100 to 250 training rows, not derived, and
+a different choice could give a different answer. They are not tuned and will not be.
+
+**Models, fixed.**
+- `tree`: a single decision tree, `max_depth = 3`, `min_samples_leaf = 20`, `random_state = 0`.
+- `forest`: a random forest, 300 trees, `max_depth = 3`, `min_samples_leaf = 10`, `max_features = "sqrt"`,
+  `random_state = 0`.
+Same inputs, folds, minimum sizes, guard and target transforms as the linear models: SUE class (classifier on the four
+signals; the score is `P(up) - P(down)`), 5-day excess return (regressor on the same four) and reaction size (regressor
+on log(|excess| + 0.01), on the five size signals). A class absent from a fold's training rows gets probability 0.
+
+**Six comparisons** (two model classes x three targets). Each has one primary comparison, against the best simple
+baseline for its target: SUE class against "same class as last quarter" (accuracy), return against "predict zero"
+(absolute error), size against the company's own average reaction (absolute error). Paired by row, resampled by calendar
+quarter. Secondary: the same model class against the linear model for that target, on the same rows.
+
+**Multiplicity, fixed now.** Six primary looks at the 95% level would produce a false "beats" about one time in four by
+chance alone. So this family's verdicts use the **99% interval** (the rule is otherwise unchanged: "beats" only if the
+whole interval favours the model). The 95% interval is printed beside it for reference only.
+
+**Decision rule.** A tree-family model that does not beat its baseline at 99% is reported as not beating it, with no
+further variants (no depth search, no extra signals to rescue it). If one does beat, it is provisional: one of six looks,
+reconstructed data, small sample. It may be added to the forward log only as a clearly labelled extra model next to the
+existing one, and no claim is made until forward releases are graded.
+
+**Tries after this: 9 model-target pairs (3 linear, 6 tree), 2 signal sets, each run once.** The tree run is one run.

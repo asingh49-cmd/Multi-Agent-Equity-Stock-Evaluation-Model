@@ -52,6 +52,8 @@ by name only; it never prints a value.
 | `LLM_COST_CAP_USD` | no | Hard cap on spend per run in US dollars (default 5). `--cap` overrides it for one run. |
 | `TRACE_CONTENT` | no | `0` records trace metadata only, without prompts and outputs. |
 | `PHOENIX_TRACES_ENDPOINT` | no | Where `--trace` sends spans (default `http://localhost:6006/v1/traces`). |
+| `TAVILY_API_KEY` | no | For the planned live news agent. Nothing reads it yet. |
+| `DATABENTO_API_KEY` | no | For a planned intraday-data experiment. Nothing reads it yet. |
 
 Model ids are not guessed or defaulted: which Gemini ids exist depends on your account, so pick them from your key's list.
 `check --live` asks the API (no model call) and stops if an id is not usable. The price table in
