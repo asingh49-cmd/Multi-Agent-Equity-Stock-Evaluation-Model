@@ -628,3 +628,52 @@ was done on 2026-12-23) and have been corrected. The commit timestamps are the a
 pre-registration committed before the code and the result it governs: reaction size 15:57, then 15:59, then 16:00;
 trees 17:24, then 17:28 for the code, then the result. (Commit hashes changed once, when the author metadata was
 rewritten; the order did not.)
+
+## 2026-12-23 (night): pre-registration for the intraday-data experiment (written before any minute bar was pulled)
+
+**Question.** Does intraday information add to predicting the *size* of an earnings reaction, beyond what the five daily
+size signals already carry? The daily signals and the company's own average were the bar in the two earlier size
+experiments; no model detectably beat the company's own average.
+
+**What I have and have not seen.** I have seen Databento's dataset list, date ranges and *cost estimates*. I have not
+pulled or looked at a single minute bar.
+
+**Data, and its limits (stated now so they cannot be discovered later).** Databento `ohlcv-1m`, regular session only
+(09:30 to 16:00 New York). Consolidated all-venue bars start on 2023-03-28 (about 14 quarters, too few, and $11.84), so I
+use the **single-venue** feeds that start 2018-05-01: `XNAS.ITCH` for the Nasdaq-listed names (META under its old ticker
+FB before 2022-06-09) and `XNYS.PILLAR` for VZ. A single venue sees only part of the volume, so volume and activity
+measures describe that venue, and a price path built from one venue's trades is a noisy stand-in for the consolidated
+one. A session's aggregate counts as public only after its 16:00 close, the same rule as the daily bars.
+Estimated cost about $6.78 for all nine names; hard cap $10; every request is priced by Databento's own cost endpoint
+before it is made, and the pull stops rather than exceed the cap.
+
+**Six intraday signals,** from the last 5, 20 or 60 completed sessions before the release:
+1. `rv5m_5d`: square root of the mean daily realised variance from 5-minute log returns, last 5 sessions.
+2. `rv5m_20d`: the same over 20 sessions.
+3. `range_20d`: mean of (session high - low) / session close over 20 sessions.
+4. `gap_vol_20d`: standard deviation of overnight returns (session open over the prior close) over 20 sessions.
+5. `active_share_20d`: mean share of the 390 session minutes that had at least one trade on that venue (a thinness proxy).
+6. `log_volume_surge`: log of mean venue volume over the last 5 sessions divided by that over the last 60.
+
+**Models: one class, two variants, same fixed parameters as the earlier forest** (300 trees, depth 3, min leaf 10,
+`max_features = sqrt`, `random_state = 0`), fitted to log(|excess| + 0.01), same folds and guard.
+- **A, "daily":** the five daily size signals.
+- **B, "daily + intraday":** those five plus the six above.
+Both are scored on exactly the rows where all eleven signals exist.
+
+**Primary comparison (one, 95% interval): B against A,** the mean absolute error of A minus that of B, paired by row,
+resampled by calendar quarter, read with the fixed rule ("beats" only if the whole interval favours B). This isolates
+what the intraday data adds. **Secondary (reported, not decisive):** B against the company's own average reaction; the
+mean quarterly rank correlation and top-3 capture of B against A and against the company's own average.
+
+**Decision rule, fixed now.** If B does not beat A on the primary comparison, the intraday signals are reported as not
+adding to the daily ones, nothing is added to the forward log, no variant is run to rescue it, and Databento is not
+pursued further for this question. If B beats A it is provisional (one look, reconstructed data, about 280 rows) and
+earns only a labelled place beside the existing models, with no claim until forward releases are graded.
+
+**Tries after this: 10 model-target pairs, 3 signal sets** (A is a re-score of an existing forest on a subset of rows,
+not a new try; B is the new one).
+
+**Not tested.** Quote- and order-level microstructure (spreads, order imbalance, depth) needs a different, much larger
+Databento feed (quotes and trades, not bars); consolidated volume; options-implied moves. This tests the cheapest
+intraday data only.
