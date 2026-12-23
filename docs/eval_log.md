@@ -461,3 +461,49 @@ yet.** The log starts when someone decides it should, and its value is the hours
 should be run before each release. It needs about 30 graded releases before any reading means anything; at roughly nine
 a quarter that is a year.
 
+
+## 2026-12-24: pre-registration for the reaction-size experiment (written before any code or result)
+
+**Question.** Is the *size* of the 5-day earnings reaction predictable from public information, better than the obvious
+baseline? The direction target found nothing (see the entry above). Size is a different target: the tool ranks names to
+research, and "which names will move most" is a coherent thing to prioritise by.
+
+**What I have and have not seen.** I have seen the pooled mean absolute 5-day excess return (about 6.1%) and the largest
+single reactions. I have not fitted anything to the magnitude. Nothing below was chosen by looking at a magnitude result.
+
+**Target.** `m` = absolute 5-day excess return of a usable release. The model is fitted to `log(m + 0.01)` and its
+prediction mapped back, `max(exp(y) - 0.01, 0)`.
+
+**Model.** One ridge regression, L2 = 1.0, standardised signals, one fit per calendar quarter on rows whose labels were
+already known, the same folds, minimum sizes and point-in-time guard as the other two models. No tuning, one run.
+
+**Five signals** (code-only; as of the release's prediction time; the price ones use bars whose 16:00 close had passed):
+1. `mean_abs_reaction_all`: mean |excess return| over the company's known past reactions (needs at least 2).
+2. `last_abs_reaction`: |its last known excess return|, clipped at 30%.
+3. `rv_60d`: standard deviation of daily (stock minus sector-ETF) log returns over the last 60 trading days.
+4. `rv_20d`: the same over the last 20.
+5. `log_volume_ratio`: log of mean daily volume over the last 20 trading days divided by that over the last 120.
+Volume needs the price pull to store it; the current pulls do not, so the dataset is rebuilt (which re-fetches prices,
+and Yahoo may have revised history since the last pull: the earlier backtest is re-run on the rebuilt data and any change
+reported, not assumed away).
+
+**Baselines, on exactly the rows the model scores.**
+- B1 (the one that matters): the company's own mean |reaction| over its known history, i.e. signal 1 used as a forecast.
+- B2: the pooled mean |reaction| of the training rows.
+- B3: the company's last |reaction|.
+
+**Primary comparison (one).** Mean absolute error of the model against B1, paired by row, 95% interval from resampling
+calendar quarters, read with the fixed rule: "beats" only if the whole interval favours the model.
+**Secondary (reported, not decisive; multiplicity applies):** the same against B2 and B3; the mean quarterly rank
+correlation of predicted with realised size, model against B1; and top-3 capture (in quarters with at least 6 scored
+names, how many of the 3 names predicted to move most were among the 3 that did, against the chance level).
+
+**Decision rule fixed now.** If the model does not beat B1 on the primary comparison, it is reported as not beating it,
+it is not added to the forward log, and no variant is run to rescue it. A different signal set later is a new, counted try.
+
+**Tries so far in this project, for the record:** 3 models (softmax SUE, ridge return, ridge log-size) and 2 signal sets
+(4 and 5 signals). The first two were run on the same data three times with identical results. This one is run once.
+
+**Not in this experiment, on purpose.** Intraday microstructure (Databento), SEC MIDAS activity metrics and options
+implied moves are not used. They would test whether richer data helps; this tests whether the target is predictable at
+all from free daily data, which decides whether paying for anything is worth it.
