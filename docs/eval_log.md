@@ -254,8 +254,31 @@ false alarms. These are easy flaws I wrote myself, on one filing: a sanity check
 **Model id and price.** `gemini-3.5-flash` is priced at the $1.50 in / $9.00 out the user gave on 2026-12-23. That is not
 on Google's pricing page, and the user said the model is deprecated and requests may be routed to `gemini-3.6-flash` or
 `gemini-3.7-flash`, whose prices are not on file. Each call now records the model the API says answered
-(`llm.served_model`, and `llm.served_model_differs` when it is a different model). In every call so far the API reported
-the id we asked for. The price stays flagged `price_unverified` until it is checked against the billing dashboard.
+(`llm.served_model`, and `llm.served_model_differs` when it is a different model). The runs above were made before this
+was recorded, so they say nothing about routing. The first run that did record it (a judged Progress brief through the
+CLI, 5 calls) reported `gemini-3.5-flash -> gemini-3.6-flash` for some of the judge's calls: the routing is real. The
+cost for those calls uses the 3.5 rate on file, so it is an estimate, and the price stays flagged `price_unverified`
+until it is checked against the billing dashboard. (`gemini-3.8-flash`, the agents' model, was answered as itself.)
 
 **Not covered.** One filing pair, one company. The skip reasons are unchecked model judgments. Whether the claim says
 what changed correctly for a *modified* paragraph rests on the judge and on my reading of 3 runs.
+
+## 2026-12-23: command line, pinned fixtures and the evals folder
+
+**What was added.** `python -m equity_agents {check,brief,diff}` with `--judge`, `--cap` and cost reporting, and an
+`evals/` folder holding four drivers, the hand-labeled gold files and the cleaned text of six filings pinned with hashes.
+The ad hoc scratch scripts the earlier results came from are replaced by these; they read only the pinned text.
+
+**Check that the drivers reproduce the earlier numbers** (one repeat each, so a smoke test, not a new measurement):
+Progress brief 10 of 10 gold facts; SK hynix and Progress headline figures 4 of 4 and 4 of 4; judge 7 of 7 flawed filing
+claims and 4 of 4 flawed diff claims caught, 0 false alarms of 20 faithful; Netflix diff 16 of 18 changes described, 2
+claims rejected, none flagged. About $0.31 in total.
+
+**Routing, seen live.** Both the judged Progress brief and the judged Netflix diff through the CLI, and the judge eval,
+reported `gemini-3.5-flash -> gemini-3.6-flash`: requests for the deprecated id are being served by a newer model whose
+price is not on file. `gemini-3.8-flash` (the agents' model) was answered as itself. Judge cost is therefore an estimate
+at the 3.5 rate.
+
+**Not covered.** The CLI is tested offline with a fake EDGAR and fake model client, and live on Progress (a judged brief)
+and Netflix (a judged diff). A foreign filer has no "latest results" marker, so `brief` needs `--accession` for them; that
+path was not run live through the CLI. The GUI idea is not built: the dashboard (SPEC section 8) is the intended place.

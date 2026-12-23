@@ -264,13 +264,16 @@ Streamlit, refreshed on a schedule as new data lands.
 
 Stop at any layer that is solid. Steps 1 to 3 already make a credible project.
 
-Status 2026-12-22: steps 1 and 2 are built, including the faithfulness flag, table coverage step, tracing and a
-risk-factor diff between consecutive 10-Ks (a 10-Q only gets a code status, since it usually points back to the 10-K).
-Step 2 has been run live on earnings releases from Progress, Netflix, Spotify and SK hynix and on one 10-K pair
-(see `docs/eval_log.md`, which also lists what is still open). Guidance is reported per metric, each item needing its own
-verbatim quote, with the overall label (`none`, `introduced`, `raised`, `lowered`, `maintained`, `withdrawn`, `mixed` or
-`unsupported`) derived by code and never by the model. The LangGraph shell with the supervisor, alt-data and join nodes,
-and wiring the diff graph into it, are not built yet.
+Status 2026-12-23: steps 1 and 2 are built, including the faithfulness flag (for filing briefs and for risk-factor diff
+claims), table coverage step, tracing and a risk-factor diff between consecutive 10-Ks (a 10-Q only gets a code status,
+since it usually points back to the 10-K). Step 2 has been run live on earnings releases from Progress, Netflix, Spotify
+and SK hynix and on one 10-K pair (see `docs/eval_log.md`, which also lists what is still open). Guidance is reported per
+metric, each item needing its own verbatim quote, with the overall label (`none`, `introduced`, `raised`, `lowered`,
+`maintained`, `withdrawn`, `mixed` or `unsupported`) derived by code and never by the model. The diff brief sends changes in
+batches with code-computed word deltas and must account for every change (described, or skipped with a stated reason). A
+command line (`python -m equity_agents check|brief|diff`) runs both agents under a cost cap, and `evals/` holds the
+drivers, gold labels and pinned filing text. The LangGraph shell with the supervisor, alt-data and join nodes, and wiring
+the diff graph into it, are not built yet.
 
 1. **Ingestion and citation layer.** EDGAR client, immutable timestamped store, the citation schema and the
    verbatim-quote verifier, with tests. Build the verifier before any agent.

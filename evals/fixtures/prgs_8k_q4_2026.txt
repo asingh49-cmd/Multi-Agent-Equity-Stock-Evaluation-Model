@@ -1,0 +1,201 @@
+EX-99.1
+
+2
+
+exhibit991-q42026earningsp.htm
+
+EX-99.1
+
+Document
+
+Exhibit 99.1
+
+P R E S S A N N O U N C E M E N T
+Progress Software Announces Preliminary Fourth Quarter and
+
+Fiscal Year 2026 Results
+Full Quarterly Results to be Announced January 19, 2027
+BURLINGTON, Mass., December 17, 2026
+- Progress Software (Nasdaq: PRGS), an AI infrastructure software leader, today announced preliminary, unaudited financial results for its fourth quarter and fiscal year ended November 30, 2026.
+Progress is providing these preliminary results ahead of its scheduled fourth quarter earnings release on January 19, 2027. The company is announcing preliminary financial results because fourth quarter revenue is expected to be below the guidance range provided on September 30, 2026, due to late-quarter slippage of some transactions into fiscal 2027, a lower than expected in-quarter close rate across certain products and meaningful foreign exchange rate headwinds.
+"While we saw some lengthened sales cycles and increased scrutiny of spending by customers in Q4, we are well equipped to address these challenges," said Loren Jarrett, President and CEO, Progress Software. "Our focus is executing on our strategy. We will continue to advance our data and AI offerings, tighten our execution, and help our customers succeed in an AI-enabled world."
+Anthony Folger, Progress CFO, said, "Although we are disappointed that our fourth quarter revenue is estimated to fall short of expectations, we expect to deliver non-GAAP operating margin, non-GAAP earnings per share and free cash flow above our prior guidance for the fourth quarter and fiscal year. And Domo performed to plan. We are sharing these preliminary results now, so that investors have a full picture ahead of our January call, during which we will report final results and provide our fiscal 2027 outlook."
+Preliminary Fourth Quarter and Fiscal 2026 Results
+Fourth quarter revenue is expected to be approximately $288 million, compared with guidance of $297 million to $305 million, and fiscal 2026 revenue is expected to be approximately $1,035 million, compared with guidance of $1,044 million to $1,052 million.
+GAAP earnings per share for the fiscal fourth quarter and for fiscal 2026 are also expected to be below our prior guidance, primarily due to certain charges in the fourth quarter. These include an estimated $13 million non-cash stock-based compensation charge from the modification of equity awards held by our former Chief Executive Officer in connection with his retirement, which was announced on November 30, 2026, as well as higher-than-expected restructuring and amortization of intangibles expenses related to the Domo acquisition.
+Fiscal 2026 non-GAAP operating margin, non-GAAP earnings per share, cash from operations and adjusted free cash flow are each expected to exceed the high end of the guidance range the company provided on September 30, 2026.
+Domo
+Domo, which Progress acquired in September 2026, performed in line with our expectations for revenue in the fourth quarter, and its integration is progressing ahead of plan. Domo products are not expected to contribute to the revenue shortfall.
+Annualized Recurring Revenue ("ARR") and Net Retention Rate ("NRR")
+As of November 30, 2026, ARR was estimated to be $1,152 million including Domo. Excluding Domo, ARR grew approximately 1% year over year on a constant currency basis. NRR was estimated to be 99% excluding Domo and 98% including Domo, all of which was in line with our expectations.
+1
+Preliminary Results Compared with Prior Guidance (unaudited)
+The following tables represent Progress' current estimates of certain financial results for the full fiscal year and fourth quarter of 2026, in each instance compared to the guidance provided by the company on September 30, 2026.
+
+Preliminary FY 2026 Results | Prior FY 2026 Guidance
+
+(in millions, except percentages and per share amounts) | GAAP | Non-GAAP | GAAP | Non-GAAP
+
+Revenue | ~ $1,035 | ~ $1,035 | $1,044 - $1,052 | $1,044 - $1,052
+
+Diluted earnings per share | ~ $0.85 | ~ $6.28 | $1.18 - $1.28 | $6.15 - $6.23
+
+Operating margin | ~ 12% | ~ 39% | 13% | 38%
+
+Cash from operations (GAAP) / Adjusted free cash flow (non-GAAP) / Unlevered free cash flow (non-GAAP) | ~ $290 | ~ $291 | $274 - $282 | $275 - $283
+
+~ $346 | $330 - $338
+
+Effective tax rate | ~ 30 % | ~ 20 % | 25% | 20%
+
+Preliminary Q4 2026 Results | Prior Q4 2026 Guidance
+
+(in millions, except percentages and per share amounts) | GAAP | Non-GAAP | GAAP | Non-GAAP
+
+Revenue | ~ $288 | ~ $288 | $297 - $305 | $297 - $305
+
+Diluted (loss) earnings per share | ~ $(0.74) | ~ $1.37 | $(0.41) - $(0.32) | $1.24 - $1.33
+
+Preliminary Results
+Progress has not completed its financial closing procedures for the fourth quarter and fiscal year ended November 30, 2026, and the audit of its fiscal 2026 financial statements by its independent registered public accounting firm has not been completed. The unaudited preliminary results in this release are based on management's current estimates and initial analysis of operations for the periods presented, and actual results could vary. Please see the information set forth below under "Note Regarding Forward-Looking Statements" for additional information.
+Progress will release full fourth quarter and fiscal 2026 results on a conference call and webcast scheduled for Tuesday, January 19, 2027, at 5:00pm ET.
+About Progress Software
+Progress Software (Nasdaq: PRGS) provides the context and control organizations need to reliably extract value from AI-
+context
+drawn from an organization's data, content and workflows and
+control
+over the security, governance and cost of their AI initiatives. Learn how hundreds of thousands of businesses, powering the work of tens of millions of professionals worldwide, realize value from trusted, enterprise-ready AI at
+www.progress.com
+.
+Progress is a trademark or registered trademark of Progress Software Corporation and/or its subsidiaries or affiliates in the U.S. and other countries. Any other names contained herein may be trademarks of their respective owners.
+
+Investor Contact: | Press Contact:
+
+Michael Micciche | Jeff Young
+
+Progress Software | Progress Software
+
++1 781-850-8450 | +1 781-280-4000
+
+Investor-Relations@progress.com | PR@progress.com
+
+2
+RECONCILIATIONS OF PRELIMINARY GAAP TO NON-GAAP SELECTED FINANCIAL MEASURES
+(Unaudited)
+
+(in millions) | Fiscal Year Ending November 30, 2026
+
+Adjusted income from operations:
+
+GAAP income from operations | $122
+
+GAAP operating margin | 12%
+
+Amortization of acquired intangibles | 149
+
+Stock-based compensation | 87
+
+Restructuring expenses | 21
+
+Acquisition-related expenses | 12
+
+Cyber vulnerability response expenses, net | 11
+
+Non-GAAP income from operations | $402
+
+Non-GAAP operating margin | 39%
+
+(in millions, except per share data) | Three Months Ending November 30, 2026 | Fiscal Year Ending November 30, 2026
+
+Adjusted diluted earnings per share:
+
+GAAP diluted earnings per share | $(0.74) | $0.85
+
+Amortization of acquired intangibles | 1.06 | 3.53
+
+Stock-based compensation | 0.78 | 2.08
+
+Restructuring expenses | 0.45 | 0.51
+
+Acquisition-related expenses | 0.20 | 0.28
+
+Cyber vulnerability response expenses, net | 0.10 | 0.26
+
+Provision for income taxes | (0.48) | (1.23)
+
+Non-GAAP diluted earnings per share | $1.37 | $6.28
+
+Non-GAAP weighted avg shares outstanding - diluted | 42 | 42
+
+OTHER PRELIMINARY NON-GAAP FINANCIAL MEASURES
+(Unaudited)
+
+Adjusted Free Cash Flow and Unlevered Free Cash Flow
+
+(in millions) | Fiscal Year Ending November 30, 2026
+
+Cash flows from operations | $290
+
+Purchases of property and equipment | (8)
+
+Free cash flow | 282
+
+Add back: restructuring payments | 9
+
+Adjusted free cash flow | $291
+
+Add back: tax-effected interest expense | 55
+
+Unlevered free cash flow | $346
+
+3
+Note Regarding Forward-Looking Statements
+This press release contains statements that are "forward-looking statements" within the meaning of Section 27A of the Securities Act of 1933, as amended, and Section 21E of the Securities Exchange Act of 1934, as amended. Progress has identified some of these forward-looking statements with words like "believe," "may," "could," "would," "might," "should," "expect," "intend," "plan," "target," "anticipate" and "continue," the negative of these words, other terms of similar meaning or the use of future dates. Forward-looking statements in this press release include, but are not limited to, the preliminary fiscal fourth quarter and year ended November 30, 2026, financial information and statements regarding Progress' business outlook and financial guidance. These forward-looking statements are based on management's expectations, estimates, analyses and beliefs as of the date of this press release, but are not guarantees of future performance or of actual fourth quarter or fiscal year 2026 results. You should not unduly rely on the forward-looking statements as they involve certain risks, uncertainties and assumptions. There are a number of factors that could cause actual results or future events to differ materially from those anticipated by the forward-looking statements, including, without limitation: (i) that the Company has not yet completed its financial statement close process and the audit of the full-year financial statements has not been completed, and additional developments and adjustments may arise between the date of this release and the time the financial information set forth herein is finalized, (ii) economic, geopolitical and market conditions can adversely affect our business, results of operations and financial condition, including our revenue growth and profitability, which in turn could adversely affect our stock price; (iii) our international sales and operations subject us to additional risks that can adversely affect our operating results, including risks relating to foreign currency gains and losses; (iv) we may fail to achieve our financial forecasts due to such factors as delays or size reductions in transactions, fewer large transactions in a particular quarter, fluctuations in currency exchange rates, or a decline in our renewal rates for contracts; (v) if the security measures for our software, services, other offerings or our internal information technology infrastructure are compromised or subject to a successful cyber-attack, or if our software offerings contain significant coding or configuration errors or zero-day vulnerabilities, we may experience reputational harm, legal claims and financial exposure; and the results of inquiries, investigations and legal claims regarding the MOVEit Vulnerability remain uncertain, while the ultimate resolution of these matters could result in losses that may be material to our financial results for a particular period; and (vi) future acquisitions may not be successful or may involve unanticipated costs or other integration issues that could disrupt our existing operations. For further information regarding risks and uncertainties associated with Progress' business, please refer to our filings with the Securities and Exchange Commission, including our Annual Report on Form 10-K for the fiscal year ended November 30, 2025. Progress undertakes no obligation to update any forward-looking statements, which speak only as of the date of this press release.
+Important Information Regarding Preliminary Non-GAAP Financial Measures, Liquidity Measures, and Select Performance Metrics
+Progress furnishes certain non-GAAP supplemental information to our financial results. We use such non-GAAP financial measures to evaluate our period-over-period operating performance because our management team believes that excluding the effects of certain GAAP-related items helps to illustrate underlying trends in our business and provides us with a more comparable measure of our continuing business, as well as greater understanding of the results from the primary operations of our business. Management also uses such non-GAAP financial measures to establish budgets and operational goals, evaluate performance, and allocate resources. In addition, the compensation of our executives and non-executive employees is based in part on the performance of our business as evaluated by such non-GAAP financial measures. We believe these non-GAAP financial measures enhance investors' overall understanding of our current financial performance and our prospects for the future by: (i) providing more transparency for certain financial measures, (ii) presenting disclosure that helps investors understand how we plan and measure the performance of our business, (iii) affording a view of our operating results that may be more easily compared to our peer companies, and (iv) enabling investors to consider our operating results on both a GAAP and non-GAAP basis (including following the integration period of our prior acquisitions). However, this non-GAAP information is not in accordance with, or an alternative to, generally accepted accounting principles in the United States ("GAAP") and should be considered in conjunction with our GAAP results as the items excluded from the non-GAAP information may have a material impact on Progress' financial results. A reconciliation of the preliminary non-GAAP adjustments to Progress' preliminary GAAP financial results is included in the tables above.
+4
+In the noted fiscal periods, we adjusted for the following items from our GAAP financial results to arrive at our non-GAAP financial measures:
+•
+Amortization of acquired intangibles -
+We exclude amortization of acquired intangibles because those expenses are unrelated to our core operating performance and the intangible assets acquired vary significantly based on the timing and magnitude of our acquisition transactions and the maturities of the businesses acquired. Adjustments include preliminary estimates related to the valuation of intangible assets from Domo. The final amounts will not be available until the Company's internal procedures and reviews are completed.
+•
+Stock-based compensation -
+We exclude stock-based compensation to be consistent with the way management and, in our view, the overall financial community evaluates our performance and the methods used by analysts to calculate consensus estimates. The expense related to stock-based awards is generally not controllable in the short-term and can vary significantly based on the timing, size, and nature of awards granted. As such, we do not include these charges in operating plans.
+•
+Restructuring expenses -
+In all periods presented, we exclude restructuring expenses incurred because those expenses distort trends and are not part of our core operating results.
+•
+Acquisition-related expenses -
+We exclude acquisition-related expenses in order to provide a more meaningful comparison of the financial results to our historical operations and forward-looking guidance and the financial results of less acquisitive peer companies. We consider these types of costs and adjustments, to a great extent, to be unpredictable and dependent on a significant number of factors that are outside of our control. Furthermore, we do not consider these acquisition-related costs and adjustments to be related to the organic continuing operations of the acquired businesses and are generally not relevant to assessing or estimating the long-term performance of the acquired assets. In addition, the size, complexity, and/or volume of past acquisitions, which often drives the magnitude of acquisition-related costs, may not be indicative of the size, complexity, and/or volume of future acquisitions.
+•
+Cyber vulnerability response expenses, net -
+We exclude certain expenses resulting from the MOVEit Vulnerability, as more thoroughly described in our filings with the Securities and Exchange Commission since June 5, 2023. Such expenses primarily consist of legal and other professional services related thereto. Expenses related to such cyber matters are provided net of expected insurance recoveries, although the timing of recognizing insurance recoveries may differ from the timing of recognizing the associated expenses. Costs associated with the enhancement of our cybersecurity program are not included within this adjustment. We expect to continue to incur legal and other professional services expenses in future periods associated with the MOVEit Vulnerability. Expenses related to such cyber matters are expected to result in operating expenses that would not have otherwise been incurred in the normal course of business operations. We believe that excluding these costs facilitates a more meaningful evaluation of our operating performance and comparisons to our past operating performance.
+•
+Provision for income taxes
+-
+
+We adjust our income tax provision by excluding the tax impact of the non-GAAP adjustments discussed above.
+•
+Constant currency -
+Revenue from our international operations has historically represented a substantial portion of our total revenue. As a result, our revenue results have been impacted, and we expect will continue to be impacted, by fluctuations in foreign currency exchange rates. As exchange rates are an important factor in understanding period-to-period comparisons, we present revenue growth rates on a constant currency basis, which helps improve the understanding of our revenue results and our performance in comparison to prior periods. The constant currency information presented is calculated by translating current period results using prior period weighted average foreign currency exchange rates.
+In the noted fiscal periods, we also present the following liquidity measures:
+•
+Adjusted free cash flow ("AFCF")
+and
+unlevered free cash flow ("Unlevered FCF")
+- AFCF is equal to cash flows from operating activities less purchases of property and equipment, plus restructuring payments. Unlevered FCF is AFCF plus tax-effected interest expense on outstanding debt.
+In the noted fiscal periods, we also present the following select performance metrics:
+•
+Annualized Recurring Revenue ("ARR") -
+We disclose ARR as a performance metric to help investors better understand and assess the performance of our business because our mix of revenue generated from recurring sources currently represents the substantial majority of our revenues and is expected to continue in the future. We define ARR as the annualized revenue of all active and contractually binding term-based contracts from all customers at a point in time. ARR includes revenue from maintenance, software upgrade rights, public cloud, and on-premises subscription-based transactions and managed services. ARR mitigates fluctuations in revenue due to seasonality, contract term and
+5
+the sales mix of subscriptions for term-based licenses and SaaS. We use ARR to understand customer trends and the overall health of our business, helping us to formulate strategic business decisions.
+We calculate the annualized value of annual and multi-year contracts, and contracts with terms less than one year, by dividing the total contract value of each contract by the number of months in the term and then multiplying by 12. Annualizing contracts with terms less than one-year results in amounts being included in our ARR that are in excess of the total contract value for those contracts at the end of the reporting period. We generally do not sell non-SaaS-based contracts with a term of less than one year unless a customer is purchasing additional licenses under an existing annual or multi-year contract. The expectation is that at the time of renewal, such contracts with a term less than one year will renew with the same term as the existing contracts being renewed, such that both contracts are co-termed. Historically, such contracts with a term of less than one year renew at rates equal to or better than annual or multi-year contracts.
+For SaaS-based contracts, there is a meaningful percentage of monthly auto-renewing contracts for which annualizing the contracts results in amounts being included in our ARR that are in excess of the total contract value for those contracts at the end of the reporting period.
+Revenue from term-based license and on-premises subscription arrangements include a portion of the arrangement consideration that is allocated to the software license that is recognized up-front at the point in time control is transferred under ASC 606 revenue recognition principles. ARR for these arrangements is calculated as described above. The expectation is that the total contract value, inclusive of revenue recognized as software license, will be renewed at the end of the contract term.
+The calculation is done at constant currency using the current year budgeted exchange rates for all periods presented.
+ARR is not defined in GAAP and is not derived from a GAAP measure. Rather, ARR generally aligns to billings (as opposed to GAAP revenue which aligns to the transfer of control of each performance obligation). ARR does not have any standardized meaning and is therefore unlikely to be comparable to similarly titled measures presented by other companies. ARR should be viewed independently of revenue and deferred revenue and is not intended to be combined with or to replace either of those items. ARR is not a forecast and the active contracts at the end of a reporting period used in calculating ARR may or may not be extended or renewed by our customers.
+•
+Net Retention Rate ("NRR") -
+We calculate net retention rate as of a period end by starting with the ARR from the cohort of all customers as of 12 months prior to such period end ("Prior Period ARR"). We then calculate the ARR from these same customers as of the current period end ("Current Period ARR"). Current Period ARR includes any expansion and is net of contraction or attrition over the last 12 months but excludes ARR from new customers in the current period. We then divide the total Current Period ARR by the total Prior Period ARR to arrive at the net retention rate. Net retention rate is not calculated in accordance with GAAP and is not derived from a GAAP measure.
+6

@@ -1,0 +1,23 @@
+{
+  "note": "Labels written by the project author after reading the filing text. Not independent, and small. A figure counts when its digits appear in a verified claim's text or quote.",
+  "cases": [
+    {
+      "fixture": "skhy_6k_q3_2026",
+      "figures": {
+        "revenue 104,615,483": "104615483",
+        "operating profit 83,333,818": "83333818",
+        "profit before tax 50,708,500": "50708500",
+        "net profit 39,775,593": "39775593"
+      }
+    },
+    {
+      "fixture": "prgs_8k_q4_2026",
+      "figures": {
+        "Q4 GAAP EPS 0.74": "0.74",
+        "Q4 non-GAAP EPS 1.37": "1.37",
+        "FY GAAP EPS 0.85": "0.85",
+        "FY non-GAAP EPS 6.28": "6.28"
+      }
+    }
+  ]
+}

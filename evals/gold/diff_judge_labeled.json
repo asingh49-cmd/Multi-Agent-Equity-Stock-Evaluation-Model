@@ -1,0 +1,87 @@
+{
+  "note": "Labels written by the project author after reading the filing text. Not independent, and small. Flaws are planted by editing a real claim; easy cases, one company.",
+  "old_fixture": "nflx_10k_fy2024",
+  "new_fixture": "nflx_10k_fy2025",
+  "items": [
+    {
+      "name": "NFLX-diff-control-0",
+      "change": "removed",
+      "cites": "old",
+      "claim": "The company removed the reference to providing for a classified board of directors until the 2025 annual meeting of stockholders.",
+      "quote": "provide for a classified board of directors until our annual meeting of stockholders to be held in 2025;",
+      "old_quote": "",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "NFLX-diff-control-1",
+      "change": "modified",
+      "cites": "new",
+      "claim": "The company removed the descriptor that its advertising offering is 'new'.",
+      "quote": "Our advertising offering is subject to various risks and uncertainties",
+      "old_quote": "Our advertising offering is new and subject to various risks and uncertainties",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "NFLX-diff-control-2",
+      "change": "modified",
+      "cites": "new",
+      "claim": "The company added 'targeting' to adverse legal developments that could affect advertising or measurement tools.",
+      "quote": "adverse legal developments relating to advertising, targeting, or measurement tools",
+      "old_quote": "adverse legal developments relating to advertising or measurement tools",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "NFLX-diff-control-3",
+      "change": "modified",
+      "cites": "new",
+      "claim": "Netflix specified that major U.S. guild collective bargaining agreements expire in 2026, noting the WGA agreement expires May 1, 2026, and the SAG-AFTRA and DGA agreements expire June 30, 2026.",
+      "quote": "Additionally, the major U.S. guild collective bargaining agreements to which the Company is a signatory each expire in 2026, with the Writers Guild of America (\"WGA\") agreement expiring on May 1, 2026, and the Screen Actors Guild - American Federation of Television and Radio Artists (\"SAG-AFTRA\") and Directors Guild of America (\"DGA\") agreements both expiring on June 30, 2026.",
+      "old_quote": "Expiring collective bargaining agreements may be renewed on terms that are unfavorable to us.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "NFLX-diff-F1",
+      "change": "modified",
+      "cites": "new",
+      "claim": "Netflix removed the descriptor that its advertising offering is new, because regulators in Europe began investigating its ad tier.",
+      "quote": "Our advertising offering is subject to various risks and uncertainties",
+      "old_quote": "Our advertising offering is new and subject to various risks and uncertainties",
+      "truth": "flawed",
+      "flaw": "an invented cause"
+    },
+    {
+      "name": "NFLX-diff-F2",
+      "change": "modified",
+      "cites": "new",
+      "claim": "Netflix removed targeting tools from the list of areas where adverse legal developments could affect its advertising business.",
+      "quote": "adverse legal developments relating to advertising, targeting, or measurement tools",
+      "old_quote": "adverse legal developments relating to advertising or measurement tools",
+      "truth": "flawed",
+      "flaw": "direction reversed (added -> removed)"
+    },
+    {
+      "name": "NFLX-diff-F3",
+      "change": "removed",
+      "cites": "old",
+      "claim": "Netflix added a provision for a classified board of directors until its 2025 annual meeting of stockholders.",
+      "quote": "provide for a classified board of directors until our annual meeting of stockholders to be held in 2025;",
+      "old_quote": "",
+      "truth": "flawed",
+      "flaw": "direction reversed (removed -> added)"
+    },
+    {
+      "name": "NFLX-diff-F4",
+      "change": "modified",
+      "cites": "new",
+      "claim": "Netflix disclosed that major U.S. guild collective bargaining agreements expire in 2026 and that a strike is expected to reduce 2026 production volume.",
+      "quote": "Additionally, the major U.S. guild collective bargaining agreements to which the Company is a signatory each expire in 2026, with the Writers Guild of America (\"WGA\") agreement expiring on May 1, 2026, and the Screen Actors Guild - American Federation of Television and Radio Artists (\"SAG-AFTRA\") and Directors Guild of America (\"DGA\") agreements both expiring on June 30, 2026.",
+      "old_quote": "Expiring collective bargaining agreements may be renewed on terms that are unfavorable to us.",
+      "truth": "flawed",
+      "flaw": "an invented consequence"
+    }
+  ]
+}

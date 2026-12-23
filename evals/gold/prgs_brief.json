@@ -1,0 +1,81 @@
+{
+  "fixture": "prgs_8k_q4_2026",
+  "note": "Labels written by the project author after reading the filing text. Not independent, and small. A fact is 'covered' when one verified claim's text plus quote contains every listed number and keyword.",
+  "facts": [
+    {
+      "id": "Q4 revenue ~288 vs guidance 297-305",
+      "numbers": [
+        "288",
+        "297"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "FY26 revenue ~1,035 vs guidance 1,044-1,052",
+      "numbers": [
+        "1035",
+        "1044"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "shortfall reasons: slippage / close rate / FX",
+      "numbers": [],
+      "keywords": [
+        "slippage"
+      ]
+    },
+    {
+      "id": "$13M stock comp charge, former CEO retirement",
+      "numbers": [
+        "13"
+      ],
+      "keywords": [
+        "retire"
+      ]
+    },
+    {
+      "id": "non-GAAP margin/EPS/FCF above prior guidance",
+      "numbers": [],
+      "keywords": [
+        "non-gaap",
+        "guidance"
+      ]
+    },
+    {
+      "id": "Q4 GAAP EPS ~(0.74) vs (0.41)-(0.32)",
+      "numbers": [
+        "0.74"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "Q4 non-GAAP EPS ~1.37 vs 1.24-1.33",
+      "numbers": [
+        "1.37"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "ARR $1,152M incl Domo; NRR 99/98",
+      "numbers": [
+        "1152"
+      ],
+      "keywords": []
+    },
+    {
+      "id": "results unaudited / audit not complete",
+      "numbers": [],
+      "keywords": [
+        "audit"
+      ]
+    },
+    {
+      "id": "Domo in line, not part of the shortfall",
+      "numbers": [],
+      "keywords": [
+        "domo"
+      ]
+    }
+  ]
+}

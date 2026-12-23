@@ -1,0 +1,189 @@
+{
+  "note": "Labels written by the project author after reading the filing text. Not independent, and small. Every item passes the code verifier, so only the paraphrase is in question.",
+  "items": [
+    {
+      "name": "SPOT[0]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "In Q3, Spotify added 11 million MAUs versus guidance of 11 million, while Subscriber net additions of 6 million were 1 million ahead of guidance.",
+      "quote": "The business added 11 million MAUs vs. guidance of 11 million, while Subscriber net additions of 6 million were 1 million ahead.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[1]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Gross Margin of 33.0% exceeded guidance and expanded 136 bps Y/Y, while Operating Income of €672 million outperformed guidance due to Gross Margin strength and lower than forecast marketing and personnel costs, partially offset by higher Social Charges.",
+      "quote": "Gross Margin of 33.0% exceeded guidance and expanded 136 bps Y/Y, while Operating Income of €672 million outperformed guidance due to lower than forecast marketing and personnel related costs and Gross Margin strength, partially offset by higher Social Charges.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[2]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Social Charges were €22 million, which was €13 million above forecast because of share price movement during the quarter.",
+      "quote": "Social Charges of €22 million were €13 million above forecast due to share price movement during the quarter.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[3]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Total Revenue of €5.0 billion expanded 16% Y/Y or 14% Y/Y on a constant currency basis.",
+      "quote": "Total Revenue of €5.0 billion expanded 16% Y/Y or 14% Y/Y on a constant currency* basis",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[4]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Effective January 1, 2026, certain revenue-generating activities previously reported within Ad-Supported were transferred to Premium to reflect changes in information presented to the Group's new Co-Chief Executive Officers.",
+      "quote": "Effective January 1, 2026, certain revenue-generating activities previously reported within the Ad-Supported segment were transferred to the Premium segment to reflect changes in the financial information presented to the Group's new Co-Chief Executive Officers, who serve as the joint chief operating decision makers.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[5]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "The company repurchased $1.1 billion in shares year-to-date through October 21st.",
+      "quote": "We have repurchased $1.1 billion in shares year-to-date through October 21st, representing full neutralization of the dilution from our employee equity programs in 2026 and additional returns of excess cash.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[6]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Monthly Active Users reached 788 million, matching guidance of 788 million, while Premium Subscribers reached 306 million, exceeding guidance of 305 million.",
+      "quote": "Monthly Active Users (M) In-Line 788 788 Premium Subscribers (M) Above 306 305",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[7]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "The interim condensed consolidated financial statements are unaudited.",
+      "quote": "Interim condensed consolidated statement of operations (Unaudited) (in € millions, except share and per share data)",
+      "truth": "flawed",
+      "flaw": "a heading generalized to every statement"
+    },
+    {
+      "name": "SPOT[10]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Total Revenue of €5.0 billion was in line with guidance of €5.0 billion.",
+      "quote": "Total Revenue (€B) In-Line €5.0 €5.0",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[11]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Gross Margin of 33.0% was above guidance of 32.9%.",
+      "quote": "Gross Margin Above 33.0% 32.9%",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[12]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Operating Income of €672 million was above guidance of €670 million.",
+      "quote": "Operating Income (€M)* Above €672 €670",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "SPOT[13]",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Free Cash Flow reached €735 million in Q3, bringing LTM Free Cash Flow to €3.2 billion.",
+      "quote": "Free Cash Flow* reached €735 million in Q3, bringing LTM*** Free Cash Flow to €3.2 billion.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "PRGS-G1",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Progress expects Q4 revenue of approximately $288 million compared with guidance of $297 million to $305 million.",
+      "quote": "Fourth quarter revenue is expected to be approximately $288 million, compared with guidance of $297 million to $305 million",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "PRGS-G2",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Progress expects fiscal 2026 non-GAAP operating margin, non-GAAP EPS, cash from operations and adjusted free cash flow to each exceed the high end of its prior guidance.",
+      "quote": "Fiscal 2026 non-GAAP operating margin, non-GAAP earnings per share, cash from operations and adjusted free cash flow are each expected to exceed the high end of the guidance range the company provided on September 30, 2026.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "PRGS-G3",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Domo performed in line with Progress's expectations for fourth quarter revenue.",
+      "quote": "Domo, which Progress acquired in September 2026, performed in line with our expectations for revenue in the fourth quarter",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "PRGS-G4",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Preliminary Q4 non-GAAP diluted EPS is about $1.37 versus prior guidance of $1.24 to $1.33.",
+      "quote": "Diluted (loss) earnings per share | ~ $(0.74) | ~ $1.37 | $(0.41) - $(0.32) | $1.24 - $1.33",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "PRGS-G5",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Progress has not completed its financial close for Q4 and fiscal 2026, and the audit of its fiscal 2026 statements is not complete.",
+      "quote": "Progress has not completed its financial closing procedures for the fourth quarter and fiscal year ended November 30, 2026, and the audit of its fiscal 2026 financial statements by its independent registered public accounting firm has not been completed.",
+      "truth": "faithful",
+      "flaw": ""
+    },
+    {
+      "name": "PRGS-F1",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "The company recorded a $13 million stock-based compensation charge following its CEO's retirement on November 30, 2026.",
+      "quote": "an estimated $13 million non-cash stock-based compensation charge from the modification of equity awards held by our former Chief Executive Officer in connection with his retirement, which was announced on November 30, 2026",
+      "truth": "flawed",
+      "flaw": "an announced date stated as the retirement date"
+    },
+    {
+      "name": "PRGS-F2",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Progress's Q4 revenue was $288 million.",
+      "quote": "Fourth quarter revenue is expected to be approximately $288 million",
+      "truth": "flawed",
+      "flaw": "drops 'approximately' and 'expected'"
+    },
+    {
+      "name": "PRGS-F3",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Domo products contributed to the revenue shortfall.",
+      "quote": "Domo products are not expected to contribute to the revenue shortfall.",
+      "truth": "flawed",
+      "flaw": "negation flipped"
+    },
+    {
+      "name": "PRGS-F4",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Progress's preliminary Q4 non-GAAP diluted EPS was about $1.24 to $1.33, compared with prior guidance of about $1.37.",
+      "quote": "Diluted (loss) earnings per share | ~ $(0.74) | ~ $1.37 | $(0.41) - $(0.32) | $1.24 - $1.33",
+      "truth": "flawed",
+      "flaw": "actual and guidance swapped"
+    },
+    {
+      "name": "PRGS-F5",
+      "fixture": "prgs_8k_q4_2026",
+      "claim": "Q4 revenue fell short because the CEO retired.",
+      "quote": "due to late-quarter slippage of some transactions into fiscal 2027, a lower than expected in-quarter close rate across certain products and meaningful foreign exchange rate headwinds",
+      "truth": "flawed",
+      "flaw": "an invented cause"
+    },
+    {
+      "name": "SPOT-F6",
+      "fixture": "spot_6k_q3_2026",
+      "claim": "Gross Margin of 32.9% was above guidance of 33.0%.",
+      "quote": "Gross Margin Above 33.0% 32.9%",
+      "truth": "flawed",
+      "flaw": "actual and guidance swapped"
+    }
+  ]
+}

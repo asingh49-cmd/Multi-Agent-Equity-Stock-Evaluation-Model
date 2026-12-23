@@ -1,0 +1,68 @@
+{
+  "nflx_10k_fy2024": {
+    "accession": "0001065280-25-000044",
+    "chars": 257929,
+    "file": "nflx_10k_fy2024.txt.gz",
+    "form": "10-K",
+    "published_at": "2025-01-27T21:01:56+00:00",
+    "retrieved_at": "2026-12-23T05:04:19.252728+00:00",
+    "text_sha256": "03470e04a68ce5239f4feec633c2d5d33b9cb6b25c1b8655c2f9fb8df38a8e04",
+    "ticker": "NFLX",
+    "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528025000044/nflx-20241231.htm"
+  },
+  "nflx_10k_fy2025": {
+    "accession": "0001065280-26-000034",
+    "chars": 277734,
+    "file": "nflx_10k_fy2025.txt.gz",
+    "form": "10-K",
+    "published_at": "2026-01-23T21:06:33+00:00",
+    "retrieved_at": "2026-12-23T05:04:18.748994+00:00",
+    "text_sha256": "9cc96d224f7f4860e62b95b33dcc423f7137ba0afd6c982b0bab572769b13d5f",
+    "ticker": "NFLX",
+    "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000034/nflx-20251231.htm"
+  },
+  "nflx_8k_q3_2026": {
+    "accession": "0001065280-26-000290",
+    "chars": 34136,
+    "file": "nflx_8k_q3_2026.txt",
+    "form": "8-K",
+    "published_at": "2026-10-20T20:01:55+00:00",
+    "retrieved_at": "2026-12-23T03:58:19.127301+00:00",
+    "text_sha256": "d4db85d04b6e3da5a671b3c869a8356ceb4fcd0d790fbb92cc48a71902ac7b67",
+    "ticker": "NFLX",
+    "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/ex991_q326.htm"
+  },
+  "prgs_8k_q4_2026": {
+    "accession": "0000876167-26-000145",
+    "chars": 22143,
+    "file": "prgs_8k_q4_2026.txt",
+    "form": "8-K",
+    "published_at": "2026-12-17T21:06:46+00:00",
+    "retrieved_at": "2026-12-23T03:47:28.182153+00:00",
+    "text_sha256": "ebdcc0ca36921301edc687e2ac3f843028e7fe8b101e532a3f489ec008078c96",
+    "ticker": "PRGS",
+    "url": "https://www.sec.gov/Archives/edgar/data/876167/000087616726000145/exhibit991-q42026earningsp.htm"
+  },
+  "skhy_6k_q3_2026": {
+    "accession": "0001193125-26-434994",
+    "chars": 3432,
+    "file": "skhy_6k_q3_2026.txt",
+    "form": "6-K",
+    "published_at": "2026-10-28T10:01:57+00:00",
+    "retrieved_at": "2026-12-23T04:54:27.444947+00:00",
+    "text_sha256": "cf72656efd487796ad81ef34c0edd28529f9cd16b6dec648a58a258c3680cd8b",
+    "ticker": "SKHY",
+    "url": "https://www.sec.gov/Archives/edgar/data/2120882/000119312526434994/d162547d6k.htm"
+  },
+  "spot_6k_q3_2026": {
+    "accession": "0001140361-26-040435",
+    "chars": 37852,
+    "file": "spot_6k_q3_2026.txt",
+    "form": "6-K",
+    "published_at": "2026-10-22T10:03:06+00:00",
+    "retrieved_at": "2026-12-23T04:13:31.794800+00:00",
+    "text_sha256": "e679448d6be5e646e814efb56a4f3154f4ed03e05ce0602cba9849d1246ed954",
+    "ticker": "SPOT",
+    "url": "https://www.sec.gov/Archives/edgar/data/1639920/000114036126040435/ef20084028_ex99-1.htm"
+  }
+}

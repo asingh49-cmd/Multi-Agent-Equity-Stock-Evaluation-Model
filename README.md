@@ -5,8 +5,10 @@ timestamped features, each claim backed by a source link and a quote that is ver
 a small universe of stocks, and an interactive dashboard shows the ranking, the evidence behind each row, and how the
 model has performed.
 
-> **Status: planning.** Nothing here has been built or evaluated yet. See [SPEC.md](SPEC.md) for the design and
-> build order. No performance numbers are reported until a backtest or forward test has produced them.
+> **Status: early build.** Two agents work: one writes a cited brief from an earnings filing (8-K, 6-K) and one
+> describes the changes between two years' risk factors (10-K). Everything else in [SPEC.md](SPEC.md) (the ranking
+> model, alt-data agent, dashboard) is not built. No performance numbers are reported until a backtest or forward test
+> has produced them; what has been measured so far, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
 
 **This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
 
@@ -17,16 +19,87 @@ model has performed.
 2. **Traceability:** every sourced claim cites its filing or article and includes an exact quote that code checks
    against the stored source text.
 
-## Development
+## Quick start
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/). You also need a Google Gemini API key.
 
 ```bash
-uv sync                  # create the environment
-cp .env.example .env     # then fill in your keys; .env is gitignored
-uv run pytest            # run the tests
+git clone https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model.git
+cd Multi-Agent-Equity-Stock-Evaluation-Model
+uv sync                                   # create the environment
+uv run pytest                             # offline tests; need no .env and no network
+cp .env.example .env                      # then fill it in (next section); .env is gitignored
+uv run python -m equity_agents check --live      # confirms the settings and that your key can use the model ids
+uv run python -m equity_agents brief --ticker PRGS --judge --cap 1
+```
+
+## Settings
+
+Everything lives in `.env` (or the process environment, which wins). `python -m equity_agents check` lists which are set,
+by name only; it never prints a value.
+
+| Variable | Required | What it is |
+|---|---|---|
+| `GEMINI_API_KEY` | yes | Google Gemini API key. Development used a Tier 1 (paid) key; free-tier limits were not tried. |
+| `SEC_USER_AGENT` | yes | Identifies you to the SEC, in the form `Your Name you@example.org`. Placeholders are refused. |
+| `MODEL_ORCHESTRATOR` | yes | Gemini model id for the supervisor tier. |
+| `MODEL_SUBAGENT` | yes | Model id for the agents that read filings. This is where most of the spend goes. |
+| `MODEL_ROUTER` | yes | Model id for routing and triage. |
+| `MODEL_JUDGE`, `MODEL_JUDGE_BULK` | for `--judge` | Faithfulness judge: one model for a single brief, one for high-volume runs. Set both or neither. |
+| `LLM_COST_CAP_USD` | no | Hard cap on spend per run in US dollars (default 5). `--cap` overrides it for one run. |
+| `TRACE_CONTENT` | no | `0` records trace metadata only, without prompts and outputs. |
+| `PHOENIX_TRACES_ENDPOINT` | no | Where `--trace` sends spans (default `http://localhost:6006/v1/traces`). |
+
+Model ids are not guessed or defaulted: which Gemini ids exist depends on your account, so pick them from your key's list.
+`check --live` asks the API (no model call) and stops if an id is not usable. The price table in
+`src/equity_agents/pricing.py` must have a rate for every model you use: a model with no rate is refused at its first
+call (it is never priced at zero) and the run reports it as a problem. Rates not confirmed against Google's pricing page
+are flagged in the output.
+
+## Commands
+
+```bash
+python -m equity_agents check [--live]
+python -m equity_agents brief --ticker PRGS [--accession 0000876167-26-000145] [--judge | --judge-bulk]
+                              [--runs 2] [--cap 1.50] [--out brief.json] [--trace]
+python -m equity_agents diff  --ticker NFLX [--new ACC --old ACC] [--judge | --judge-bulk]
+                              [--cap 1.50] [--out diff.json] [--trace]
+```
+
+- `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
+  `--accession`. Two runs are merged by default, and a claim seen in only one is marked as such.
+- `diff` compares the risk factors of the two latest 10-Ks. Code finds every changed paragraph; the model describes them.
+  A 10-Q is not used because it points back to the 10-K.
+- `--judge` adds the faithfulness flag: a second model checks each claim against its quote and marks doubtful ones
+  `REVIEW`. It is a flag, never a gate. The code verifier (the quote exists, its numbers match) is the only hard gate.
+- Every run prints its cost against the cap, notes any model whose price is not confirmed, and notes any call the API
+  answered with a different model than the one requested (a deprecated id may be routed to a newer one). The exit code is
+  0 when complete, 1 for a usage or settings error, and 3 when the run finished but was cut short (budget, outage, a
+  missing section).
+
+## Data
+
+`data/` is gitignored (except `data/forward_log/`) and starts empty; it fills as you run:
+
+| Path | Contents |
+|---|---|
+| `data/raw/` | Every filing fetched, stored once with its source URL and publish and retrieval times. Never edited; a changed document becomes a new version. |
+| `data/evals/` | Raw output of the eval drivers. |
+| `data/phoenix/` | The local Phoenix trace database, if you run tracing. |
+| `data/forward_log/` | The committed audit trail for the forward test (empty until that exists). |
+
+Deleting `data/raw/` is safe for the commands above (filings are fetched again), but it discards the record of when each
+document was first seen, which the point-in-time rules depend on.
+
+## Tests and evals
+
+```bash
+uv run pytest            # offline; no .env, no network
 uv run ruff check .      # lint
 ```
+
+`evals/` holds the live evaluation drivers, the labeled gold files and the pinned filing text they run on. They call
+Gemini and cost a few cents to a few tens of cents each; see [evals/README.md](evals/README.md).
 
 ## Observability (optional)
 

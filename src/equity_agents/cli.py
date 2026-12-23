@@ -1,0 +1,396 @@
+"""Command line entry point: ``python -m equity_agents <command>``.
+
+Commands
+    check   report which settings are present (names only, never values); ``--live`` also asks Gemini for its model list
+    brief   build the cited brief for one earnings filing (8-K, 6-K)
+    diff    compare the risk factors of two annual reports (10-K)
+
+Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
+against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
+the same graphs the tests run, with the same clients.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, TextIO
+
+from equity_agents.brief import build_filings_graph
+from equity_agents.config import load_env
+from equity_agents.diffbrief import build_diff_graph
+from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, Filing, validate_user_agent
+from equity_agents.filings import FilingText, load_filing_text
+from equity_agents.llm import (
+    BudgetedClient,
+    GeminiClient,
+    JudgeModels,
+    LLMClient,
+    Models,
+    ModelUnavailable,
+)
+from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
+from equity_agents.store import RawStore
+from equity_agents.tracing import TracedClient, run_traced_brief
+
+EXIT_OK = 0
+EXIT_USAGE = 1  # bad arguments, missing settings, nothing found
+EXIT_INCOMPLETE = 3  # the run finished but was cut short (budget, outage, missing section)
+
+REQUIRED_ENV = {
+    "GEMINI_API_KEY": "Google Gemini API key",
+    "SEC_USER_AGENT": 'identifies you to the SEC, like "Your Name you@example.org"',
+    "MODEL_ORCHESTRATOR": "Gemini model id for the supervisor tier",
+    "MODEL_SUBAGENT": "Gemini model id for the agents that read filings",
+    "MODEL_ROUTER": "Gemini model id for routing and triage",
+}
+OPTIONAL_ENV = {
+    "MODEL_JUDGE": "faithfulness judge for one brief (set with MODEL_JUDGE_BULK to use --judge)",
+    "MODEL_JUDGE_BULK": "faithfulness judge for high-volume runs (set with MODEL_JUDGE)",
+    "LLM_COST_CAP_USD": "hard cap on spend per run in US dollars (default 5)",
+    "TRACE_CONTENT": "set to 0 to record trace metadata only",
+    "PHOENIX_TRACES_ENDPOINT": "where --trace sends spans (default http://localhost:6006/v1/traces)",
+}
+
+
+class CliError(Exception):
+    """A problem the user can fix; printed without a traceback."""
+
+
+@dataclass
+class Deps:
+    """Everything with a side effect, so tests can swap it out."""
+
+    edgar: Callable[[], AbstractContextManager[Any]] = EdgarClient
+    llm: Callable[[Models, JudgeModels | None], LLMClient] | None = None  # None means the real Gemini client
+    setup_tracing: Callable[[], Any] | None = None  # None means Phoenix export
+
+
+def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
+    client = GeminiClient()
+    client.validate(models, judge)  # stops with a clear error if an id is not usable with this key
+    return client
+
+
+# --- selecting filings --------------------------------------------------------------------------------------
+
+
+def _cik(edgar: Any, ticker: str) -> int:
+    cik = edgar.ticker_map().get(ticker.upper())
+    if cik is None:
+        raise CliError(f"{ticker.upper()} is not in the SEC's ticker list")
+    return cik
+
+
+def _earnings_filings(filings: list[Filing]) -> list[Filing]:
+    """Domestic earnings releases: an 8-K carrying Item 2.02."""
+    return [f for f in filings if f.form == "8-K" and "2.02" in [i.strip() for i in f.items.split(",")]]
+
+
+def pick_brief_filing(filings: list[Filing], accession: str | None) -> Filing:
+    if accession:
+        for f in filings:
+            if f.accession == accession:
+                return f
+        raise CliError(f"accession {accession} is not among this company's recent filings")
+    earnings = _earnings_filings(filings)
+    if not earnings:
+        raise CliError(
+            "no recent 8-K with Item 2.02 (results) found. Foreign filers (6-K) have no such marker: pass --accession"
+        )
+    return earnings[0]  # newest first
+
+
+def pick_10k_pair(filings: list[Filing], new: str | None, old: str | None) -> tuple[Filing, Filing]:
+    tenks = [f for f in filings if f.form == "10-K"]
+    by_acc = {f.accession: f for f in tenks}
+    if bool(new) != bool(old):
+        raise CliError("pass both --new and --old, or neither for the two most recent 10-Ks")
+    if new and old:
+        missing = [a for a in (new, old) if a not in by_acc]
+        if missing:
+            raise CliError(f"not among this company's recent 10-Ks: {', '.join(missing)}")
+        return by_acc[new], by_acc[old]
+    if len(tenks) < 2:
+        raise CliError("fewer than two 10-Ks found")
+    return tenks[0], tenks[1]
+
+
+# --- shared setup -------------------------------------------------------------------------------------------
+
+
+def _env_has(name: str) -> bool:
+    return bool(os.environ.get(name, "").strip())
+
+
+def _cap(arg: float | None) -> float:
+    try:
+        cap = arg if arg is not None else cap_from_env()
+    except ValueError as exc:
+        raise CliError(f"LLM_COST_CAP_USD is not a number: {exc}") from exc
+    if cap <= 0:
+        raise CliError("the cost cap must be positive")
+    return cap
+
+
+def _models(judge_wanted: bool) -> tuple[Models, JudgeModels | None]:
+    try:
+        models = Models.from_env()
+        judge = JudgeModels.from_env()
+    except ModelUnavailable as exc:
+        raise CliError(str(exc)) from exc
+    if judge_wanted and judge is None:
+        raise CliError("--judge needs MODEL_JUDGE and MODEL_JUDGE_BULK in .env (see .env.example)")
+    return models, (judge if judge_wanted else None)
+
+
+def _filing_meta(ft: FilingText) -> dict:
+    return {
+        "accession": ft.accession,
+        "form": ft.form,
+        "url": ft.url,
+        "text": ft.text,
+        "published_at": ft.published_at,
+        "retrieved_at": ft.retrieved_at,
+    }
+
+
+# --- reporting ----------------------------------------------------------------------------------------------
+
+
+def cost_report(guard: BudgetGuard, client: BudgetedClient, models_used: list[str]) -> list[str]:
+    lines = [
+        f"cost: ${guard.spent_usd:.4f} of the ${guard.cap_usd:.2f} cap ({guard.calls} model calls, "
+        f"${guard.remaining_usd:.2f} left)"
+    ]
+    unverified = sorted({m for m in models_used if m and price_is_unverified(m)})
+    if unverified:
+        lines.append(
+            f"note: no confirmed price for {', '.join(unverified)}; the cost above uses the rate on file in "
+            "pricing.py and is an estimate"
+        )
+    routed = sorted(
+        {f"{r.model} -> {r.served_model}" for r in client.log if r.served_model and r.served_model != r.model}
+    )
+    if routed:
+        lines.append(f"note: the API answered some calls with a different model: {', '.join(routed)}")
+    return lines
+
+
+def brief_summary(brief: dict) -> list[str]:
+    claims = brief["claims"]
+    flagged = [c for c in claims if c.get("needs_review")]
+    stab = brief.get("stability", {})
+    stable = (
+        f"{stab.get('in_every_run')} of {stab.get('sourced_claims')} sourced claims appeared in every one of "
+        f"{stab.get('runs')} runs"
+    )
+    lines = [
+        f"{brief['ticker']} {brief['form']} {brief['accession']}",
+        f"claims: {len(claims)} verified, {len(brief.get('rejected', []))} rejected; "
+        f"guidance: {brief.get('guidance', {}).get('direction', 'n/a')}; {stable}",
+        f"faithfulness flag: {brief['faithfulness'].get('status', 'n/a')}"
+        + (f", {len(flagged)} flagged for review" if brief["faithfulness"].get("status") == "ok" else ""),
+    ]
+    for c in claims:
+        tag = "REVIEW" if c.get("needs_review") else "ok"
+        if not c.get("faithfulness") and not c.get("needs_review"):
+            tag = "-"
+        lines.append(f"  [{tag:6}] {c['kind']:9} {c['claim']}")
+        if c.get("needs_review"):
+            lines.append(f"           judge: {c['faithfulness']['verdict']}: {c['faithfulness']['reason']}")
+    for e in brief.get("errors", []):
+        lines.append(f"  problem: {e}")
+    return lines
+
+
+def diff_summary(brief: dict) -> list[str]:
+    acc = brief.get("accounting", {})
+    counts = brief.get("counts", {})
+    lines = [
+        f"{brief['ticker']} risk factors, {brief['old_accession']} -> {brief['new_accession']}",
+        f"code found: {counts.get('added', 0)} added, {counts.get('modified', 0)} modified, "
+        f"{counts.get('removed', 0)} removed, {counts.get('unchanged', 0)} unchanged",
+        f"described: {acc.get('described', 0)} of {acc.get('total', 0)}; skipped by the model: "
+        f"{acc.get('skipped_by_model', 0)}; undescribed: {acc.get('undescribed', 0)}; "
+        f"rejected claims: {len(brief.get('rejected', []))}",
+        f"faithfulness flag: {brief['faithfulness'].get('status', 'n/a')}",
+    ]
+    for c in brief["claims"]:
+        tag = "REVIEW" if c.get("needs_review") else "ok"
+        lines.append(f"  [{tag:6}] {c['change']:8} {c['significance']:6} {c['claim']}")
+        if c.get("needs_review"):
+            lines.append(f"           judge: {c['faithfulness']['verdict']}: {c['faithfulness']['reason']}")
+    for u in brief.get("undescribed", []):
+        lines.append(f"  not described: {u['kind']}: {u['text'][:110]}")
+    for e in brief.get("errors", []):
+        lines.append(f"  problem: {e}")
+    return lines
+
+
+def _incomplete(brief: dict) -> bool:
+    return bool(brief.get("errors") or brief.get("stopped_on_budget"))
+
+
+def _write_json(path: str, brief: dict) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(brief, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
+
+
+# --- commands -----------------------------------------------------------------------------------------------
+
+
+def cmd_check(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    problems = 0
+    out.write("required settings (names only; values are never printed):\n")
+    for name, what in REQUIRED_ENV.items():
+        ok = _env_has(name)
+        problems += not ok
+        out.write(f"  {'set    ' if ok else 'MISSING'} {name}: {what}\n")
+    out.write("optional settings:\n")
+    for name, what in OPTIONAL_ENV.items():
+        out.write(f"  {'set    ' if _env_has(name) else 'not set'} {name}: {what}\n")
+    if _env_has("SEC_USER_AGENT"):
+        try:
+            validate_user_agent(os.environ["SEC_USER_AGENT"])
+        except EdgarConfigError as exc:
+            problems += 1
+            out.write(f"problem: {exc}\n")
+    judge_set = [n for n in ("MODEL_JUDGE", "MODEL_JUDGE_BULK") if _env_has(n)]
+    if len(judge_set) == 1:
+        problems += 1
+        out.write("problem: set both MODEL_JUDGE and MODEL_JUDGE_BULK, or neither\n")
+    if args.live and not problems:
+        models, judge = _models(judge_wanted=bool(judge_set))
+        (deps.llm or _real_llm)(models, judge)
+        out.write("live: every configured model id is available to this key\n")
+    out.write("ok\n" if not problems else f"{problems} problem(s)\n")
+    return EXIT_OK if not problems else EXIT_USAGE
+
+
+def _build_client(deps: Deps, models: Models, judge: JudgeModels | None, cap: float, trace: bool):
+    raw = (deps.llm or _real_llm)(models, judge)
+    guard = BudgetGuard(cap)
+    budgeted = BudgetedClient(raw, guard)
+    if trace:
+        (deps.setup_tracing or _setup_tracing)()
+    return (TracedClient(budgeted) if trace else budgeted), budgeted, guard
+
+
+def _setup_tracing() -> Any:
+    from equity_agents.tracing import setup_tracing
+
+    try:
+        return setup_tracing("equity-agents")
+    except RuntimeError as exc:
+        raise CliError(str(exc)) from exc
+
+
+def cmd_brief(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    cap = _cap(args.cap)
+    models, judge = _models(args.judge or args.judge_bulk)
+    store = RawStore(Path(args.data_dir) / "raw")
+    with deps.edgar() as edgar:
+        filing = pick_brief_filing(edgar.filings(_cik(edgar, args.ticker), ALL_FORMS), args.accession)
+        text = load_filing_text(edgar, store, filing)
+    client, budgeted, guard = _build_client(deps, models, judge, cap, args.trace)
+    graph = build_filings_graph(
+        client, models, n_runs=args.runs, judge=judge, judge_bulk=args.judge_bulk, coverage_check=not args.no_coverage
+    )
+    state = {
+        "ticker": args.ticker.upper(),
+        "accession": text.accession,
+        "form": text.form,
+        "source_url": text.url,
+        "text": text.text,
+        "published_at": text.published_at,
+        "retrieved_at": text.retrieved_at,
+    }
+    brief = run_traced_brief(graph, state, guard=guard)["brief"]
+    out.write("\n".join(brief_summary(brief)) + "\n")
+    used = [models.subagent, models.router, brief["models"].get("judge") or ""]
+    out.write("\n".join(cost_report(guard, budgeted, used)) + "\n")
+    if args.out:
+        _write_json(args.out, brief)
+        out.write(f"full brief written to {args.out}\n")
+    return EXIT_INCOMPLETE if _incomplete(brief) else EXIT_OK
+
+
+def cmd_diff(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    cap = _cap(args.cap)
+    models, judge = _models(args.judge or args.judge_bulk)
+    store = RawStore(Path(args.data_dir) / "raw")
+    with deps.edgar() as edgar:
+        new_f, old_f = pick_10k_pair(edgar.filings(_cik(edgar, args.ticker), ALL_FORMS), args.new, args.old)
+        new, old = load_filing_text(edgar, store, new_f), load_filing_text(edgar, store, old_f)
+    client, budgeted, guard = _build_client(deps, models, judge, cap, args.trace)
+    graph = build_diff_graph(client, models, judge=judge, judge_bulk=args.judge_bulk)
+    state = {"ticker": args.ticker.upper(), "new": _filing_meta(new), "old": _filing_meta(old)}
+    brief = run_traced_brief(graph, state, guard=guard)["brief"]
+    out.write("\n".join(diff_summary(brief)) + "\n")
+    used = [models.subagent, brief["models"].get("judge") or ""]
+    out.write("\n".join(cost_report(guard, budgeted, used)) + "\n")
+    if args.out:
+        _write_json(args.out, brief)
+        out.write(f"full brief written to {args.out}\n")
+    return EXIT_INCOMPLETE if _incomplete(brief) else EXIT_OK
+
+
+# --- argument parsing ---------------------------------------------------------------------------------------
+
+
+def _add_run_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--ticker", required=True, help="e.g. PRGS")
+    p.add_argument("--judge", action="store_true", help="run the faithfulness flag with MODEL_JUDGE")
+    p.add_argument(
+        "--judge-bulk", action="store_true", help="run the faithfulness flag with MODEL_JUDGE_BULK (high volume)"
+    )
+    p.add_argument("--cap", type=float, default=None, help="cost cap in USD (default: LLM_COST_CAP_USD, else 5)")
+    p.add_argument("--out", metavar="PATH", help="write the full brief as JSON")
+    p.add_argument("--trace", action="store_true", help="export spans to a local Phoenix (see README)")
+    p.add_argument("--data-dir", default="data", help="where raw filings are stored (default: data)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="python -m equity_agents",
+        description="Cited briefs from SEC filings. Every command that calls a model runs under a cost cap.",
+    )
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("check", help="report which settings are present")
+    p.add_argument("--live", action="store_true", help="also check the model ids against your key (no model call)")
+
+    p = sub.add_parser("brief", help="cited brief for one earnings filing")
+    _add_run_flags(p)
+    p.add_argument("--accession", help="filing accession number; default: the latest 8-K with Item 2.02")
+    p.add_argument("--runs", type=int, default=2, help="independent brief runs to merge (default 2)")
+    p.add_argument("--no-coverage", action="store_true", help="skip the headline-table coverage step")
+
+    p = sub.add_parser("diff", help="risk-factor changes between two 10-Ks")
+    _add_run_flags(p)
+    p.add_argument("--new", help="accession of the newer 10-K; default: the latest")
+    p.add_argument("--old", help="accession of the older 10-K; default: the one before the latest")
+    return ap
+
+
+def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO | None = None) -> int:
+    out = out or sys.stdout
+    if deps is None:  # injected dependencies mean a test or a caller that manages its own environment
+        load_env()
+    args = build_parser().parse_args(argv)
+    if getattr(args, "runs", 1) < 1:
+        sys.stderr.write("error: --runs must be at least 1\n")
+        return EXIT_USAGE
+    handlers = {"check": cmd_check, "brief": cmd_brief, "diff": cmd_diff}
+    try:
+        return handlers[args.command](args, deps or Deps(), out)
+    except (CliError, EdgarConfigError, ModelUnavailable) as exc:
+        sys.stderr.write(f"error: {exc}\n")
+        return EXIT_USAGE
