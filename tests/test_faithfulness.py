@@ -139,7 +139,7 @@ def test_judge_models_from_env(monkeypatch):
 
 def run(responses, judge=JUDGE, **kw):
     fake = FakeClient(list(responses))
-    out = build_filings_graph(fake, MODELS, n_runs=1, judge=judge, **kw).invoke(state())
+    out = build_filings_graph(fake, MODELS, n_runs=1, judge=judge, coverage_check=False, **kw).invoke(state())
     return out["brief"], fake
 
 
@@ -193,9 +193,9 @@ def test_an_unpriced_judge_model_skips_the_flag_without_breaking_the_brief():
 
     models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
     client = BudgetedClient(FakeClient([reply([REV])]), BudgetGuard(5.0, today=date(2026, 12, 22)))
-    out = build_filings_graph(client, models, n_runs=1, judge=JudgeModels("gemini-mystery", "gemini-mystery")).invoke(
-        state()
-    )
+    out = build_filings_graph(
+        client, models, n_runs=1, judge=JudgeModels("gemini-mystery", "gemini-mystery"), coverage_check=False
+    ).invoke(state())
     brief = out["brief"]
     assert len(brief["claims"]) == 1 and brief["faithfulness"]["status"].startswith("failed: no price")
 
@@ -218,5 +218,5 @@ def test_the_judge_status_records_when_the_cost_is_an_upper_bound():
         FakeClient([reply([REV]), verdicts((0, "supported", ""))]), BudgetGuard(5.0, today=date(2026, 12, 22))
     )
     judge = JudgeModels("gemini-3.5-flash", "gemini-helium")
-    brief = build_filings_graph(client, models, n_runs=1, judge=judge).invoke(state())["brief"]
+    brief = build_filings_graph(client, models, n_runs=1, judge=judge, coverage_check=False).invoke(state())["brief"]
     assert brief["faithfulness"]["cost_is_upper_bound"] is True and brief["models"]["judge"] == "gemini-3.5-flash"

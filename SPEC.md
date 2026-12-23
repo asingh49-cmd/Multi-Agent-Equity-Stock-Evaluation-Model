@@ -60,6 +60,11 @@ needs only prices and the release timestamp, so it applies to every name.
 - **Release time** is the SEC acceptance time of the earnings 8-K (or 6-K), converted to New York time: `amc` at or
   after 16:00, `bmo` before 09:30, otherwise `intraday`. Intraday releases are kept but flagged, because part of the
   move happened before the baseline.
+- **Home-market releases.** Some foreign issuers publish in their home market before the SEC acceptance time. SK hynix's
+  Q3 2026 results 6-K, accepted 2026-10-28 10:01 UTC, states they were provided at 9:00 a.m. Seoul time (00:00 UTC). The
+  true public time is the earlier of the two. Store both, use the earlier as `published_at` for the point-in-time check, and
+  pass it to the window code as the release time. Until a parser exists, the dataset step must read the stated time from
+  the 6-K or fall back to the SEC acceptance time and flag the row.
 - **Window.** Baseline is the last close before the release was public (the release day's close for `amc`, the previous
   trading day's for `bmo` and `intraday`). The end is the close five trading days after the baseline. The trading
   calendar comes from the price bars themselves, so holidays need no separate table.

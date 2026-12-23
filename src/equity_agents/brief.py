@@ -24,7 +24,8 @@ from equity_agents.citations import (
     normalize_whitespace,
     verify_claim,
 )
-from equity_agents.faithfulness import judge_claims, needs_review, summarize
+from equity_agents.coverage import uncovered_rows
+from equity_agents.faithfulness import excerpt, judge_claims, needs_review, summarize
 from equity_agents.llm import JudgeModels, LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.merge import merge_claims, merge_guidance
 from equity_agents.pricing import BudgetExceeded, UnknownModelPrice, price_is_assumed
@@ -89,6 +90,8 @@ class FilingState(TypedDict, total=False):
     rejected: list[dict]
     first_pass_rejected: list[dict]
     runs_ok: int
+    coverage_done: bool
+    coverage_info: dict
     faithfulness: dict
     faithfulness_info: dict
     repair_done: bool
@@ -136,6 +139,7 @@ def build_filings_graph(
     n_runs: int = 2,
     judge: JudgeModels | None = None,
     judge_bulk: bool = False,
+    coverage_check: bool = True,
 ):
     system = prompt_text()
 
@@ -147,7 +151,7 @@ def build_filings_graph(
         if len(text) > MAX_TEXT_CHARS:
             errors.append(f"text truncated from {len(text)} to {MAX_TEXT_CHARS} characters")
             text = text[:MAX_TEXT_CHARS]
-        return {"text": text, "errors": errors, "repair_done": False}
+        return {"text": text, "errors": errors, "repair_done": False, "coverage_done": False}
 
     def brief(state: FilingState) -> dict:
         prompt = f"Filing: {state['form']} {state['accession']} ({state['ticker']})\n\nFILING TEXT:\n{state['text']}"
@@ -182,12 +186,47 @@ def build_filings_graph(
         ok, bad = _verify_all(state.get("raw_claims", []), state)
         return {"verified": ok, "rejected": bad}
 
-    def needs_repair(state: FilingState) -> str:
+    def next_step(state: FilingState) -> str:
         if state.get("stopped_on_budget"):
             return "finalize"
         if state.get("rejected") and not state.get("repair_done"):
             return "repair"
+        if coverage_check and not state.get("coverage_done") and _uncovered(state):
+            return "coverage"
         return "faithfulness"
+
+    def _uncovered(state: FilingState) -> list[str]:
+        return uncovered_rows(state["text"], [e["claim"] for e in state.get("verified", [])])
+
+    def coverage(state: FilingState) -> dict:
+        """Ask once for claims on headline table rows that no verified claim covers (the rows are found by code)."""
+        rows = _uncovered(state)
+        info = {"uncovered_before": len(rows), "rows": [r.split(" | ")[0][:60] for r in rows]}
+        if not rows:
+            return {"coverage_done": True, "coverage_info": {**info, "requested": 0}}
+        blocks = "\n\n".join(
+            f"ROW {i + 1}: {row}\nSURROUNDING TEXT:\n{excerpt(state['text'], row, 300)}" for i, row in enumerate(rows)
+        )
+        prompt = (
+            "These headline table rows from the filing are not yet covered by any claim. For each row, return one "
+            "sourced claim whose quote is the whole row copied exactly (including the ' | ' separators). Read the "
+            "header and units from the surrounding text, and state what each figure is (current period, prior period, "
+            "year earlier, percent change) only as the row and header show it. Skip a row only if it states nothing "
+            f"useful.\n\n{blocks}"
+        )
+        try:
+            res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+        except BudgetExceeded as exc:
+            errors = [*state.get("errors", []), f"budget: {exc}"]
+            return {"coverage_done": True, "stopped_on_budget": True, "errors": errors, "coverage_info": info}
+        except (LLMOutputError, LLMUnavailable) as exc:
+            return {"coverage_done": True, "errors": [*state.get("errors", []), str(exc)], "coverage_info": info}
+        added = [{**c, "seen_in": 1} for c in res.data.get("claims", []) if c.get("kind") == SOURCED]
+        return {
+            "raw_claims": [*state.get("raw_claims", []), *added],
+            "coverage_done": True,
+            "coverage_info": {**info, "requested": len(rows), "claims_added": len(added)},
+        }
 
     def repair(state: FilingState) -> dict:
         problems = [
@@ -304,6 +343,7 @@ def build_filings_graph(
                 for e in state.get("verified", [])
             ],
             "faithfulness": state.get("faithfulness_info", {"status": "not run"}),
+            "coverage": state.get("coverage_info", {}),
             "stability": stability,
             "rejected": rejected,
             "rejected_first_pass": state.get("first_pass_rejected", []),
@@ -364,10 +404,24 @@ def build_filings_graph(
     g.add_edge(START, "route")
     g.add_edge("route", "brief")
     g.add_edge("brief", "verify")
+    g.add_node(
+        "coverage",
+        traced_node(
+            "coverage",
+            coverage,
+            lambda st, up: {
+                "uncovered_rows": up.get("coverage_info", {}).get("uncovered_before", 0),
+                "claims_added": up.get("coverage_info", {}).get("claims_added", 0),
+            },
+        ),
+    )
     g.add_conditional_edges(
-        "verify", needs_repair, {"repair": "repair", "faithfulness": "faithfulness", "finalize": "finalize"}
+        "verify",
+        next_step,
+        {"repair": "repair", "coverage": "coverage", "faithfulness": "faithfulness", "finalize": "finalize"},
     )
     g.add_edge("repair", "verify")
+    g.add_edge("coverage", "verify")
     g.add_edge("faithfulness", "finalize")
     g.add_edge("finalize", END)
     return g.compile()

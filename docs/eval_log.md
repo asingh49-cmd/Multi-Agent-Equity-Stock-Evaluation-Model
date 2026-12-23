@@ -147,3 +147,36 @@ understates how often the flag will fire on preliminary filings.
 made them easy. Judge and writer are both Gemini, so shared blind spots are possible. Replace the placeholder price once
 known. Consider whether "fell below guidance" on a preliminary release should be a `needs_review` flag at all, or just a
 note.
+
+
+## 2026-12-22 (latest): SK hynix 6-K, and the table coverage step
+
+**SK hynix (SKHY) results 6-K**, accession 0001193125-26-434994, accepted 2026-10-28 10:01 UTC, 3,436 characters, no
+exhibit: the results are in the body, as a table (units: millions of Won).
+- Four other 6-Ks the same day are event disclosures (a treasury-share purchase of about Won 20 trillion, the shareholder
+  return policy, a dividend of Won 20,000 per share, and later a Solidigm item). None is the earnings release. The release
+  is the earliest 6-K of the day, as the spec says.
+- The filing says the results were provided to investors and the press at 9:00 a.m. Seoul time, which is 00:00 UTC, about
+  ten hours before the SEC acceptance time. For issuers that publish at home first, the true public time precedes the
+  SEC stamp. See SPEC section 3.
+
+**Findings.**
+- The first run produced no revenue claim at all. Cause: raw line breaks inside one table cell split the revenue row across
+  two lines. The cleaner now collapses whitespace inside each cell. (Found by looking at the text, not by a test.)
+- After that fix, two runs still agreed on only 1 of 4 sourced claims and a different headline row went missing. Row
+  selection on dense tables is erratic, which matches Progress (EPS rows missed once) and the earlier SK hynix run.
+
+**Table coverage step (code finds the gaps, one cheap call fills them).** After verification, code lists table rows whose
+label is a headline metric (revenue, profit, EPS, cash flow, subscribers and similar) with at least two numeric cells that
+no verified claim's quote overlaps. If any exist, one targeted call asks for claims on just those rows, quoting each row
+exactly; the verifier and the judge then apply as usual. It runs once, only on documents under 80,000 characters, and
+asks for at most 12 rows.
+
+Result: SK hynix, three runs, all four headline figures present in the verified claims in 3 of 3 runs, with the step
+adding exactly the one missing pre-tax profit row each time. Progress kept all four EPS figures (GAAP and non-GAAP, quarter
+and year). It asked for 6 rows on Progress, one of which (a tax provision) is not a headline metric because the pattern
+matched the bare word "income"; the pattern is tightened. Cost per SK hynix brief about $0.11 to $0.13 as an upper bound
+(the judge's price is a placeholder), 0 final rejections, judge verdicts 5 to 7 supported with 0 or 1 partial.
+
+**Caveat.** Three runs on one small filing, and the label list was written after seeing the misses, so it is fitted to
+these documents. Whether it holds on other issuers' tables is untested.

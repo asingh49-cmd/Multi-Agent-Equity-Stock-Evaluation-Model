@@ -185,3 +185,8 @@ def test_find_exhibit_handles_filing_agent_naming_styles():
 def test_a_6k_without_an_exhibit_falls_back_to_the_primary_document():
     f = Filing(1, "0001-26-1", "6-K", "2026-10-28", datetime(2026, 10, 28, 10, tzinfo=UTC), "d183583d6k.htm", "")
     assert pick_document(f, ["d183583d6k.htm", "R1.htm"]) == "d183583d6k.htm"
+
+
+def test_line_breaks_inside_a_cell_do_not_split_the_row():
+    html = "<table><tr><td>Revenue</td><td>Quarterly\n   Results\nYTD</td><td>104,615,483</td></tr></table>"
+    assert "Revenue | Quarterly Results YTD | 104,615,483" in html_to_text(html)

@@ -64,7 +64,8 @@ def _row_text(cells: list[str]) -> str:
 def _flatten_tables(soup: BeautifulSoup) -> None:
     """Replace each table row with one line, cells joined by " | ", so a figure stays next to its label."""
     for tr in soup.find_all("tr"):
-        cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+        # Raw line breaks inside a cell would split the row across lines, so collapse all whitespace in each cell.
+        cells = [" ".join(c.get_text(" ", strip=True).split()) for c in tr.find_all(["td", "th"])]
         line = _row_text(cells)
         tr.replace_with(NavigableString(f"\n{line}\n" if line else "\n"))
 
