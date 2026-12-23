@@ -396,3 +396,18 @@ company releases (only Netflix Q3 2026 and the extremes above). The matching rul
 (the projected quarter-end and the spin-off filter), so the table is not a blind test of them. `MIN_TRAIN_ROWS = 40` is a
 choice, not a derived value.
 
+
+## 2026-12-23 (later still): the judge is now `gemini-3.6-flash` by name
+
+The user chose `gemini-3.6-flash` as the judge. Until now both judge settings said `gemini-3.5-flash` and the API served
+every call with `gemini-3.6-flash`, so the model did not change, only the id asked for: it no longer depends on a
+deprecated id being routed. `check --live` accepts the id; the app resolves both judge settings to it.
+
+`evals/run_judge.py` on the new id: 7 of 7 flawed filing claims caught with 0 false alarms of 16, and 4 of 4 flawed diff
+claims caught with 0 of 4, $0.078, no routing note (the API answered as itself). Same limits as before: the labels are
+the author's, the sets are small, and the planted flaws are easy.
+
+**Price is an assumption.** No rate for `gemini-3.6-flash` has been seen anywhere. `pricing.py` carries the $1.50 in /
+$9.00 out the user gave for 3.5 and marks 3.6 unverified, so judged costs print as estimates. Without any price the judge
+is skipped by design, which is why an entry was needed at all. Read the real rate from the billing dashboard and correct
+`PRICES` and `UNVERIFIED_PRICE_MODELS`.

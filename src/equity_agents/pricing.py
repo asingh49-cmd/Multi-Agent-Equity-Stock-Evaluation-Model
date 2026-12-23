@@ -43,8 +43,12 @@ PRICES: dict[str, list[tuple[date, Rate]]] = {
 # requests may be served by gemini-3.6-flash or gemini-3.7-flash, whose prices are not on file. The rate is therefore
 # an estimate, not a bill: spans and briefs flag it, and each call records which model the API says served it.
 # Remove the model from this set once the rate is confirmed against the billing dashboard.
-UNVERIFIED_PRICE_MODELS = frozenset({"gemini-3.5-flash"})
+UNVERIFIED_PRICE_MODELS = frozenset({"gemini-3.5-flash", "gemini-3.6-flash"})
 PRICES["gemini-3.5-flash"] = [(date(2000, 1, 1), Rate(1.50, 9.00))]
+# gemini-3.6-flash is the judge model (chosen by the user 2026-12-23; it is what gemini-3.5-flash was being routed to).
+# No price for it has been seen anywhere: this is the 3.5 rate carried over as an ASSUMPTION, so judged costs are
+# estimates until the real rate is read from the billing dashboard.
+PRICES["gemini-3.6-flash"] = [(date(2000, 1, 1), Rate(1.50, 9.00))]
 
 
 def price_is_unverified(model: str) -> bool:

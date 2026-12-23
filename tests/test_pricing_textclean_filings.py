@@ -9,6 +9,7 @@ from equity_agents.pricing import (
     BudgetGuard,
     UnknownModelPrice,
     cost_usd,
+    price_is_unverified,
     rate_for,
 )
 from equity_agents.store import RawStore
@@ -20,6 +21,13 @@ from equity_agents.textclean import html_to_text
 def test_cost_arithmetic():
     # 1M in at $0.30 and 1M out at $2.50 on the lite tier
     assert cost_usd("gemini-3.5-flash-lite", 1_000_000, 1_000_000) == pytest.approx(2.80)
+
+
+def test_the_judge_model_is_priced_but_flagged_as_an_assumed_rate():
+    # Without a price the judge is skipped; with an unconfirmed one every cost line must still say "estimate".
+    assert cost_usd("gemini-3.6-flash", 1_000_000, 1_000_000) == pytest.approx(10.50)
+    assert price_is_unverified("gemini-3.6-flash") and price_is_unverified("gemini-3.5-flash")
+    assert not price_is_unverified("gemini-3.8-flash")
 
 
 def test_announced_price_change_applies_from_its_date():
