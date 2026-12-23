@@ -19,6 +19,7 @@ What this is and is not:
 
 from __future__ import annotations
 
+import math
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -29,11 +30,22 @@ from equity_agents.baselines import majority_class, previous_row, wilson
 from equity_agents.dataset import RETURN, SUE, Row
 from equity_agents.model import CLASSES, RidgeModel, SoftmaxModel
 from equity_agents.prices import PricePull, sector_etf
-from equity_agents.signals import FEATURES, SUE_CLIP, build_signals, complete, values
+from equity_agents.signals import (
+    FEATURES,
+    MAGNITUDE_FEATURES,
+    SUE_CLIP,
+    build_magnitude_signals,
+    build_signals,
+    complete,
+    values,
+)
 from equity_agents.splits import MIN_TRAIN_ROWS, features_for, quarter_of, walk_forward
 
 MIN_FIT_ROWS = 30  # complete training rows needed before a fold is scored
 MIN_NAMES_FOR_IC = 4  # a quarter with fewer scored names has no meaningful cross-section
+MIN_NAMES_FOR_CAPTURE = 6  # top-3 capture needs a cross-section where picking 3 is not most of it
+CAPTURE_K = 3
+SIZE_OFFSET = 0.01  # the size model is fitted to log(|excess return| + this)
 BOOTSTRAP = 2000
 SEED = 20261223
 
@@ -42,7 +54,12 @@ SEED = 20261223
 
 
 def signal_table(
-    rows: Sequence[Row], pulls: dict[str, PricePull], rows_retrieved_at: datetime
+    rows: Sequence[Row],
+    pulls: dict[str, PricePull],
+    rows_retrieved_at: datetime,
+    *,
+    builder: Callable = build_signals,
+    names: Sequence[str] = FEATURES,
 ) -> tuple[dict[str, dict[str, float]], dict]:
     """``{release_accession: signal values}`` for rows whose signals are all present, plus an audit of the rest.
 
@@ -58,7 +75,7 @@ def signal_table(
     rejects = 0
     for r in rows:
         etf_name = sector_etf(r.ticker)
-        feats = build_signals(
+        feats = builder(
             r.ticker,
             by_ticker[r.ticker],
             pulls.get(r.ticker),
@@ -68,11 +85,11 @@ def signal_table(
         )
         kept, rejected = features_for(r, feats)
         rejects += len(rejected)
-        vals = values(kept)
-        if complete(vals):
+        vals = values(kept, names)
+        if complete(vals, names):
             table[r.release_accession] = vals
         else:
-            missing.update(n for n in FEATURES if n not in vals)
+            missing.update(n for n in names if n not in vals)
     audit = {"rows": len(rows), "complete": len(table), "missing_by_signal": dict(missing), "guard_rejects": rejects}
     return table, audit
 
@@ -301,10 +318,106 @@ def backtest_return(rows: Sequence[Row], table: dict[str, dict], *, min_train: i
     }
 
 
+def top_capture(records: list[dict], key: str, truth_key: str) -> dict:
+    """In quarters with enough names, how many of the ``CAPTURE_K`` names ranked highest by ``key`` were among the
+    ``CAPTURE_K`` highest by the outcome, against what chance alone would capture (K * K / names)."""
+    per_q: dict[str, list[dict]] = defaultdict(list)
+    for r in records:
+        per_q[r["quarter"]].append(r)
+    got, chance = [], []
+    for rs in per_q.values():
+        if len(rs) < MIN_NAMES_FOR_CAPTURE:
+            continue
+        top = {r["ticker"] for r in sorted(rs, key=lambda r: (-r[key], r["ticker"]))[:CAPTURE_K]}
+        real = {r["ticker"] for r in sorted(rs, key=lambda r: (-r[truth_key], r["ticker"]))[:CAPTURE_K]}
+        got.append(len(top & real))
+        chance.append(CAPTURE_K * CAPTURE_K / len(rs))
+    return {
+        "quarters": len(got),
+        "mean_captured": float(np.mean(got)) if got else None,
+        "chance": float(np.mean(chance)) if chance else None,
+        "k": CAPTURE_K,
+    }
+
+
+def backtest_magnitude(rows: Sequence[Row], table: dict[str, dict], *, min_train: int = MIN_TRAIN_ROWS) -> dict:
+    """Reaction size (|5-day excess return|), as pre-registered in docs/eval_log.md on 2026-12-24."""
+    recs: list[dict] = []
+    folds_used = skipped = 0
+    last_model: RidgeModel | None = None
+    for fold in walk_forward(rows, RETURN, min_train=min_train):
+        train = [(r, table[r.release_accession]) for r in fold.train if r.release_accession in table]
+        if len(train) < MIN_FIT_ROWS:
+            skipped += 1
+            continue
+        model = RidgeModel.fit(
+            [v for _, v in train], [math.log(abs(r.excess_return) + SIZE_OFFSET) for r, _ in train], MAGNITUDE_FEATURES
+        )
+        last_model = model
+        folds_used += 1
+        pool = float(np.mean([abs(r.excess_return) for r in fold.train]))
+        test = [(r, table[r.release_accession]) for r in fold.test if r.release_accession in table]
+        if not test:
+            continue
+        pred = model.predict([t[1] for t in test])
+        for (r, v), p in zip(test, pred, strict=True):
+            recs.append(
+                {
+                    "ticker": r.ticker,
+                    "quarter": quarter_of(r.release_published_at),
+                    "m": abs(r.excess_return),
+                    "pred": max(math.exp(float(p)) - SIZE_OFFSET, 0.0),
+                    "b_name": v["mean_abs_reaction_all"],
+                    "b_pool": pool,
+                    "b_last": v["last_abs_reaction"],
+                }
+            )
+
+    def better(base: str) -> Callable[[dict], float]:
+        """Positive when the model's absolute error is smaller than the baseline's."""
+        return lambda r: abs(r["m"] - r[base]) - abs(r["m"] - r["pred"])
+
+    def mae(key: str) -> float | None:
+        return float(np.mean([abs(r["m"] - r[key]) for r in recs])) if recs else None
+
+    primary = cluster_mean_ci(_by_quarter(recs, better("b_name")))
+    return {
+        "folds_scored": folds_used,
+        "folds_skipped_too_few_complete_rows": skipped,
+        "n_scored": len(recs),
+        "mean_abs_size": float(np.mean([r["m"] for r in recs])) if recs else None,
+        "mae": {k: mae(k) for k in ("pred", "b_name", "b_pool", "b_last")},
+        "primary_model_vs_name_mean": {**primary, "verdict": verdict(primary)},
+        "secondary": {
+            "model_vs_pooled_mean": _verdicted(cluster_mean_ci(_by_quarter(recs, better("b_pool")))),
+            "model_vs_last_size": _verdicted(cluster_mean_ci(_by_quarter(recs, better("b_last")))),
+            "rank_correlation_model": _ic(recs, "pred", "m"),
+            "rank_correlation_name_mean": _ic(recs, "b_name", "m"),
+            "rank_correlation_model_minus_name_mean": _ic_difference(recs, "pred", "b_name", "m"),
+            "top3_capture_model": top_capture(recs, "pred", "m"),
+            "top3_capture_name_mean": top_capture(recs, "b_name", "m"),
+        },
+        "last_fold_coefficients": last_model.coefficients() if last_model else None,
+        "last_fold_model_id": last_model.id if last_model else None,
+    }
+
+
+def _verdicted(ci: dict) -> dict:
+    return {**ci, "verdict": verdict(ci)}
+
+
 def run_backtest(
     rows: Sequence[Row], pulls: dict[str, PricePull], rows_retrieved_at: datetime, *, min_train: int = MIN_TRAIN_ROWS
 ) -> dict:
     table, audit = signal_table(rows, pulls, rows_retrieved_at)
+    mag_table, mag_audit = signal_table(
+        rows, pulls, rows_retrieved_at, builder=build_magnitude_signals, names=MAGNITUDE_FEATURES
+    )
+    audit = {
+        **audit,
+        "magnitude": mag_audit,
+        "guard_rejects": audit["guard_rejects"] + mag_audit["guard_rejects"],
+    }
     return {
         "design": {
             "signals": list(FEATURES),
@@ -315,10 +428,16 @@ def run_backtest(
             "min_complete_rows_to_fit": MIN_FIT_ROWS,
             "bootstrap": {"resamples": BOOTSTRAP, "seed": SEED, "unit": "calendar quarter of the release"},
             "reconstructed": "prices and filings were fetched after the events; see the module docstring",
+            "magnitude": {
+                "signals": list(MAGNITUDE_FEATURES),
+                "model": "ridge regression on log(|excess return| + 0.01), L2 = 1.0",
+                "pre_registered": "docs/eval_log.md, 2026-12-24, before any result",
+            },
         },
         "signals": audit,
         "sue": backtest_sue(rows, table, min_train=min_train),
         "return": backtest_return(rows, table, min_train=min_train),
+        "magnitude": backtest_magnitude(rows, mag_table, min_train=min_train),
         "classes": list(CLASSES),
     }
 
@@ -364,6 +483,38 @@ def _ic_diff(ci: dict) -> str:
     )
 
 
+def _capture(c: dict) -> str:
+    if c["mean_captured"] is None:
+        return "n/a"
+    return f"{c['mean_captured']:.2f} of {c['k']}"
+
+
+def _magnitude_lines(m: dict) -> list[str]:
+    if not m["n_scored"]:
+        return ["  reaction size: nothing scored yet"]
+    e, sec = m["mae"], m["secondary"]
+    cap_m, cap_b = sec["top3_capture_model"], sec["top3_capture_name_mean"]
+    lines = [
+        f"  reaction size, |5-day excess return| (pre-registered 2026-12-24): {m['n_scored']} rows scored over "
+        f"{m['folds_scored']} quarters; mean size {m['mean_abs_size']:.2%}",
+        f"    mean absolute error: model {e['pred']:.2%}; company's own average {e['b_name']:.2%}; "
+        f"pooled mean {e['b_pool']:.2%}; last size {e['b_last']:.2%}",
+        f"    PRIMARY, model better than company's own average (error difference): "
+        f"{_d(m['primary_model_vs_name_mean'], 2)}",
+        f"    secondary, vs pooled mean: {_d(sec['model_vs_pooled_mean'], 2)}",
+        f"    secondary, vs last size:   {_d(sec['model_vs_last_size'], 2)}",
+        _ic_line("rank correlation with realised size, model", sec["rank_correlation_model"]),
+        _ic_line("same, company's own average", sec["rank_correlation_name_mean"]),
+        f"    model minus company's own average: {_ic_diff(sec['rank_correlation_model_minus_name_mean'])}",
+    ]
+    if cap_m["mean_captured"] is not None:
+        lines.append(
+            f"    top-{cap_m['k']} capture over {cap_m['quarters']} quarters: model {_capture(cap_m)}, "
+            f"company's own average {_capture(cap_b)}, chance {cap_m['chance']:.2f}"
+        )
+    return lines
+
+
 def format_backtest(rep: dict) -> list[str]:
     d, sg, s, r = rep["design"], rep["signals"], rep["sue"], rep["return"]
     lines = [
@@ -405,5 +556,6 @@ def format_backtest(rep: dict) -> list[str]:
                 r["rank_correlation_with_realised_return"],
             ),
         ]
+    lines += _magnitude_lines(rep["magnitude"])
     lines.append("  Intervals resample whole quarters; about nine names, so the effective sample is below the n shown.")
     return lines

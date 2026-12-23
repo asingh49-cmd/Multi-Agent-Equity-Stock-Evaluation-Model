@@ -44,6 +44,7 @@ class Bar:
     day: date
     close: float  # split-adjusted, as Yahoo reports it
     adj_close: float  # split- and dividend-adjusted
+    volume: float | None = None  # shares; None in pulls stored before volume was kept, or when Yahoo gave none
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,7 @@ class PricePull:
             {
                 "ticker": self.ticker,
                 "retrieved_at": self.retrieved_at.isoformat(),
-                "bars": [[b.day.isoformat(), b.close, b.adj_close] for b in self.bars],
+                "bars": [[b.day.isoformat(), b.close, b.adj_close, b.volume] for b in self.bars],
                 "splits": [[s.effective.isoformat(), s.ratio] for s in self.splits],
             }
         ).encode("utf-8")
@@ -69,7 +70,7 @@ class PricePull:
         return cls(
             ticker=d["ticker"],
             retrieved_at=datetime.fromisoformat(d["retrieved_at"]),
-            bars=tuple(Bar(date.fromisoformat(a), c, ac) for a, c, ac in d["bars"]),
+            bars=tuple(Bar(date.fromisoformat(row[0]), row[1], row[2], *row[3:4]) for row in d["bars"]),
             splits=tuple(Split(date.fromisoformat(a), r) for a, r in d["splits"]),
         )
 
@@ -83,8 +84,14 @@ def yahoo_fetch(ticker: str, start: date, end: date) -> tuple[list[Bar], list[Sp
 
     t = yf.Ticker(ticker)
     df = t.history(start=start.isoformat(), end=end.isoformat(), auto_adjust=False, actions=False)
+    has_volume = "Volume" in df.columns
     bars = [
-        Bar(idx.date(), float(row["Close"]), float(row["Adj Close"]))
+        Bar(
+            idx.date(),
+            float(row["Close"]),
+            float(row["Adj Close"]),
+            float(row["Volume"]) if has_volume and row["Volume"] == row["Volume"] else None,
+        )
         for idx, row in df.iterrows()
         if row["Close"] == row["Close"] and row["Adj Close"] == row["Adj Close"]  # drop NaN rows
     ]
