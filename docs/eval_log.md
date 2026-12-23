@@ -61,3 +61,42 @@ prompt rule now asks the model to keep announced and effective dates apart.
 - Two fixtures are too few to choose between prompts. Add 10-Q risk-factor diffs and a foreign-issuer 6-K before
   treating any recall figure as stable.
 - Prices need checking against the billing dashboard, and `gemini-3.8-flash` doubles on 2027-01-01.
+
+## 2026-12-22 (later): merged runs, and a foreign-issuer fixture
+
+**Change tested.** The brief now runs twice independently and merges by overlapping quote (`merge.py`). A claim carries
+`seen_in`, the number of runs that produced it. Guidance items whose directions conflict between runs are set aside as
+unsupported and never resolved by guessing.
+
+**Progress (PRGS), mid tier, three repeats of the two-run merge.** Gold recall 10/10, 10/10, 10/10 (the single-run
+version scored 10, 8, 10). Cost per repeat $0.039 to $0.045. About a third of sourced claims appeared in only one of the
+two runs (3 of 8 or 9 in each repeat), which is the variance the merge is covering. Three repeats is a small sample, so
+this shows the merge helps, not that recall is now reliably 10/10.
+
+**Spotify (SPOT) 6-K Exhibit 99.1, 2026-10-22 (accepted 10:03 UTC, before the US open), Q3 2026 results.** 37,852
+characters. No gold set. All 14 claims and 5 guidance items were read against the text by hand.
+- 14 claims (12 sourced, 2 inference), 4 first-pass rejections all repaired, none rejected at the end. Cost $0.0558.
+- Stability was lower than on Progress: only 4 of 12 sourced claims appeared in both runs, 8 in one run only. A longer,
+  table-heavy release gives the model more ways to extract, and a third run might add more.
+- Guidance: five per-metric items for Q4 (monthly active users 818 million, premium subscribers 316 million, revenue
+  EUR 5.2 billion, gross margin 33.8%, operating income EUR 820 million), each with a verified table-row quote, overall
+  label `introduced`.
+- No claim was unsupported on my read. Weaknesses: three table-row claims duplicate a combined claim, and two
+  inferences say nearly the same thing (the dedupe only catches identical inference text); one claim says the
+  "financial statements are unaudited" on the strength of a heading that labels only the statement of operations; and a
+  table-row claim relies on the model reading the column order (actual versus guidance) correctly, which the verifier
+  cannot check.
+
+**Filing-agent facts that affect the dataset step.**
+- Spotify files two 6-Ks on results day: the press release with Exhibit 99.1 early (10:03 UTC, before the open) and the
+  XBRL financial statements about ten hours later. The return window must start from the earlier one. SK hynix files
+  several 6-Ks on results day with no separate exhibit, so the release is the earliest of them.
+- Exhibit file names differ by filing agent (`ef20084028_ex99-1.htm`, `d135553dex991.htm`, `exhibit991-q42026...`); the
+  finder now handles these and prefers 99.1 over 99.2 and 99.3.
+
+**Open issues (updated).**
+- Near-duplicate claims and inferences after the merge: dedupe by shared numbers as well as by quote.
+- Faithfulness of table-row claims, especially column order: add the flag, ideally with a judge from a different model
+  family than the writer.
+- A third run for long, table-heavy documents, or a per-document run count chosen from length.
+- A 10-Q risk-factor diff fixture and an SK hynix 6-K are still not done.
