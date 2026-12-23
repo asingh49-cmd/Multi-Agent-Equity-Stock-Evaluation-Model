@@ -25,6 +25,7 @@ from equity_agents.citations import (
     verify_claim,
 )
 from equity_agents.llm import LLMClient, LLMOutputError, LLMUnavailable, Models
+from equity_agents.merge import merge_claims, merge_guidance
 from equity_agents.pricing import BudgetExceeded
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
@@ -85,6 +86,7 @@ class FilingState(TypedDict, total=False):
     verified: list[dict]
     rejected: list[dict]
     first_pass_rejected: list[dict]
+    runs_ok: int
     repair_done: bool
     # outputs
     brief: dict
@@ -118,12 +120,12 @@ def _verify_all(raw_claims: list[dict], state: FilingState) -> tuple[list[dict],
     for i, raw in enumerate(raw_claims):
         claim = _to_claim(raw, state)
         result: Verification = verify_claim(claim, state["text"])
-        entry = {"index": i, "claim": claim, "problems": list(result.problems)}
+        entry = {"index": i, "claim": claim, "problems": list(result.problems), "seen_in": raw.get("seen_in", 1)}
         (ok if result.ok else bad).append(entry)
     return ok, bad
 
 
-def build_filings_graph(client: LLMClient, models: Models):
+def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
     system = prompt_text()
 
     def route(state: FilingState) -> dict:
@@ -138,13 +140,32 @@ def build_filings_graph(client: LLMClient, models: Models):
 
     def brief(state: FilingState) -> dict:
         prompt = f"Filing: {state['form']} {state['accession']} ({state['ticker']})\n\nFILING TEXT:\n{state['text']}"
-        try:
-            res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
-        except BudgetExceeded as exc:
-            return {"stopped_on_budget": True, "errors": [*state.get("errors", []), f"budget: {exc}"]}
-        except (LLMOutputError, LLMUnavailable) as exc:
-            return {"raw_claims": [], "guidance_raw": {}, "errors": [*state.get("errors", []), str(exc)]}
-        return {"raw_claims": list(res.data.get("claims", [])), "guidance_raw": res.data.get("guidance", {})}
+        claim_runs: list[list[dict]] = []
+        guidance_runs: list[list[dict]] = []
+        errors = list(state.get("errors", []))
+        stopped = False
+        for _ in range(n_runs):
+            try:
+                res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+            except BudgetExceeded as exc:
+                errors.append(f"budget: {exc}")
+                stopped = True
+                break
+            except (LLMOutputError, LLMUnavailable) as exc:
+                errors.append(str(exc))
+                continue
+            claim_runs.append(list(res.data.get("claims", [])))
+            guidance_runs.append(list((res.data.get("guidance") or {}).get("items") or []))
+        items, conflicts = merge_guidance(guidance_runs)
+        out = {
+            "raw_claims": merge_claims(claim_runs),
+            "guidance_raw": {"items": items, "conflicts": conflicts},
+            "runs_ok": len(claim_runs),
+            "errors": errors,
+        }
+        if stopped:
+            out["stopped_on_budget"] = True
+        return out
 
     def verify(state: FilingState) -> dict:
         ok, bad = _verify_all(state.get("raw_claims", []), state)
@@ -181,8 +202,9 @@ def build_filings_graph(client: LLMClient, models: Models):
         except (LLMOutputError, LLMUnavailable) as exc:
             return {"repair_done": True, "errors": [*state.get("errors", []), str(exc)]}
         # Keep the claims that already passed, add the repaired ones, and verify the union once more.
-        kept = [e["claim"] for e in state["verified"]]
-        merged = [_claim_to_raw(c) for c in kept] + list(res.data.get("claims", []))
+        original = state.get("raw_claims", [])
+        kept = [original[e["index"]] for e in state["verified"]]
+        merged = kept + [{**c, "seen_in": 1} for c in res.data.get("claims", [])]
         first = [
             {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]}
             for r in state["rejected"]
@@ -195,7 +217,6 @@ def build_filings_graph(client: LLMClient, models: Models):
         }
 
     def finalize(state: FilingState) -> dict:
-        verified = [e["claim"] for e in state.get("verified", [])]
         rejected = [
             {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]}
             for r in state.get("rejected", [])
@@ -212,13 +233,32 @@ def build_filings_graph(client: LLMClient, models: Models):
                 items.append(entry)
             else:
                 unsupported.append(entry)
-        direction = overall_direction(items, bool(items_raw))
+        conflicts = (state.get("guidance_raw") or {}).get("conflicts") or []
+        for c in conflicts:
+            unsupported.append(
+                {
+                    "metric": str(c.get("metric", "")),
+                    "direction": c.get("direction"),
+                    "supporting_quote": str(c.get("supporting_quote", "")),
+                    "reason": f"runs disagreed (other run said {c.get('conflict_with')})",
+                }
+            )
+        direction = overall_direction(items, bool(items_raw) or bool(conflicts))
+        runs = int(state.get("runs_ok", 0))
+        sourced = [e for e in state.get("verified", []) if e["claim"].kind == SOURCED]
+        stability = {
+            "runs": runs,
+            "sourced_claims": len(sourced),
+            "in_every_run": sum(1 for e in sourced if runs and e["seen_in"] >= runs),
+            "in_one_run_only": sum(1 for e in sourced if e["seen_in"] == 1) if runs > 1 else None,
+        }
         brief_out = {
             "ticker": state["ticker"],
             "accession": state["accession"],
             "form": state["form"],
             "source_url": state["source_url"],
-            "claims": [_claim_record(c) for c in verified],
+            "claims": [{**_claim_record(e["claim"]), "seen_in": e["seen_in"]} for e in state.get("verified", [])],
+            "stability": stability,
             "rejected": rejected,
             "rejected_first_pass": state.get("first_pass_rejected", []),
             "guidance": {"direction": direction, "items": items, "unsupported": unsupported},

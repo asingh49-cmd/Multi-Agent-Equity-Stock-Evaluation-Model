@@ -16,7 +16,9 @@ from equity_agents.edgar import Filing
 from equity_agents.store import RawStore
 from equity_agents.textclean import html_to_text
 
-_EXHIBIT_99 = re.compile(r"^(?:ex|exhibit)[-_ ]?99[-_. ]?1?", re.IGNORECASE)
+# Names vary by filing agent: exhibit991-x.htm, ef20084028_ex99-1.htm, d135553dex991.htm, ny20063044x1_ex99-1.htm
+_EXHIBIT_99 = re.compile(r"ex(?:hibit)?[-_ ]?99", re.IGNORECASE)
+_EXHIBIT_99_1 = re.compile(r"99[-_. ]?1(?!\d)")
 _PREFERS_EXHIBIT = {"8-K", "6-K"}
 
 
@@ -42,8 +44,10 @@ def folder_url(filing: Filing) -> str:
 
 def find_exhibit(names: list[str]) -> str | None:
     """The press-release exhibit (99 or 99.1) among a filing's file names, HTML only."""
-    candidates = [n for n in names if n.lower().endswith((".htm", ".html")) and _EXHIBIT_99.match(n)]
-    return sorted(candidates)[0] if candidates else None
+    candidates = [n for n in names if n.lower().endswith((".htm", ".html")) and _EXHIBIT_99.search(n)]
+    # Prefer 99.1 (the press release) over 99.2, 99.3 and so on, then fall back to name order.
+    candidates.sort(key=lambda n: (0 if _EXHIBIT_99_1.search(n) else 1, n))
+    return candidates[0] if candidates else None
 
 
 def pick_document(filing: Filing, names: list[str]) -> str:

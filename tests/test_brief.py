@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from fakes import FakeClient
 
 from equity_agents.brief import build_filings_graph, prompt_hash
-from equity_agents.llm import BudgetedClient, LLMUnavailable, Models
+from equity_agents.llm import BudgetedClient, LLMUnavailable, Models, Usage
 from equity_agents.pricing import BudgetGuard
 
 TEXT = (
@@ -40,7 +40,7 @@ def state():
 def run(responses, client_wrapper=None):
     fake = FakeClient(list(responses))
     client = client_wrapper(fake) if client_wrapper else fake
-    out = build_filings_graph(client, MODELS).invoke(state())
+    out = build_filings_graph(client, MODELS, n_runs=1).invoke(state())
     return out["brief"], fake
 
 
@@ -152,7 +152,7 @@ def test_an_invalid_direction_is_unsupported_even_with_a_real_quote():
 
 
 def test_invalid_json_is_recorded_and_yields_an_empty_brief():
-    out = build_filings_graph(FakeClient(["BAD_JSON"]), MODELS).invoke(state())
+    out = build_filings_graph(FakeClient(["BAD_JSON"]), MODELS, n_runs=1).invoke(state())
     assert out["brief"]["claims"] == []
     assert any("invalid JSON" in e for e in out["errors"])
 
@@ -162,7 +162,7 @@ def test_budget_exhaustion_stops_cleanly_without_claims():
     # price table needs the mid-tier id, so give the models real names for this test
     models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
     client = BudgetedClient(FakeClient([reply([GOOD])]), guard)
-    out = build_filings_graph(client, models).invoke(state())
+    out = build_filings_graph(client, models, n_runs=1).invoke(state())
     assert out["brief"]["stopped_on_budget"] and out["brief"]["claims"] == []
     assert guard.calls == 0
 
@@ -171,7 +171,7 @@ def test_budgeted_client_records_spend():
     guard = BudgetGuard(5.0, today=datetime(2026, 12, 22).date())
     models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
     client = BudgetedClient(FakeClient([reply([GOOD])]), guard)
-    build_filings_graph(client, models).invoke(state())
+    build_filings_graph(client, models, n_runs=1).invoke(state())
     assert guard.calls == 1 and 0 < guard.spent_usd < 0.01
     assert client.log[0].model == "gemini-3.8-flash"
 
@@ -179,7 +179,7 @@ def test_budgeted_client_records_spend():
 def test_oversized_text_is_truncated_and_noted():
     s = state()
     s["text"] = TEXT + "x" * 200_000
-    out = build_filings_graph(FakeClient([reply([GOOD])]), MODELS).invoke(s)
+    out = build_filings_graph(FakeClient([reply([GOOD])]), MODELS, n_runs=1).invoke(s)
     assert any("truncated" in e for e in out["errors"])
 
 
@@ -188,14 +188,80 @@ def test_prompt_hash_is_stable_and_short():
 
 
 def test_a_provider_outage_is_recorded_and_the_run_finishes_with_an_empty_brief():
-    out = build_filings_graph(FakeClient([LLMUnavailable("503 high demand")]), MODELS).invoke(state())
+    out = build_filings_graph(FakeClient([LLMUnavailable("503 high demand")]), MODELS, n_runs=1).invoke(state())
     assert out["brief"]["claims"] == []
     assert any("503" in e for e in out["brief"]["errors"])
 
 
 def test_an_outage_during_repair_keeps_the_claims_that_already_passed():
     bad = {**GOOD, "claim": "Invented", "quote": "not in the filing"}
-    out = build_filings_graph(FakeClient([reply([GOOD, bad]), LLMUnavailable("503")]), MODELS).invoke(state())
+    out = build_filings_graph(FakeClient([reply([GOOD, bad]), LLMUnavailable("503")]), MODELS, n_runs=1).invoke(state())
     brief = out["brief"]
     assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
     assert any("503" in e for e in brief["errors"])
+
+
+# --- several runs merged (variance) -------------------------------------------------------------------------
+
+EPS = {
+    "kind": "sourced",
+    "claim": "Q4 non-GAAP EPS beat",
+    "section": "",
+    "quote": "Revenue was approximately $288 million",
+}
+
+
+def run2(first, second):
+    fake = FakeClient([first, second])
+    return build_filings_graph(fake, MODELS, n_runs=2).invoke(state())["brief"], fake
+
+
+def test_two_runs_are_merged_so_a_fact_one_run_missed_is_still_found():
+    other = {
+        "kind": "sourced",
+        "claim": "FY2027 revenue guidance introduced",
+        "section": "",
+        "quote": GUIDE_QUOTE,
+    }
+    brief, fake = run2(reply([GOOD]), reply([GOOD, other]))
+    assert len(fake.calls) == 2
+    got = {c["claim"]: c["seen_in"] for c in brief["claims"]}
+    assert got[GOOD["claim"]] == 2 and got[other["claim"]] == 1
+    assert brief["stability"] == {"runs": 2, "sourced_claims": 2, "in_every_run": 1, "in_one_run_only": 1}
+
+
+def test_one_failed_run_still_yields_the_other_runs_claims():
+    fake = FakeClient([LLMUnavailable("503"), reply([GOOD])])
+    brief = build_filings_graph(fake, MODELS, n_runs=2).invoke(state())["brief"]
+    assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
+    assert brief["stability"]["runs"] == 1 and any("503" in e for e in brief["errors"])
+
+
+def test_conflicting_guidance_directions_between_runs_are_set_aside_not_guessed():
+    up = item("FY2027 revenue", "raised")
+    down = item("FY2027 revenue", "lowered")
+    brief, _ = run2(reply([GOOD], [up]), reply([GOOD], [down]))
+    g = brief["guidance"]
+    assert g["items"] == [] and g["direction"] == "unsupported"
+    assert any("disagreed" in u["reason"] for u in g["unsupported"])
+
+
+def test_matching_guidance_in_both_runs_is_kept_once():
+    brief, _ = run2(reply([GOOD], [item()]), reply([GOOD], [item()]))
+    assert len(brief["guidance"]["items"]) == 1
+
+
+def test_a_claim_rejected_in_one_run_does_not_poison_the_merged_good_one():
+    bad = {**GOOD, "claim": "Revenue was $999 million", "quote": "revenue was nine hundred ninety nine million"}
+    fake = FakeClient([reply([GOOD, bad]), reply([GOOD]), reply([])])  # third response is the repair call
+    brief = build_filings_graph(fake, MODELS, n_runs=2).invoke(state())["brief"]
+    assert [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]
+    assert len(brief["rejected_first_pass"]) == 1
+
+
+def test_budget_exhausted_on_the_second_run_keeps_the_first_runs_claims():
+    guard = BudgetGuard(0.033, today=datetime(2026, 12, 22).date())
+    models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+    client = BudgetedClient(FakeClient([reply([GOOD]), reply([GOOD])], usage=Usage(1000, 1000)), guard)
+    brief = build_filings_graph(client, models, n_runs=2).invoke(state())["brief"]
+    assert brief["stopped_on_budget"] and [c["claim"] for c in brief["claims"]] == [GOOD["claim"]]

@@ -174,3 +174,14 @@ def test_a_stale_stored_text_is_recleaned_from_the_stored_html_as_a_new_version(
     assert ft.text == "Revenue was $288 million." and len(http.requests) == n
     versions = store.versions("filing_text", f"{ACC}/exhibit991-q42026earningsp.htm")
     assert [v.read_text() for v in versions][-2:] == [stale, "Revenue was $288 million."]
+
+
+def test_find_exhibit_handles_filing_agent_naming_styles():
+    assert find_exhibit(["ef20084028_6k.htm", "ef20084028_ex99-1.htm"]) == "ef20084028_ex99-1.htm"
+    assert find_exhibit(["d135553d6k.htm", "d135553dex991.htm"]) == "d135553dex991.htm"
+    assert find_exhibit(["x_6k.htm", "x_ex99-3.htm", "x_ex99-2.htm", "x_ex99-1.htm"]) == "x_ex99-1.htm"
+
+
+def test_a_6k_without_an_exhibit_falls_back_to_the_primary_document():
+    f = Filing(1, "0001-26-1", "6-K", "2026-10-28", datetime(2026, 10, 28, 10, tzinfo=UTC), "d183583d6k.htm", "")
+    assert pick_document(f, ["d183583d6k.htm", "R1.htm"]) == "d183583d6k.htm"
