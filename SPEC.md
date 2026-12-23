@@ -57,6 +57,18 @@ are fixed here before any data is looked at and are not tuned.
 **Secondary target:** the 5-trading-day return after the earnings release, market-adjusted against a sector ETF. It
 needs only prices and the release timestamp, so it applies to every name.
 
+- **Release time** is the SEC acceptance time of the earnings 8-K (or 6-K), converted to New York time: `amc` at or
+  after 16:00, `bmo` before 09:30, otherwise `intraday`. Intraday releases are kept but flagged, because part of the
+  move happened before the baseline.
+- **Window.** Baseline is the last close before the release was public (the release day's close for `amc`, the previous
+  trading day's for `bmo` and `intraday`). The end is the close five trading days after the baseline. The trading
+  calendar comes from the price bars themselves, so holidays need no separate table.
+- **Return** is `Adj Close` end over baseline minus one. Excess return subtracts the sector ETF over the same two dates.
+- **Sector ETF defaults (open to review):** XLC for NFLX, META, CMCSA, FOXA, VZ and SPOT; XLK for MSFT and PRGS; SMH for
+  NVDA, AMD and SKHY.
+- **Cross-check.** The two targets can disagree. On the first live check, Netflix's Q3 2026 release had a SUE of +1.74
+  (`up`) and a 5-day excess return of about -3%. That is one observation, not evidence, but it is why both are reported.
+
 Rationale: both are checkable, each company produces a new data point every quarter, and filings plus alternative data
 are plausible inputs. Reporting both guards against a conclusion that depends on one definition of "surprise".
 
@@ -161,7 +173,7 @@ Rules, enforced in code:
 | Source | Use | Point-in-time? | Notes |
 |---|---|---|---|
 | SEC EDGAR | 10-Q, 10-K, 8-K, earnings releases; 20-F and 6-K for foreign private issuers (SKHY, SPOT) | Yes (acceptance timestamp) | Free. Identifying User-Agent required, at most 10 requests per second. The client must handle both form families |
-| Prices | Returns, sector ETF | Partly | Yahoo Finance via `yfinance` (decided 2026-12-22). Unofficial and free, for research use. Adjusted prices are revised retroactively after splits and dividends, so store each raw pull with its retrieval date and compute returns from stored unadjusted closes plus a corporate-actions table, or from one pull taken after the window closes. Never mix pulls from different dates in one return series |
+| Prices | Returns, sector ETF | Partly | Yahoo Finance via `yfinance` (decided 2026-12-22). Unofficial and free, for research use. Yahoo's `Close` is already split-adjusted (a live check showed Netflix near 112 before its 2025 split date) and `Adj Close` also adjusts for dividends. Both are revised retroactively and truly unadjusted prices are not available, so a series is consistent only within one pull. Rules: store every pull whole with its retrieval time and make it visible only from then; compute a return from the `Adj Close` of a single pull per series, never by splicing pulls; refuse a pull taken before the return window closed. The split table comes from the same source and also feeds the EPS adjustment (section 3) |
 | Google Trends | Search interest | Partly | Unofficial, rate-limited, values are re-scaled per query; store raw pulls with the date retrieved |
 | News | Tone and events | Limited | GDELT has history; other sources only from the day collection starts |
 | Job postings | Hiring signal | **No history** | Forward-collected only; first to cut if time is short |
