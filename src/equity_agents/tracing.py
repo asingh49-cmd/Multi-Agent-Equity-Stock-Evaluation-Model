@@ -20,7 +20,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from equity_agents.llm import LLMClient, LLMResult
-from equity_agents.pricing import UnknownModelPrice, cost_usd
+from equity_agents.pricing import UnknownModelPrice, cost_usd, price_is_assumed
 
 TRACER_NAME = "equity_agents"
 CONTENT_LIMIT = 4000
@@ -84,6 +84,7 @@ class TracedClient:
             span.set_attribute("llm.token_count.total", u.input_tokens + u.output_tokens)
             try:
                 span.set_attribute("llm.cost_usd", cost_usd(model, u.input_tokens, u.output_tokens))
+                span.set_attribute("llm.cost_is_upper_bound", price_is_assumed(model))
             except UnknownModelPrice:
                 pass
             if content_enabled():
@@ -140,6 +141,8 @@ def brief_outcome_attributes(brief: dict) -> dict:
         "brief.guidance_items": len(g.get("items", [])),
         "brief.guidance_unsupported": len(g.get("unsupported", [])),
         "brief.prompt_hash": str(brief.get("prompt_hash", "")),
+        "brief.judge_status": str((brief.get("faithfulness") or {}).get("status", ""))[:80],
+        "brief.flagged_for_review": sum(1 for c in brief.get("claims", []) if c.get("needs_review")),
     }
     if stab.get("in_one_run_only") is not None:
         attrs["brief.in_one_run_only"] = stab["in_one_run_only"]

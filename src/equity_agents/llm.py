@@ -97,12 +97,15 @@ class GeminiClient:
             if "generateContent" in (getattr(m, "supported_actions", None) or [])
         }
 
-    def validate(self, models: Models) -> None:
-        """Stop with a clear error if any configured id is not usable with this key. Never falls back."""
+    def validate_ids(self, ids: list[str]) -> None:
+        """Stop with a clear error if any id is not usable with this key. Never falls back."""
         have = self.available_models()
-        bad = [m for m in models.ids() if m not in have]
+        bad = [m for m in ids if m not in have]
         if bad:
             raise ModelUnavailable(f"model id(s) not available to this key: {bad}")
+
+    def validate(self, models: Models, judge: JudgeModels | None = None) -> None:
+        self.validate_ids(models.ids() + (judge.ids() if judge else []))
 
     def generate_json(
         self, *, model: str, system: str, prompt: str, schema: dict, max_output_tokens: int = 8192
@@ -177,3 +180,29 @@ class BudgetedClient:
         cost = self.guard.record(model, result.usage.input_tokens, result.usage.output_tokens)
         self.log.append(CallRecord(model, result.usage.input_tokens, result.usage.output_tokens, cost))
         return result
+
+
+@dataclass
+class JudgeModels:
+    """Models for the faithfulness flag: a simple one for a single brief, a bulk one for high-volume judging."""
+
+    simple: str
+    bulk: str
+
+    @classmethod
+    def from_env(cls) -> JudgeModels | None:
+        """None when the flag is not configured. Never guessed or defaulted to another tier."""
+        simple = os.environ.get("MODEL_JUDGE", "").strip()
+        bulk = os.environ.get("MODEL_JUDGE_BULK", "").strip()
+        if not simple and not bulk:
+            return None
+        if not simple or not bulk:
+            raise ModelUnavailable("set both MODEL_JUDGE and MODEL_JUDGE_BULK in .env (see .env.example)")
+        return cls(simple, bulk)
+
+    def ids(self) -> list[str]:
+        return [self.simple, self.bulk]
+
+    def pick(self, n_claims: int, *, bulk: bool = False, threshold: int = 40) -> str:
+        """The simple model for one brief; the bulk model when the caller says so or there are many claims."""
+        return self.bulk if bulk or n_claims > threshold else self.simple

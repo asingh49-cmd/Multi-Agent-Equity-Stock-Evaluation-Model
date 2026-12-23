@@ -110,3 +110,40 @@ and three LLM calls. The run span carried the outcome attributes (13 verified cl
 repaired, 5 of 11 sourced claims in both runs and 6 in one run only), a run cost of $0.0484 over 3 calls, and each LLM
 span carried its own cost, token counts and prompt. This confirms the plumbing works. It is one run, not a measurement of
 agent quality.
+
+
+## 2026-12-22 (latest): faithfulness flag
+
+**What it is.** A judge model checks each verified, sourced claim against its quote plus about 700 characters of
+surrounding filing text, and marks `partial` or `unsupported` claims `needs_review` without removing them. Models:
+`MODEL_JUDGE` (simple, one brief) and `MODEL_JUDGE_BULK` (high volume).
+
+**Labeled check (small and self-made; not a benchmark).** 23 claims that all pass the code verifier: 16 I judged faithful
+(11 from the Spotify run, 5 written from the Progress text) and 7 flawed. Two flaws are real ones found by hand (an
+announced date stated as the retirement date, and an "unaudited" heading generalized to every statement). Five were built
+to pass the verifier: a dropped "approximately" and "expected", a negation flip, actual and guidance swapped in a table
+row in each filing, and an invented cause. The labels are my own reading. Two repeats per model.
+
+| Judge | Flawed caught (of 7) | False alarms (of 16) | Cost per pass of 23 claims | Tokens in / out |
+|---|---|---|---|---|
+| `gemini-3.5-flash-lite` | 5, 5 | 0, 0 | $0.006 | 13.0k / 0.8k |
+| `gemini-helium` | 7, 7 | 0, 0 | about $0.054 | 13.6k / 4.8k |
+| `gemini-3.5-flash` | 7, 7 | 0, 0 | not priced (see below) | 13.0k / 4.1k |
+
+The cheap tier missed exactly the two subtle flaws (announced versus effective date, heading overreach). The other two
+caught everything with specific reasons.
+
+**Pricing gap.** `gemini-3.5-flash` is on the API's model list but not on Google's pricing page, so its price is unknown.
+It is priced in `pricing.py` at the highest known rate (`gemini-4-carbon`) as an explicit placeholder, listed in
+`ASSUMED_PRICE_MODELS`, so the budget cap can only overstate spend and traces mark the cost as an upper bound. A judge
+model with no entry at all skips the flag and records why, and no longer crashes the node (found while wiring it in).
+
+**End to end on Progress** (two merged runs, repair round, judge `gemini-3.5-flash`): 10 claims, 8 sourced and judged,
+6 supported and 2 partial. Both partials say a result "fell below guidance" where the filing says it is "expected to be"
+below guidance. These are fair, mild catches on a preliminary release. The labeled set had no such case, so it
+understates how often the flag will fire on preliminary filings.
+
+**Open.** The labeled set is small, and 2 of its 16 "faithful" claims carried their qualifiers in the claim itself, which
+made them easy. Judge and writer are both Gemini, so shared blind spots are possible. Replace the placeholder price once
+known. Consider whether "fell below guidance" on a preliminary release should be a `needs_review` flag at all, or just a
+note.

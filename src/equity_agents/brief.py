@@ -24,9 +24,10 @@ from equity_agents.citations import (
     normalize_whitespace,
     verify_claim,
 )
-from equity_agents.llm import LLMClient, LLMOutputError, LLMUnavailable, Models
+from equity_agents.faithfulness import judge_claims, needs_review, summarize
+from equity_agents.llm import JudgeModels, LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.merge import merge_claims, merge_guidance
-from equity_agents.pricing import BudgetExceeded
+from equity_agents.pricing import BudgetExceeded, UnknownModelPrice, price_is_assumed
 from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
@@ -88,6 +89,8 @@ class FilingState(TypedDict, total=False):
     rejected: list[dict]
     first_pass_rejected: list[dict]
     runs_ok: int
+    faithfulness: dict
+    faithfulness_info: dict
     repair_done: bool
     # outputs
     brief: dict
@@ -126,7 +129,14 @@ def _verify_all(raw_claims: list[dict], state: FilingState) -> tuple[list[dict],
     return ok, bad
 
 
-def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
+def build_filings_graph(
+    client: LLMClient,
+    models: Models,
+    *,
+    n_runs: int = 2,
+    judge: JudgeModels | None = None,
+    judge_bulk: bool = False,
+):
     system = prompt_text()
 
     def route(state: FilingState) -> dict:
@@ -177,7 +187,7 @@ def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
             return "finalize"
         if state.get("rejected") and not state.get("repair_done"):
             return "repair"
-        return "finalize"
+        return "faithfulness"
 
     def repair(state: FilingState) -> dict:
         problems = [
@@ -215,6 +225,32 @@ def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
             "repair_done": True,
             "guidance_raw": state.get("guidance_raw", {}),
             "first_pass_rejected": first,
+        }
+
+    def faithfulness(state: FilingState) -> dict:
+        """Flag (never remove) claims whose paraphrase does not follow from their quote. Skipped without a judge."""
+        if judge is None:
+            return {"faithfulness_info": {"status": "skipped: no judge model configured"}}
+        entries = [e for e in state.get("verified", []) if e["claim"].kind == SOURCED]
+        if not entries:
+            return {"faithfulness_info": {"status": "ok", "model": None, "judged": 0}}
+        model = judge.pick(len(entries), bulk=judge_bulk)
+        try:
+            results = judge_claims(client, model, [(e["index"], e["claim"]) for e in entries], state["text"])
+        except BudgetExceeded as exc:
+            return {"faithfulness_info": {"status": f"stopped on budget: {exc}", "model": model}}
+        except UnknownModelPrice as exc:
+            return {"faithfulness_info": {"status": f"failed: no price on file for {model}: {exc}", "model": model}}
+        except (LLMOutputError, LLMUnavailable) as exc:
+            return {"faithfulness_info": {"status": f"failed: {exc}", "model": model}}
+        return {
+            "faithfulness": results,
+            "faithfulness_info": {
+                "status": "ok",
+                "model": model,
+                "cost_is_upper_bound": price_is_assumed(model),
+                **summarize(results, len(entries)),
+            },
         }
 
     def finalize(state: FilingState) -> dict:
@@ -258,13 +294,25 @@ def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
             "accession": state["accession"],
             "form": state["form"],
             "source_url": state["source_url"],
-            "claims": [{**_claim_record(e["claim"]), "seen_in": e["seen_in"]} for e in state.get("verified", [])],
+            "claims": [
+                {
+                    **_claim_record(e["claim"]),
+                    "seen_in": e["seen_in"],
+                    "faithfulness": (state.get("faithfulness") or {}).get(e["index"]),
+                    "needs_review": needs_review((state.get("faithfulness") or {}).get(e["index"])),
+                }
+                for e in state.get("verified", [])
+            ],
+            "faithfulness": state.get("faithfulness_info", {"status": "not run"}),
             "stability": stability,
             "rejected": rejected,
             "rejected_first_pass": state.get("first_pass_rejected", []),
             "guidance": {"direction": direction, "items": items, "unsupported": unsupported},
             "prompt_hash": prompt_hash(),
-            "models": {"subagent": models.subagent},
+            "models": {
+                "subagent": models.subagent,
+                "judge": (state.get("faithfulness_info") or {}).get("model"),
+            },
             "vendor": "google-gemini",
             "repair_used": bool(state.get("repair_done")),
             "stopped_on_budget": bool(state.get("stopped_on_budget")),
@@ -299,14 +347,28 @@ def build_filings_graph(client: LLMClient, models: Models, *, n_runs: int = 2):
         traced_node("repair", repair, lambda st, up: {"claims_after_repair": len(up.get("raw_claims", []))}),
     )
     g.add_node(
+        "faithfulness",
+        traced_node(
+            "faithfulness",
+            faithfulness,
+            lambda st, up: {
+                "status": str(up.get("faithfulness_info", {}).get("status", ""))[:80],
+                "flagged": sum(1 for v in up.get("faithfulness", {}).values() if needs_review(v)),
+            },
+        ),
+    )
+    g.add_node(
         "finalize",
         traced_node("finalize", finalize, lambda st, up: {"claims": len(up.get("brief", {}).get("claims", []))}),
     )
     g.add_edge(START, "route")
     g.add_edge("route", "brief")
     g.add_edge("brief", "verify")
-    g.add_conditional_edges("verify", needs_repair, {"repair": "repair", "finalize": "finalize"})
+    g.add_conditional_edges(
+        "verify", needs_repair, {"repair": "repair", "faithfulness": "faithfulness", "finalize": "finalize"}
+    )
     g.add_edge("repair", "verify")
+    g.add_edge("faithfulness", "finalize")
     g.add_edge("finalize", END)
     return g.compile()
 

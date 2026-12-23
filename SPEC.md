@@ -203,6 +203,16 @@ Rules, enforced in code:
 3. Numbers in a claim must appear in its quote.
 4. News: store URL, headline, timestamp and a short snippet only, not full text.
 5. Trends: store query, region, date range and the retrieval time.
+6. **Faithfulness flag (a flag, never a gate).** The verifier proves a quote exists and its numbers are in it, not that
+   the claim reads it correctly. A judge model sees each sourced claim, its quote and about 700 characters of
+   surrounding filing text (so it can read table headers) and returns `supported`, `partial` or `unsupported` with a
+   one-sentence reason. `partial` and `unsupported` mark the claim `needs_review` and keep it, because a judge can be
+   wrong. Typical catches: a dropped "approximately" or "expected", an announced date stated as the effective date, a
+   heading generalized beyond what it labels, swapped actual and guidance columns, a negation flipped, an invented
+   cause. The judge uses `MODEL_JUDGE` for one brief and `MODEL_JUDGE_BULK` for high-volume runs. It is skipped, with the
+   status recorded, if no judge is configured, the model has no price, the budget is exhausted or the provider fails.
+   Judge and writer are both Gemini models, so they can share blind spots; the labeled check in `docs/eval_log.md` is the
+   evidence for how well it works.
 
 ## 6. Data sources
 
@@ -280,6 +290,8 @@ the router-tier call are not built yet.
   | Supervisor (top tier) | `MODEL_ORCHESTRATOR` | Orchestrator: plans each run, assigns work, reconciles subagent outputs, decides what to re-run, writes the cross-stock synthesis. Few calls |
   | Subagents (mid tier) | `MODEL_SUBAGENT` | Filing brief agent, alt-data and news agent: structured extraction and summarization with cited claims |
   | Routing and volume (lowest tier) | `MODEL_ROUTER` | Classifying filings and sections, routing items to the right agent, first-pass triage of headlines and postings, any high-volume low-judgment step |
+| Faithfulness judge, simple | `MODEL_JUDGE` | Flag claims whose wording does not follow from their quote, for one brief at a time |
+| Faithfulness judge, bulk | `MODEL_JUDGE_BULK` | The same check when judging many briefs or more than 40 claims at once |
 
 - **Free versus paid tier.** Google says free-tier content may be used to improve its products and paid-tier content
   is not. Only public SEC filings, public prices and public web data are sent, never personal data, but prefer a paid

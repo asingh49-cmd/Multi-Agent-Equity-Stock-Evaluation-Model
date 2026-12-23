@@ -32,7 +32,21 @@ PRICES: dict[str, list[tuple[date, Rate]]] = {
         (date(2027, 1, 1), Rate(1.50, 7.50)),  # announced doubling
     ],
     "gemini-4-carbon": [(date(2000, 1, 1), Rate(4.00, 20.00))],
+    # Priced for high-volume work per Google's page; one entry, no announced change as of 2026-12-22. The page does not
+    # say whether `gemini-4-helium` is the same model, so only the unversioned id is priced.
+    "gemini-helium": [(date(2000, 1, 1), Rate(1.50, 7.50))],
 }
+
+# Models whose rate below is a placeholder, NOT Google's price. gemini-3.5-flash is on the API's model list but not on
+# Google's pricing page (2026-12-22), so it is priced at the highest known rate (gemini-4-carbon). The budget cap can
+# then only overstate spend, never undercount it. Replace the entry with the real rate and remove it from this set once
+# the real price is known.
+ASSUMED_PRICE_MODELS = frozenset({"gemini-3.5-flash"})
+PRICES["gemini-3.5-flash"] = [(date(2000, 1, 1), Rate(4.00, 20.00))]
+
+
+def price_is_assumed(model: str) -> bool:
+    return model in ASSUMED_PRICE_MODELS
 
 
 class UnknownModelPrice(KeyError):
