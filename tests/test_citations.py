@@ -111,6 +111,7 @@ def test_normalize_whitespace_only_touches_whitespace():
 
 def test_period_labels_like_q4_and_fy27_are_not_figures():
     assert numbers_in("Q4 and FY27 and H1 revenue was $288 million") == {"288"}
+    assert numbers_in("Revenue was $11,510 million in Q3'25 and $12,874 million in Q3\u201926") == {"11510", "12874"}
 
 
 def test_a_claim_may_say_q4_without_q4_being_in_the_quote():
@@ -119,3 +120,12 @@ def test_a_claim_may_say_q4_without_q4_being_in_the_quote():
 
 def test_real_figures_next_to_labels_are_still_checked():
     assert numbers_in("fiscal 2027 revenue of $1,080 million") == {"2027", "1,080".replace(",", "")}
+
+
+def test_a_two_digit_year_label_is_not_a_figure_but_a_full_date_still_is():
+    quote = "Revenues | $12,874,176 | $12,559,938"
+    label = sourced(claim="Revenue was $12,874,176 thousand in Q3'26", quote=quote)
+    assert verify_claim(label, "x\n" + quote + "\ny").ok
+    dated = sourced(claim="Revenue was $12,874,176 thousand for the quarter ended September 30, 2026", quote=quote)
+    result = verify_claim(dated, "x\n" + quote + "\ny")
+    assert not result.ok and "numbers in the claim are not in the quote" in result.problems[0]

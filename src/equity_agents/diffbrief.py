@@ -31,7 +31,7 @@ from equity_agents.pricing import BudgetExceeded, UnknownModelPrice, price_is_un
 from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "risk_diff.md"
-MAX_CHANGES_SENT = 30
+MAX_CHANGES_SENT = 60  # ten batches at most; a diff with more changes than this lists the rest as undescribed
 BATCH_SIZE = 6  # changes per model call: a long list in one call let the model describe 5 of 18 and drop the rest
 MAX_OUTPUT_TOKENS = 12_000  # thinking tokens count toward this, so it is well above the visible answer
 MAX_PARAGRAPH_CHARS = 1500

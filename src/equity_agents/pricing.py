@@ -8,6 +8,7 @@ table is refused, never priced at zero.
 from __future__ import annotations
 
 import os
+import threading
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -79,7 +80,12 @@ def cap_from_env(default: float = 5.0) -> float:
 
 
 class BudgetGuard:
-    """Running spend against a cap. ``check`` is called before a call with a worst-case estimate."""
+    """Running spend against a cap, safe to share between parallel graph branches.
+
+    ``check`` is called before a call with a worst-case estimate. With ``reserve=True`` it also holds that worst case
+    until the call settles (``record`` or ``release``), so two branches cannot both pass the check and together pass the
+    cap.
+    """
 
     def __init__(self, cap_usd: float, *, today: date | None = None):
         if cap_usd <= 0:
@@ -88,19 +94,34 @@ class BudgetGuard:
         self.spent_usd = 0.0
         self.calls = 0
         self._today = today
+        self._reserved = 0.0
+        self._lock = threading.Lock()
 
-    def check(self, model: str, est_input_tokens: int, max_output_tokens: int) -> None:
+    def check(self, model: str, est_input_tokens: int, max_output_tokens: int, *, reserve: bool = False) -> float:
+        """Raise ``BudgetExceeded`` if the worst case would pass the cap. Returns the worst case (the reservation)."""
         worst = cost_usd(model, est_input_tokens, max_output_tokens, self._today)
-        if self.spent_usd + worst > self.cap_usd:
-            raise BudgetExceeded(
-                f"{model}: spent ${self.spent_usd:.4f} plus a worst case of ${worst:.4f} would pass the "
-                f"${self.cap_usd:.2f} cap"
-            )
+        with self._lock:
+            if self.spent_usd + self._reserved + worst > self.cap_usd:
+                held = f" plus ${self._reserved:.4f} held by calls in flight" if self._reserved else ""
+                raise BudgetExceeded(
+                    f"{model}: spent ${self.spent_usd:.4f}{held} plus a worst case of ${worst:.4f} would pass the "
+                    f"${self.cap_usd:.2f} cap"
+                )
+            if reserve:
+                self._reserved += worst
+        return worst
 
-    def record(self, model: str, input_tokens: int, output_tokens: int) -> float:
+    def release(self, reserved: float) -> None:
+        """Give back a reservation for a call that never completed."""
+        with self._lock:
+            self._reserved = max(0.0, self._reserved - reserved)
+
+    def record(self, model: str, input_tokens: int, output_tokens: int, *, reserved: float = 0.0) -> float:
         c = cost_usd(model, input_tokens, output_tokens, self._today)
-        self.spent_usd += c
-        self.calls += 1
+        with self._lock:
+            self.spent_usd += c
+            self.calls += 1
+            self._reserved = max(0.0, self._reserved - reserved)
         return c
 
     @property

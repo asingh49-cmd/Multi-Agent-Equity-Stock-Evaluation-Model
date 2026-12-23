@@ -22,7 +22,9 @@ Tables appear as one row per line with the cells separated by " | ". A quote may
 including the " | " separators. Do not skip figures that appear only in tables.
 
 A claim may contain only numbers and dates that also appear in its own quote. If a date or year matters, include it in
-the quote or leave it out of the claim.
+the quote or leave it out of the claim. This matters most for table rows: the period (a fiscal year, a quarter, a
+"three months ended" date) is usually in the table's header, not in the row you quote. Do not write that year or date
+into the claim. Say "for the fiscal year" or "for the quarter" instead, or quote the header line together with the row.
 
 Cover, in this order of priority, only what the filing actually states:
 1. Results versus the company's own prior guidance: revenue, earnings per share (both GAAP and non-GAAP when the filing

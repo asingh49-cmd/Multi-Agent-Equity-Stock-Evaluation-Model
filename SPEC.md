@@ -272,8 +272,14 @@ metric, each item needing its own verbatim quote, with the overall label (`none`
 `maintained`, `withdrawn`, `mixed` or `unsupported`) derived by code and never by the model. The diff brief sends changes in
 batches with code-computed word deltas and must account for every change (described, or skipped with a stated reason). A
 command line (`python -m equity_agents check|brief|diff`) runs both agents under a cost cap, and `evals/` holds the
-drivers, gold labels and pinned filing text. The LangGraph shell with the supervisor, alt-data and join nodes, and wiring
-the diff graph into it, are not built yet.
+drivers, gold labels and pinned filing text.
+
+The LangGraph run graph is built (`runner.py`, `python -m equity_agents run`): plan, a parallel fan-out per ticker to the
+filings agent (brief plus risk-factor diff, both real) and the alt-data agent, join, a conditional budget-stop edge,
+feature store with a point-in-time guard, score, reconcile and emit. Real today: the filings agent, the join, the
+feature store and emit. **Stubs, listed in every report:** `plan` (code only, no model call), the alt-data agent, `score`
+(returns no scores and no ranking) and `reconcile`. The budget guard reserves each call's worst case, so parallel branches
+cannot together pass the cap.
 
 1. **Ingestion and citation layer.** EDGAR client, immutable timestamped store, the citation schema and the
    verbatim-quote verifier, with tests. Build the verifier before any agent.

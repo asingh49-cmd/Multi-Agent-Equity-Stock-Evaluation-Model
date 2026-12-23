@@ -224,7 +224,9 @@ class BudgetedClient:
         max_output_tokens: int = 8192,
         thinking: str | None = None,
     ) -> LLMResult:
-        self.guard.check(model, estimate_tokens(system, prompt, json.dumps(schema)), max_output_tokens)
+        worst = self.guard.check(
+            model, estimate_tokens(system, prompt, json.dumps(schema)), max_output_tokens, reserve=True
+        )
         try:
             result = self.inner.generate_json(
                 model=model,
@@ -237,10 +239,15 @@ class BudgetedClient:
         except LLMOutputError as exc:
             # A reply that fails to parse was still billed; count it so the cap sees every dollar.
             if exc.usage:
-                cost = self.guard.record(model, exc.usage.input_tokens, exc.usage.output_tokens)
+                cost = self.guard.record(model, exc.usage.input_tokens, exc.usage.output_tokens, reserved=worst)
                 self.log.append(CallRecord(model, exc.usage.input_tokens, exc.usage.output_tokens, cost, None))
+            else:
+                self.guard.release(worst)
             raise
-        cost = self.guard.record(model, result.usage.input_tokens, result.usage.output_tokens)
+        except BaseException:
+            self.guard.release(worst)
+            raise
+        cost = self.guard.record(model, result.usage.input_tokens, result.usage.output_tokens, reserved=worst)
         self.log.append(
             CallRecord(model, result.usage.input_tokens, result.usage.output_tokens, cost, result.served_model)
         )

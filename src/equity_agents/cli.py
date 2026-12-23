@@ -4,6 +4,7 @@ Commands
     check   report which settings are present (names only, never values); ``--live`` also asks Gemini for its model list
     brief   build the cited brief for one earnings filing (8-K, 6-K)
     diff    compare the risk factors of two annual reports (10-K)
+    run     the whole LangGraph pipeline for several tickers at once (alt-data, score and reconcile are stubs)
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -25,8 +26,8 @@ from typing import Any, TextIO
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
 from equity_agents.diffbrief import build_diff_graph
-from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, Filing, validate_user_agent
-from equity_agents.filings import FilingText, load_filing_text
+from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
+from equity_agents.filings import load_filing_text
 from equity_agents.llm import (
     BudgetedClient,
     GeminiClient,
@@ -36,6 +37,8 @@ from equity_agents.llm import (
     ModelUnavailable,
 )
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
+from equity_agents.runner import RunDeps, run_pipeline
+from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
 from equity_agents.tracing import TracedClient, run_traced_brief
 
@@ -59,7 +62,7 @@ OPTIONAL_ENV = {
 }
 
 
-class CliError(Exception):
+class CliError(SelectionError):
     """A problem the user can fix; printed without a traceback."""
 
 
@@ -88,40 +91,6 @@ def _cik(edgar: Any, ticker: str) -> int:
     return cik
 
 
-def _earnings_filings(filings: list[Filing]) -> list[Filing]:
-    """Domestic earnings releases: an 8-K carrying Item 2.02."""
-    return [f for f in filings if f.form == "8-K" and "2.02" in [i.strip() for i in f.items.split(",")]]
-
-
-def pick_brief_filing(filings: list[Filing], accession: str | None) -> Filing:
-    if accession:
-        for f in filings:
-            if f.accession == accession:
-                return f
-        raise CliError(f"accession {accession} is not among this company's recent filings")
-    earnings = _earnings_filings(filings)
-    if not earnings:
-        raise CliError(
-            "no recent 8-K with Item 2.02 (results) found. Foreign filers (6-K) have no such marker: pass --accession"
-        )
-    return earnings[0]  # newest first
-
-
-def pick_10k_pair(filings: list[Filing], new: str | None, old: str | None) -> tuple[Filing, Filing]:
-    tenks = [f for f in filings if f.form == "10-K"]
-    by_acc = {f.accession: f for f in tenks}
-    if bool(new) != bool(old):
-        raise CliError("pass both --new and --old, or neither for the two most recent 10-Ks")
-    if new and old:
-        missing = [a for a in (new, old) if a not in by_acc]
-        if missing:
-            raise CliError(f"not among this company's recent 10-Ks: {', '.join(missing)}")
-        return by_acc[new], by_acc[old]
-    if len(tenks) < 2:
-        raise CliError("fewer than two 10-Ks found")
-    return tenks[0], tenks[1]
-
-
 # --- shared setup -------------------------------------------------------------------------------------------
 
 
@@ -148,17 +117,6 @@ def _models(judge_wanted: bool) -> tuple[Models, JudgeModels | None]:
     if judge_wanted and judge is None:
         raise CliError("--judge needs MODEL_JUDGE and MODEL_JUDGE_BULK in .env (see .env.example)")
     return models, (judge if judge_wanted else None)
-
-
-def _filing_meta(ft: FilingText) -> dict:
-    return {
-        "accession": ft.accession,
-        "form": ft.form,
-        "url": ft.url,
-        "text": ft.text,
-        "published_at": ft.published_at,
-        "retrieved_at": ft.retrieved_at,
-    }
 
 
 # --- reporting ----------------------------------------------------------------------------------------------
@@ -231,6 +189,44 @@ def diff_summary(brief: dict) -> list[str]:
         lines.append(f"  not described: {u['kind']}: {u['text'][:110]}")
     for e in brief.get("errors", []):
         lines.append(f"  problem: {e}")
+    return lines
+
+
+def run_summary(report: dict) -> list[str]:
+    plan = report["plan"]
+    lines = [f"run status: {report['status']}", f"tickers run: {', '.join(plan['accepted']) or 'none'}"]
+    for s in plan["skipped"]:
+        lines.append(f"  not run: {s['ticker']}: {s['reason']}")
+    if plan["display_only"]:
+        lines.append(f"  display-only (never scored or reported): {', '.join(plan['display_only'])}")
+    for ticker, agents in report["tickers"].items():
+        f = agents.get("filings", {})
+        lines.append(f"{ticker}: filings agent {f.get('status', 'n/a')}")
+        brief, diff = f.get("brief"), f.get("diff")
+        if brief:
+            flagged = sum(1 for c in brief["claims"] if c.get("needs_review"))
+            lines.append(
+                f"  results filing {brief['form']} {brief['accession']}: {len(brief['claims'])} claims verified, "
+                f"{len(brief['rejected'])} rejected, {flagged} flagged for review; guidance: "
+                f"{brief['guidance']['direction']}"
+            )
+        if diff:
+            acc = diff["accounting"]
+            lines.append(
+                f"  risk factors {diff['old_accession']} -> {diff['new_accession']}: described "
+                f"{acc['described']} of {acc['total']} changes, {len(diff['rejected'])} claims rejected"
+            )
+        lines.append(f"  alt-data agent: {agents.get('altdata', {}).get('status', 'n/a')}")
+    lines.append(
+        f"features: {len(report['features'])} kept, "
+        f"{len(report['feature_rejects'])} rejected by the point-in-time guard"
+    )
+    lines.append(
+        f"score: {report['score']['status']}"
+        + (" (nothing is ranked)" if report["score"]["status"] == "not_built" else "")
+    )
+    for prob in report["problems"]:
+        lines.append(f"  problem: {prob}")
     return lines
 
 
@@ -331,7 +327,7 @@ def cmd_diff(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         new, old = load_filing_text(edgar, store, new_f), load_filing_text(edgar, store, old_f)
     client, budgeted, guard = _build_client(deps, models, judge, cap, args.trace)
     graph = build_diff_graph(client, models, judge=judge, judge_bulk=args.judge_bulk)
-    state = {"ticker": args.ticker.upper(), "new": _filing_meta(new), "old": _filing_meta(old)}
+    state = {"ticker": args.ticker.upper(), "new": filing_meta(new), "old": filing_meta(old)}
     brief = run_traced_brief(graph, state, guard=guard)["brief"]
     out.write("\n".join(diff_summary(brief)) + "\n")
     used = [models.subagent, brief["models"].get("judge") or ""]
@@ -342,17 +338,51 @@ def cmd_diff(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_INCOMPLETE if _incomplete(brief) else EXIT_OK
 
 
+def cmd_run(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    cap = _cap(args.cap)
+    models, judge = _models(args.judge or args.judge_bulk)
+    tickers = [x.strip().upper() for x in args.tickers.split(",") if x.strip()]
+    if not tickers:
+        raise CliError("--tickers needs at least one ticker, e.g. --tickers PRGS,NFLX")
+    store = RawStore(Path(args.data_dir) / "raw")
+    client, budgeted, guard = _build_client(deps, models, judge, cap, args.trace)
+    with deps.edgar() as edgar:
+        rd = RunDeps(
+            edgar=edgar,
+            store=store,
+            client=client,
+            budgeted=budgeted,
+            models=models,
+            judge=judge,
+            judge_bulk=args.judge_bulk,
+            n_runs=args.runs,
+            include_diff=not args.no_diff,
+            coverage_check=not args.no_coverage,
+        )
+        report = run_pipeline(rd, tickers)
+    out.write("\n".join(run_summary(report)) + "\n")
+    out.write("\n".join(cost_report(guard, budgeted, [models.subagent, *(judge.ids() if judge else [])])) + "\n")
+    if args.out:
+        _write_json(args.out, report)
+        out.write(f"full report written to {args.out}\n")
+    if report["status"] == "nothing_to_run":
+        sys.stderr.write("error: none of those tickers can run (see 'not run' above)\n")
+        return EXIT_USAGE
+    return EXIT_OK if report["status"] == "complete" else EXIT_INCOMPLETE
+
+
 # --- argument parsing ---------------------------------------------------------------------------------------
 
 
-def _add_run_flags(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--ticker", required=True, help="e.g. PRGS")
+def _add_run_flags(p: argparse.ArgumentParser, *, single: bool = True) -> None:
+    if single:
+        p.add_argument("--ticker", required=True, help="e.g. PRGS")
     p.add_argument("--judge", action="store_true", help="run the faithfulness flag with MODEL_JUDGE")
     p.add_argument(
         "--judge-bulk", action="store_true", help="run the faithfulness flag with MODEL_JUDGE_BULK (high volume)"
     )
     p.add_argument("--cap", type=float, default=None, help="cost cap in USD (default: LLM_COST_CAP_USD, else 5)")
-    p.add_argument("--out", metavar="PATH", help="write the full brief as JSON")
+    p.add_argument("--out", metavar="PATH", help="write the full result as JSON")
     p.add_argument("--trace", action="store_true", help="export spans to a local Phoenix (see README)")
     p.add_argument("--data-dir", default="data", help="where raw filings are stored (default: data)")
 
@@ -377,6 +407,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_run_flags(p)
     p.add_argument("--new", help="accession of the newer 10-K; default: the latest")
     p.add_argument("--old", help="accession of the older 10-K; default: the one before the latest")
+
+    p = sub.add_parser("run", help="the whole pipeline for several tickers (alt-data, score, reconcile are stubs)")
+    _add_run_flags(p, single=False)
+    p.add_argument("--tickers", required=True, help="comma-separated, e.g. PRGS,NFLX")
+    p.add_argument("--runs", type=int, default=2, help="independent brief runs to merge per ticker (default 2)")
+    p.add_argument("--no-diff", action="store_true", help="skip the 10-K risk-factor diff")
+    p.add_argument("--no-coverage", action="store_true", help="skip the headline-table coverage step")
     return ap
 
 
@@ -388,9 +425,9 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
     if getattr(args, "runs", 1) < 1:
         sys.stderr.write("error: --runs must be at least 1\n")
         return EXIT_USAGE
-    handlers = {"check": cmd_check, "brief": cmd_brief, "diff": cmd_diff}
+    handlers = {"check": cmd_check, "brief": cmd_brief, "diff": cmd_diff, "run": cmd_run}
     try:
         return handlers[args.command](args, deps or Deps(), out)
-    except (CliError, EdgarConfigError, ModelUnavailable) as exc:
+    except (SelectionError, EdgarConfigError, ModelUnavailable) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE

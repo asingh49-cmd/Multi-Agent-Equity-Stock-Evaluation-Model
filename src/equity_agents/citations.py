@@ -16,8 +16,9 @@ KINDS = (SOURCED, INFERENCE)
 
 _WS = re.compile(r"\s+")
 # A number as a reader sees it: 1,234.5  3.4%  $5 (currency and % are not part of the match). Digits glued to a letter
-# are labels, not figures (Q4, FY27, H1), so a number must not start right after a letter.
-_NUMBER = re.compile(r"(?<![A-Za-z\d])\d[\d,]*(?:\.\d+)?")
+# are labels, not figures (Q4, FY27, H1), and so is a two-digit year after an apostrophe (Q3'25, FY'26): a number must
+# not start right after a letter or an apostrophe. Full dates ("September 30, 2026") are NOT labels and stay checked.
+_NUMBER = re.compile(r"(?<![A-Za-z\d'\u2019])\d[\d,]*(?:\.\d+)?")
 
 
 def normalize_whitespace(text: str) -> str:
@@ -27,6 +28,11 @@ def normalize_whitespace(text: str) -> str:
     quote characters are NOT changed, so "verbatim" stays meaningful.
     """
     return _WS.sub(" ", text.replace("\xa0", " ")).strip()
+
+
+def ordered_numbers(text: str) -> list[str]:
+    """Numbers in ``text`` in reading order, canonical, with repeats."""
+    return [m.group(0).replace(",", "").rstrip(".") for m in _NUMBER.finditer(text)]
 
 
 def numbers_in(text: str) -> set[str]:

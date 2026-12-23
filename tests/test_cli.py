@@ -1,12 +1,11 @@
 import io
 import json
-from datetime import UTC, datetime
 
 import pytest
-from fakes import FakeClient
+from fakes import FakeClient, FakeEdgar, RoutingFake, make_filing
 
 from equity_agents import cli
-from equity_agents.edgar import Filing
+from equity_agents.selection import SelectionError, pick_10k_pair, pick_brief_filing
 
 SECRET = "sekret-key-do-not-print-123"
 ENV = {
@@ -37,43 +36,7 @@ def env(monkeypatch):
 
 
 def filing(acc, form="8-K", items="2.02,9.01", day="2026-12-17"):
-    return Filing(
-        cik=1,
-        accession=acc,
-        form=form,
-        filing_date=day,
-        accepted_at=datetime.fromisoformat(f"{day}T21:06:00+00:00").astimezone(UTC),
-        primary_document="doc.htm",
-        items=items,
-    )
-
-
-class FakeEdgar:
-    def __init__(self, filings, tickers=None, docs=None):
-        self._filings = filings
-        self._tickers = tickers or {"PRGS": 1}
-        self._docs = docs or {}  # accession -> html bytes; anything else gets the default document
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return None
-
-    def ticker_map(self):
-        return self._tickers
-
-    def filings(self, cik, forms=None):
-        return self._filings
-
-    def get_json(self, url):
-        return {"directory": {"item": [{"name": "doc.htm"}]}}
-
-    def get_bytes(self, url):
-        for acc, html in self._docs.items():
-            if acc.replace("-", "") in url:
-                return html
-        return HTML
+    return make_filing(acc, form, items, day)
 
 
 def deps(filings, responses=(), tickers=None, docs=None):
@@ -128,27 +91,27 @@ def test_check_live_validates_model_ids_through_the_injected_client(env):
 
 def test_latest_means_the_newest_8k_with_item_2_02():
     fs = [filing("A", items="5.02"), filing("B", items="2.02,9.01"), filing("C", items="2.02")]
-    assert cli.pick_brief_filing(fs, None).accession == "B"
+    assert pick_brief_filing(fs, None).accession == "B"
 
 
 def test_an_explicit_accession_is_used_and_an_unknown_one_is_refused():
     fs = [filing("A", items="5.02"), filing("B")]
-    assert cli.pick_brief_filing(fs, "A").accession == "A"
-    with pytest.raises(cli.CliError, match="not among"):
-        cli.pick_brief_filing(fs, "ZZZ")
+    assert pick_brief_filing(fs, "A").accession == "A"
+    with pytest.raises(SelectionError, match="not among"):
+        pick_brief_filing(fs, "ZZZ")
 
 
 def test_a_foreign_filer_must_pass_an_accession():
-    with pytest.raises(cli.CliError, match="pass --accession"):
-        cli.pick_brief_filing([filing("A", form="6-K", items="")], None)
+    with pytest.raises(SelectionError, match="pass --accession"):
+        pick_brief_filing([filing("A", form="6-K", items="")], None)
 
 
 def test_the_10k_pair_defaults_to_the_two_newest_and_needs_both_flags_or_neither():
     fs = [filing("N", form="10-K"), filing("O", form="10-K"), filing("X", form="10-K")]
-    assert [f.accession for f in cli.pick_10k_pair(fs, None, None)] == ["N", "O"]
-    assert [f.accession for f in cli.pick_10k_pair(fs, "X", "O")] == ["X", "O"]
-    with pytest.raises(cli.CliError, match="both"):
-        cli.pick_10k_pair(fs, "N", None)
+    assert [f.accession for f in pick_10k_pair(fs, None, None)] == ["N", "O"]
+    assert [f.accession for f in pick_10k_pair(fs, "X", "O")] == ["X", "O"]
+    with pytest.raises(SelectionError, match="both"):
+        pick_10k_pair(fs, "N", None)
 
 
 # --- brief --------------------------------------------------------------------------------------------------
@@ -249,3 +212,52 @@ def test_diff_with_no_item_1a_is_reported_as_a_problem_and_exits_incomplete(env,
     d, fake = deps(fs, [])
     code, text = run(["diff", "--ticker", "PRGS"], d, tmp_path)
     assert code == cli.EXIT_INCOMPLETE and "risk factor section not found" in text and fake.calls == []
+
+
+# --- run (the whole graph) ----------------------------------------------------------------------------------
+
+
+def run_deps(edgar, fake):
+    return cli.Deps(edgar=lambda: edgar, llm=lambda models, judge: fake)
+
+
+TWO = {10: [make_filing("0000000010-26-000001", cik=10)], 11: [make_filing("0000000011-26-000001", cik=11)]}
+BRIEFS = {"PRGS": BRIEF_REPLY, "NFLX": BRIEF_REPLY}
+
+
+def test_run_prints_each_ticker_the_stubs_and_the_cost(env, tmp_path):
+    env()
+    d = run_deps(FakeEdgar(TWO, {"PRGS": 10, "NFLX": 11}), RoutingFake(briefs=BRIEFS))
+    target = tmp_path / "report.json"
+    code, text = run(["run", "--tickers", "prgs, nflx", "--runs", "1", "--no-diff", "--out", str(target)], d, tmp_path)
+    assert code == cli.EXIT_OK and "run status: complete" in text and "tickers run: PRGS, NFLX" in text
+    assert "alt-data agent: not_built" in text and "score: not_built (nothing is ranked)" in text
+    assert "of the $5.00 cap" in text
+    saved = json.loads(target.read_text())
+    assert saved["status"] == "complete" and saved["score"]["ranking"] == [] and "PRGS" in saved["tickers"]
+
+
+def test_run_with_only_unrunnable_tickers_is_a_usage_error(env, tmp_path, capsys):
+    env()
+    d = run_deps(FakeEdgar(TWO, {"PRGS": 10}), RoutingFake())
+    code, text = run(["run", "--tickers", "COST,XYZ"], d, tmp_path)
+    assert code == cli.EXIT_USAGE and "phase 2" in text and "none of those tickers can run" in capsys.readouterr().err
+
+
+def test_run_with_a_skipped_foreign_filer_exits_incomplete(env, tmp_path):
+    env()
+    edgar = FakeEdgar(
+        {10: TWO[10], 13: [make_filing("0000000013-26-000001", "6-K", "", cik=13)]}, {"PRGS": 10, "SPOT": 13}
+    )
+    code, text = run(
+        ["run", "--tickers", "PRGS,SPOT", "--runs", "1", "--no-diff"],
+        run_deps(edgar, RoutingFake(briefs={"PRGS": BRIEF_REPLY})),
+        tmp_path,
+    )
+    assert code == cli.EXIT_INCOMPLETE and "problem: SPOT filings: skipped: foreign filers" in text
+
+
+def test_run_needs_at_least_one_ticker(env, tmp_path, capsys):
+    env()
+    code, _ = run(["run", "--tickers", " , "], run_deps(FakeEdgar(TWO, {}), RoutingFake()), tmp_path)
+    assert code == cli.EXIT_USAGE and "at least one ticker" in capsys.readouterr().err

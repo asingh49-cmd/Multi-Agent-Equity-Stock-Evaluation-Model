@@ -209,3 +209,59 @@ def test_a_reply_that_fails_to_parse_is_still_billed_to_the_budget():
     except LLMOutputError:
         pass
     assert guard.spent_usd > 0 and guard.calls == 1 and client.log[0].output_tokens == 8_000
+
+
+def test_a_reservation_stops_a_second_parallel_call_that_would_pass_the_cap():
+    from equity_agents.pricing import BudgetExceeded, BudgetGuard
+
+    g = BudgetGuard(0.01, today=date(2026, 12, 23))
+    worst = g.check("gemini-3.8-flash", 1000, 1500, reserve=True)  # about $0.0064 held
+    with pytest.raises(BudgetExceeded, match="in flight"):
+        g.check("gemini-3.8-flash", 1000, 1500, reserve=True)
+    g.release(worst)
+    g.check("gemini-3.8-flash", 1000, 1500, reserve=True)  # fits again once the first call settled
+
+
+def test_a_failed_call_releases_its_reservation():
+    from equity_agents.llm import BudgetedClient, LLMUnavailable
+    from equity_agents.pricing import BudgetGuard
+
+    class Down:
+        def generate_json(self, **kw):
+            raise LLMUnavailable("503")
+
+    g = BudgetGuard(1.0, today=date(2026, 12, 23))
+    client = BudgetedClient(Down(), g)
+    with pytest.raises(LLMUnavailable):
+        client.generate_json(model="gemini-3.8-flash", system="s", prompt="p", schema={})
+    assert g._reserved == 0.0 and g.calls == 0 and g.spent_usd == 0.0
+
+
+def test_parallel_calls_never_overspend_the_cap():
+    import threading
+
+    from equity_agents.llm import BudgetedClient, LLMResult, Usage
+    from equity_agents.pricing import BudgetExceeded, BudgetGuard
+
+    class Slow:
+        def generate_json(self, **kw):
+            import time
+
+            time.sleep(0.01)
+            return LLMResult(data={}, text="{}", usage=Usage(1000, 1000), model=kw["model"])
+
+    g = BudgetGuard(0.03, today=date(2026, 12, 23))
+    client = BudgetedClient(Slow(), g)
+    done, refused = [], []
+
+    def work():
+        try:
+            client.generate_json(model="gemini-3.8-flash", system="s", prompt="p", schema={}, max_output_tokens=2000)
+            done.append(1)
+        except BudgetExceeded:
+            refused.append(1)
+
+    threads = [threading.Thread(target=work) for _ in range(12)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert refused and g.spent_usd <= g.cap_usd and g._reserved == 0.0 and len(done) + len(refused) == 12

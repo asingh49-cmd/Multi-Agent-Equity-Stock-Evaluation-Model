@@ -19,6 +19,7 @@ from equity_agents.llm import LLMClient
 PROMPT_PATH = Path(__file__).parent / "prompts" / "faithfulness_judge.md"
 VERDICTS = ["supported", "partial", "unsupported"]
 CONTEXT_RADIUS = 700  # characters of filing text kept on each side of the quote
+MAX_OUTPUT_TOKENS = 16_384  # judge replies include thinking tokens; the limit must leave room for both
 CHUNK = 20  # claims per judge call, so long briefs do not make one oversized prompt
 
 JUDGE_SCHEMA: dict[str, Any] = {
@@ -70,7 +71,9 @@ def _judge_items(client: LLMClient, model: str, items: list[dict]) -> dict[int, 
     for start in range(0, len(items), CHUNK):
         chunk = items[start : start + CHUNK]
         prompt = "ITEMS TO JUDGE:\n" + json.dumps(chunk, indent=1, ensure_ascii=False)
-        res = client.generate_json(model=model, system=system, prompt=prompt, schema=JUDGE_SCHEMA)
+        res = client.generate_json(
+            model=model, system=system, prompt=prompt, schema=JUDGE_SCHEMA, max_output_tokens=MAX_OUTPUT_TOKENS
+        )
         valid = {item["index"] for item in chunk}
         for v in res.data.get("verdicts", []):
             idx = v.get("index")
@@ -79,9 +82,7 @@ def _judge_items(client: LLMClient, model: str, items: list[dict]) -> dict[int, 
     return results
 
 
-def judge_claims(
-    client: LLMClient, model: str, claims: list[tuple[int, Claim]], text: str
-) -> dict[int, dict]:
+def judge_claims(client: LLMClient, model: str, claims: list[tuple[int, Claim]], text: str) -> dict[int, dict]:
     """Verdict per claim index. Only sourced claims are judged."""
     sourced = [(i, c) for i, c in claims if c.kind == SOURCED and c.quote.strip()]
     return _judge_items(client, model, build_items(sourced, text))

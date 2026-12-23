@@ -260,7 +260,9 @@ def test_a_claim_rejected_in_one_run_does_not_poison_the_merged_good_one():
 
 
 def test_budget_exhausted_on_the_second_run_keeps_the_first_runs_claims():
-    guard = BudgetGuard(0.033, today=datetime(2026, 12, 22).date())
+    # A call reserves its worst case (16,384 output tokens, about $0.0627 here) and settles at its actual cost
+    # ($0.0045). The cap fits one call's worst case but not a second call's on top of the first call's actual spend.
+    guard = BudgetGuard(0.065, today=datetime(2026, 12, 22).date())
     models = Models("gemini-4-carbon", "gemini-3.8-flash", "gemini-3.5-flash-lite")
     client = BudgetedClient(FakeClient([reply([GOOD]), reply([GOOD])], usage=Usage(1000, 1000)), guard)
     brief = build_filings_graph(client, models, n_runs=2).invoke(state())["brief"]

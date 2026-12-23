@@ -33,6 +33,7 @@ from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
 ITEM_DIRECTIONS = ["raised", "lowered", "maintained", "introduced", "withdrawn"]
+MAX_OUTPUT_TOKENS = 16_384  # thinking tokens count toward this; 8,192 was cut off mid-reply on a Netflix release
 MAX_TEXT_CHARS = 150_000  # a press release is far below this; guards against a full 10-K sent by mistake
 
 BRIEF_SCHEMA: dict[str, Any] = {
@@ -161,7 +162,13 @@ def build_filings_graph(
         stopped = False
         for _ in range(n_runs):
             try:
-                res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+                res = client.generate_json(
+                    model=models.subagent,
+                    system=system,
+                    prompt=prompt,
+                    schema=BRIEF_SCHEMA,
+                    max_output_tokens=MAX_OUTPUT_TOKENS,
+                )
             except BudgetExceeded as exc:
                 errors.append(f"budget: {exc}")
                 stopped = True
@@ -210,12 +217,20 @@ def build_filings_graph(
         prompt = (
             "These headline table rows from the filing are not yet covered by any claim. For each row, return one "
             "sourced claim whose quote is the whole row copied exactly (including the ' | ' separators). Read the "
-            "header and units from the surrounding text, and state what each figure is (current period, prior period, "
-            "year earlier, percent change) only as the row and header show it. Skip a row only if it states nothing "
+            "header and units from the surrounding text, and say what each figure is (current period, prior period, "
+            "year earlier, percent change) in words such as 'for the quarter' or 'for the fiscal year'. Do not write a "
+            "year, a date or a quarter number in the claim unless it appears in the row you quote: the period is "
+            "usually in the header, which is not part of the quote. Skip a row only if it states nothing "
             f"useful.\n\n{blocks}"
         )
         try:
-            res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+            res = client.generate_json(
+                model=models.subagent,
+                system=system,
+                prompt=prompt,
+                schema=BRIEF_SCHEMA,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+            )
         except BudgetExceeded as exc:
             errors = [*state.get("errors", []), f"budget: {exc}"]
             return {"coverage_done": True, "stopped_on_budget": True, "errors": errors, "coverage_info": info}
@@ -245,7 +260,13 @@ def build_filings_graph(
             f"FAILED CLAIMS:\n{json.dumps(problems, indent=2)}\n\nFILING TEXT:\n{state['text']}"
         )
         try:
-            res = client.generate_json(model=models.subagent, system=system, prompt=prompt, schema=BRIEF_SCHEMA)
+            res = client.generate_json(
+                model=models.subagent,
+                system=system,
+                prompt=prompt,
+                schema=BRIEF_SCHEMA,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+            )
         except BudgetExceeded as exc:
             errors = [*state.get("errors", []), f"budget: {exc}"]
             return {"repair_done": True, "stopped_on_budget": True, "errors": errors}
@@ -256,8 +277,7 @@ def build_filings_graph(
         kept = [original[e["index"]] for e in state["verified"]]
         merged = kept + [{**c, "seen_in": 1} for c in res.data.get("claims", [])]
         first = [
-            {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]}
-            for r in state["rejected"]
+            {"claim": r["claim"].claim, "quote": r["claim"].quote, "problems": r["problems"]} for r in state["rejected"]
         ]
         return {
             "raw_claims": merged,

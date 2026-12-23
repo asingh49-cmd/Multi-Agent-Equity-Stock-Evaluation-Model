@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from equity_agents.citations import SOURCED, Claim, normalize_whitespace, numbers_in
+from equity_agents.citations import SOURCED, Claim, normalize_whitespace, numbers_in, ordered_numbers
 
 MAX_ROWS = 12  # cap on rows requested in one call, so a wide table cannot make an unbounded prompt
 MAX_DOC_CHARS = 80_000  # earnings releases only; a 10-Q statement table has many rows that are not headlines
@@ -45,12 +45,8 @@ def _covers(claim: Claim, row: str) -> bool:
     if len(q) >= MIN_QUOTE_CHARS and (q in r or r in q):
         return True
     # A quote that carries the row's leading figures also covers it, even if the label is trimmed.
-    figures = [n for n in dict.fromkeys(_ordered_numbers(row)) if len(n) >= 3][:3]
+    figures = [n for n in dict.fromkeys(ordered_numbers(row)) if len(n) >= 3][:3]
     return bool(figures) and all(f in numbers_in(claim.quote) for f in figures)
-
-
-def _ordered_numbers(row: str) -> list[str]:
-    return [m.replace(",", "") for m in re.findall(r"(?<![A-Za-z\d])\d[\d,]*(?:\.\d+)?", row)]
 
 
 def uncovered_rows(text: str, claims: list[Claim]) -> list[str]:

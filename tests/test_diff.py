@@ -258,8 +258,9 @@ def many_changes(n):
     """A state whose new filing adds n distinct paragraphs, so the code finds n added changes."""
     words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike".split()
     paras = [
-        f"Risk {words[i]} {words[(i + 3) % 13]} {words[(i + 5) % 13]}: the company could face {words[(i + 7) % 13]} "
-        f"{words[(i + 9) % 13]} exposure number {i} that is not described anywhere else in this filing at all."
+        f"Risk {words[i % 13]} {words[(i + 3) % 13]} {words[(i + 5) % 13]}: the company could face "
+        f"{words[(i + 7) % 13]} {words[(i + 9) % 13]} exposure number {i} that is not described anywhere else in this "
+        "filing at all."
         for i in range(n)
     ]
     return state(old_paras=(P_KEEP,), new_paras=(P_KEEP, *paras))
@@ -374,3 +375,11 @@ def test_no_judge_means_no_flag_and_no_extra_call():
 def test_a_judge_outage_keeps_every_claim():
     brief, _ = run_judged([{"claims": [ADDED], "skipped": []}, LLMUnavailable("503")])
     assert len(brief["claims"]) == 1 and brief["faithfulness"]["status"].startswith("failed")
+
+
+def test_up_to_sixty_changes_are_sent_in_batches_and_the_rest_are_listed_as_undescribed():
+    from equity_agents.diffbrief import MAX_CHANGES_SENT
+
+    brief, fake = run([{"claims": [], "skipped": []}] * 10, many_changes(MAX_CHANGES_SENT + 3))
+    assert MAX_CHANGES_SENT == 60 and len(fake.calls) == 10 and brief["changes_sent_to_model"] == 60
+    assert brief["accounting"]["total"] == 63 and brief["accounting"]["undescribed"] == 63

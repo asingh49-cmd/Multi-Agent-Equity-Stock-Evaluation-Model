@@ -64,12 +64,20 @@ python -m equity_agents brief --ticker PRGS [--accession 0000876167-26-000145] [
                               [--runs 2] [--cap 1.50] [--out brief.json] [--trace]
 python -m equity_agents diff  --ticker NFLX [--new ACC --old ACC] [--judge | --judge-bulk]
                               [--cap 1.50] [--out diff.json] [--trace]
+python -m equity_agents run   --tickers PRGS,NFLX [--judge | --judge-bulk] [--runs 2] [--no-diff]
+                              [--cap 2] [--out report.json] [--trace]
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
   `--accession`. Two runs are merged by default, and a claim seen in only one is marked as such.
 - `diff` compares the risk factors of the two latest 10-Ks. Code finds every changed paragraph; the model describes them.
   A 10-Q is not used because it points back to the 10-K.
+- `run` is the whole LangGraph pipeline (SPEC.md section 4) over several tickers at once, in parallel, under one cost cap.
+  For each ticker the filings agent writes the brief for the latest results 8-K and describes the risk-factor changes
+  between the two latest 10-Ks; the report adds point-in-time features built from those. **Only the filings agent is
+  real.** The alt-data agent, the score and the reconcile step are stubs, and the report lists them as such: nothing is
+  scored or ranked yet. Names outside the v1 universe, phase-2 names, and foreign filers (no automatic results-filing
+  marker) are listed as not run, and a run that skips or fails anything exits 3.
 - `--judge` adds the faithfulness flag: a second model checks each claim against its quote and marks doubtful ones
   `REVIEW`. It is a flag, never a gate. The code verifier (the quote exists, its numbers match) is the only hard gate.
 - Every run prints its cost against the cap, notes any model whose price is not confirmed, and notes any call the API

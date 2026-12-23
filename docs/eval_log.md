@@ -282,3 +282,52 @@ at the 3.5 rate.
 **Not covered.** The CLI is tested offline with a fake EDGAR and fake model client, and live on Progress (a judged brief)
 and Netflix (a judged diff). A foreign filer has no "latest results" marker, so `brief` needs `--accession` for them; that
 path was not run live through the CLI. The GUI idea is not built: the dashboard (SPEC section 8) is the intended place.
+
+## 2026-12-23: the LangGraph run graph, and what running it live exposed
+
+**What was added.** `python -m equity_agents run --tickers A,B` runs one LangGraph `StateGraph`: plan, a parallel fan-out
+per ticker (`Send`) to the filings agent and the alt-data agent, join, a conditional edge that stops on budget, feature
+store, score, reconcile, emit. The filings agent is real (latest results 8-K brief plus the risk-factor diff between the
+two latest 10-Ks). The plan node (code only), the alt-data agent, the score and the reconcile step are stubs, and every
+report lists them; the score returns no scores and no ranking. Features carry the filing's public time, fetch time and
+whether a model helped produce them (model-derived features are not backtest-eligible), and a point-in-time guard rejects
+any feature not public, or not yet fetched, at the cutoff.
+
+**Bugs the offline tests found while building it.**
+- A live run's `as_of` defaulted to the moment the run started, but filings are fetched during the run, so the guard
+  rejected every feature as "fetched after as_of". A live run now takes the cutoff when features are built; an explicit
+  `as_of` (a backtest) stays strict. The report records both.
+- The budget guard's check and record were not atomic, so parallel branches could each pass the check and together pass
+  the cap. The guard now has a lock and `BudgetedClient` reserves each call's worst case until the call settles.
+
+**What the first live run (PRGS, NFLX, SPOT, COST; $0.39, 21 calls, 2 min 52 s) exposed.**
+- Netflix showed 11 claims rejected. Ten were claims like "revenue was $11,510 million in Q3'25": the number check read the
+  `25` in `Q3'25` as a figure, and it is not in the quoted table row because the period labels sit in the header row.
+  `Q4` and `FY27` were already treated as labels; `Q3'25` is the same kind of label, so a two-digit year after an
+  apostrophe is now ignored too. **This loosens the hard gate:** which period a table column belongs to is no longer
+  checked by code for that form, and rests on the judge. The eleventh rejection was correct and is kept: a claim naming
+  "September 30, 2026" when only the data row was quoted. Full dates stay checked.
+- With the rule changed, Netflix's brief re-ran with 13 verified, 0 rejected, and the judge flagged 2 claims. Both flags
+  were real: "the quarterly financial statements are unaudited" generalized one statement's heading, and a claim attributed
+  "0.2% below the mid-point of the prior range" to ad revenue when the filing says it about total revenue. Neither is
+  visible to the code verifier. This is the clearest live case so far for keeping the judge.
+- A second live run (PRGS, NFLX, $0.41) showed Progress with 5 claims rejected. The saved report shows the coverage
+  step requested 5 table rows and added 5 claims, and the 5 rejected claims quote exactly those 5 rows: every claim the
+  coverage step added was thrown away. Its prompt told the model to say which period each figure was, and the model wrote
+  the date from the table header ("for FY 2026", "ending November 30, 2026"), which is not in the quoted row. Coverage
+  runs once and its claims get no repair, so the step meant to rescue headline rows was discarding them. The coverage
+  prompt and the brief prompt now say to write "for the fiscal year" or "for the quarter" unless the date is in the quote.
+  (An earlier CLI run of the same filing had 0 rejected, so the model does not always write the date: the failure is
+  intermittent, which is why one clean run did not show it.)
+- A Netflix brief call was cut off at 8,192 output tokens (thinking tokens count toward the limit), the same failure the
+  diff call had. The brief, repair, coverage and judge calls now allow 16,384.
+- Progress's 10-K diff had 41 changes and only 30 were ever offered to the model. The cap is now 60 (ten batches); a diff
+  with more lists the rest as undescribed.
+
+**After those fixes** (`evals/run_brief.py`, 3 repeats): 10 of 10 gold facts in all three, 0 rejected claims in all three,
+$0.16 for the three. The prompt change was checked against recall before it was kept.
+
+**Not covered.** Two tickers live. The foreign-filer path through `run` is a skip, not a run. The fan-out has been
+exercised with two or three tickers; its behavior with eleven (EDGAR rate, thread count, cost) has not been measured. The
+`gemini-3.5-flash` judge is routed to `gemini-3.6-flash` and its price is unconfirmed, so every judged run's cost is an
+estimate.
