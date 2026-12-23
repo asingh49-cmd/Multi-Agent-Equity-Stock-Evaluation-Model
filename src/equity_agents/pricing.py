@@ -37,16 +37,17 @@ PRICES: dict[str, list[tuple[date, Rate]]] = {
     "gemini-helium": [(date(2000, 1, 1), Rate(1.50, 7.50))],
 }
 
-# Models whose rate below is a placeholder, NOT Google's price. gemini-3.5-flash is on the API's model list but not on
-# Google's pricing page (2026-12-22), so it is priced at the highest known rate (gemini-4-carbon). The budget cap can
-# then only overstate spend, never undercount it. Replace the entry with the real rate and remove it from this set once
-# the real price is known.
-ASSUMED_PRICE_MODELS = frozenset({"gemini-3.5-flash"})
-PRICES["gemini-3.5-flash"] = [(date(2000, 1, 1), Rate(4.00, 20.00))]
+# Models whose rate below is NOT confirmed by Google's pricing page. gemini-3.5-flash is on the API's model list but not
+# on the page (2026-12-22). The user supplied $1.50 in / $9.00 out on 2026-12-23 and said the model is deprecated, so
+# requests may be served by gemini-3.6-flash or gemini-3.7-flash, whose prices are not on file. The rate is therefore
+# an estimate, not a bill: spans and briefs flag it, and each call records which model the API says served it.
+# Remove the model from this set once the rate is confirmed against the billing dashboard.
+UNVERIFIED_PRICE_MODELS = frozenset({"gemini-3.5-flash"})
+PRICES["gemini-3.5-flash"] = [(date(2000, 1, 1), Rate(1.50, 9.00))]
 
 
-def price_is_assumed(model: str) -> bool:
-    return model in ASSUMED_PRICE_MODELS
+def price_is_unverified(model: str) -> bool:
+    return model in UNVERIFIED_PRICE_MODELS
 
 
 class UnknownModelPrice(KeyError):

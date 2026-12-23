@@ -63,23 +63,55 @@ def build_items(claims: list[tuple[int, Claim]], text: str) -> list[dict]:
     ]
 
 
-def judge_claims(
-    client: LLMClient, model: str, claims: list[tuple[int, Claim]], text: str
-) -> dict[int, dict]:
-    """Verdict per claim index. Only sourced claims are judged; a claim the judge skips is simply absent."""
-    sourced = [(i, c) for i, c in claims if c.kind == SOURCED and c.quote.strip()]
+def _judge_items(client: LLMClient, model: str, items: list[dict]) -> dict[int, dict]:
+    """Run the judge over items in chunks. A claim the judge skips is simply absent from the result."""
     results: dict[int, dict] = {}
     system = prompt_text()
-    for start in range(0, len(sourced), CHUNK):
-        chunk = sourced[start : start + CHUNK]
-        prompt = "ITEMS TO JUDGE:\n" + json.dumps(build_items(chunk, text), indent=1, ensure_ascii=False)
+    for start in range(0, len(items), CHUNK):
+        chunk = items[start : start + CHUNK]
+        prompt = "ITEMS TO JUDGE:\n" + json.dumps(chunk, indent=1, ensure_ascii=False)
         res = client.generate_json(model=model, system=system, prompt=prompt, schema=JUDGE_SCHEMA)
-        valid = {i for i, _ in chunk}
+        valid = {item["index"] for item in chunk}
         for v in res.data.get("verdicts", []):
             idx = v.get("index")
             if idx in valid and v.get("verdict") in VERDICTS:
                 results[idx] = {"verdict": v["verdict"], "reason": str(v.get("reason") or "")}
     return results
+
+
+def judge_claims(
+    client: LLMClient, model: str, claims: list[tuple[int, Claim]], text: str
+) -> dict[int, dict]:
+    """Verdict per claim index. Only sourced claims are judged."""
+    sourced = [(i, c) for i, c in claims if c.kind == SOURCED and c.quote.strip()]
+    return _judge_items(client, model, build_items(sourced, text))
+
+
+def build_diff_items(entries: list[tuple[int, dict]], new_text: str, old_text: str) -> list[dict]:
+    """Items for risk-factor diff claims. ``entries`` are (index, claim record); the quote's context comes from the
+    filing the claim cites, and a modified claim also carries the old quote with context from the old filing."""
+    items = []
+    for i, rec in entries:
+        cited = old_text if rec.get("cites") == "old" else new_text
+        item = {
+            "index": i,
+            "kind": "change between two annual reports",
+            "change": rec["change"],
+            "claim": rec["claim"],
+            "quote": rec["quote"],
+            "context": excerpt(cited, rec["quote"]),
+        }
+        if rec.get("old_quote"):
+            item["old_quote"] = rec["old_quote"]
+            item["old_context"] = excerpt(old_text, rec["old_quote"])
+        items.append(item)
+    return items
+
+
+def judge_diff_claims(
+    client: LLMClient, model: str, entries: list[tuple[int, dict]], new_text: str, old_text: str
+) -> dict[int, dict]:
+    return _judge_items(client, model, build_diff_items(entries, new_text, old_text))
 
 
 def summarize(results: dict[int, dict], n_judged_claims: int) -> dict:

@@ -207,9 +207,55 @@ unsupported.
   first diff of 10 added, 23 modified, 8 removed (fragments counted as changes). Rebuilding paragraphs gave 5, 12, 1.
 
 **What is not covered.**
-- The model described 5 of 18 changes. Some of the 13 others are cosmetic, but at least two WBD paragraphs (effect on
-  financial results, integration risk) are substantive. The brief now lists every change no claim quotes from
-  (`undescribed`), so nothing is hidden, but they are not summarized.
-- Diff claims are not run through the faithfulness judge. A modified-paragraph claim says what is new, and the judge sees
-  only one filing, so that needs a version that compares both quotes.
+- The model described 5 of 18 changes. The brief lists every change no claim quotes from (`undescribed`), so nothing is
+  hidden. This was addressed on 2026-12-23 (see the last section).
+- Diff claims were not run through the faithfulness judge. Also addressed on 2026-12-23.
 - One filing pair, one company. Extraction depends on heading layout and has not been tried on other issuers' 10-Ks.
+
+## 2026-12-23: describing more of the changes, the diff judge, and two accounting bugs
+
+**Problem.** The first diff run described 5 of Netflix's 18 changed paragraphs and listed the other 13 as undescribed.
+
+**What changed.**
+- The changes are sent in batches of 6 (numbered across batches) instead of one call. For a modified paragraph, code now
+  adds the exact words removed and added (`word_delta`), so the model describes a visible delta instead of comparing two
+  long paragraphs by eye.
+- The model must account for every change shown: put its number in a claim, or list it under `skipped` with a reason
+  (`wording_only`, `minor_detail`, `covered_by_another_claim`). Skips are the model's own judgment, are not checked by
+  code, and are shown in the brief with their reason. Whether a change is described is decided by code (a verified quote
+  that overlaps the paragraph), not by the model's numbers.
+- Thinking level `low` for the diff call. A batch whose reply does not parse is retried once as two halves.
+- Diff claims now go through the faithfulness judge. A modified claim carries both quotes and both contexts.
+
+**Result (Netflix FY2025 vs FY2024 10-K, three runs of the final setup).** 17, 17 and 16 of 18 changes described, 0
+truncated replies, 17, 16 and 16 claims judged `supported` and none flagged, $0.055 to $0.062 per run, judge included. The
+two to three left over each run were claims the verifier rejected because a quote was not verbatim (1, 1 and 2 per run),
+so those changes stay listed as undescribed. There is no repair pass for diff claims yet.
+
+**What the first attempts showed.** The first batched run, with the model's default thinking, lost a whole batch: the reply
+was cut off at 12,000 output tokens after about 2,000 visible characters, because thinking tokens count toward the limit
+(11 described, $0.10). Setting `thinking_level=low` and adding the split-and-retry fixed it in the three runs above.
+Grouping several paragraphs into one claim also let claims state things their single quote did not show.
+
+**A correction to my own check.** I first concluded that a grouped claim's phrase "divert management attention" was not
+in the filing, after searching for "divert". That was wrong: the filing says "diversion of management's attention", in the
+WBD integration paragraph. The claim was true to the filing but not to its own quote, which is the gap the judge is for.
+The prompt now asks for one claim per change, with every statement supported by that claim's own quote.
+
+**The judge on diff claims.** Planted-flaw check: 4 real claims left alone and 4 altered (an invented cause, an invented
+consequence, and two reversed directions). `gemini-3.5-flash` flagged 4 of 4 (2 `partial`, 2 `unsupported`) and raised 0
+false alarms. These are easy flaws I wrote myself, on one filing: a sanity check, not a recall measurement.
+
+**Two accounting bugs found on the way.**
+- A reply that failed to parse was billed by Google but recorded as $0.0000 by the budget guard, so the cap could not see
+  it. The error now carries the usage and the budget wrapper records it.
+- `finish_reason` is read, so a reply cut off at the token limit says so instead of reporting a bare JSON error.
+
+**Model id and price.** `gemini-3.5-flash` is priced at the $1.50 in / $9.00 out the user gave on 2026-12-23. That is not
+on Google's pricing page, and the user said the model is deprecated and requests may be routed to `gemini-3.6-flash` or
+`gemini-3.7-flash`, whose prices are not on file. Each call now records the model the API says answered
+(`llm.served_model`, and `llm.served_model_differs` when it is a different model). In every call so far the API reported
+the id we asked for. The price stays flagged `price_unverified` until it is checked against the billing dashboard.
+
+**Not covered.** One filing pair, one company. The skip reasons are unchecked model judgments. Whether the claim says
+what changed correctly for a *modified* paragraph rests on the judge and on my reading of 3 runs.

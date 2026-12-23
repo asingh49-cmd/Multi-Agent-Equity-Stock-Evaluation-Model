@@ -28,7 +28,7 @@ from equity_agents.coverage import uncovered_rows
 from equity_agents.faithfulness import excerpt, judge_claims, needs_review, summarize
 from equity_agents.llm import JudgeModels, LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.merge import merge_claims, merge_guidance
-from equity_agents.pricing import BudgetExceeded, UnknownModelPrice, price_is_assumed
+from equity_agents.pricing import BudgetExceeded, UnknownModelPrice, price_is_unverified
 from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "filing_brief.md"
@@ -287,7 +287,7 @@ def build_filings_graph(
             "faithfulness_info": {
                 "status": "ok",
                 "model": model,
-                "cost_is_upper_bound": price_is_assumed(model),
+                "price_unverified": price_is_unverified(model),
                 **summarize(results, len(entries)),
             },
         }

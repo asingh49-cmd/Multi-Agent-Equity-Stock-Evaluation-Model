@@ -190,3 +190,22 @@ def test_a_6k_without_an_exhibit_falls_back_to_the_primary_document():
 def test_line_breaks_inside_a_cell_do_not_split_the_row():
     html = "<table><tr><td>Revenue</td><td>Quarterly\n   Results\nYTD</td><td>104,615,483</td></tr></table>"
     assert "Revenue | Quarterly Results YTD | 104,615,483" in html_to_text(html)
+
+
+def test_a_reply_that_fails_to_parse_is_still_billed_to_the_budget():
+    from datetime import date
+
+    from equity_agents.llm import BudgetedClient, LLMOutputError, Usage
+    from equity_agents.pricing import BudgetGuard
+
+    class Truncated:
+        def generate_json(self, **kw):
+            raise LLMOutputError("cut off", Usage(10_000, 8_000))
+
+    guard = BudgetGuard(5.0, today=date(2026, 12, 23))
+    client = BudgetedClient(Truncated(), guard)
+    try:
+        client.generate_json(model="gemini-3.8-flash", system="s", prompt="p", schema={})
+    except LLMOutputError:
+        pass
+    assert guard.spent_usd > 0 and guard.calls == 1 and client.log[0].output_tokens == 8_000

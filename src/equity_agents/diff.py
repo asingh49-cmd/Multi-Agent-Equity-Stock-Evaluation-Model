@@ -101,6 +101,40 @@ class RiskDiff:
         }
 
 
+MAX_DELTA_CHARS = 600  # per side, so one rewritten paragraph cannot flood a prompt
+
+
+_TOKEN = re.compile(r"[A-Za-z0-9$%\u2019']+(?:[.,][0-9]+)*|[^\sA-Za-z0-9]")
+
+
+def word_delta(old: str, new: str) -> tuple[list[str], list[str]]:
+    """The runs removed from ``old`` and added in ``new``, in order, each shown as the original text. Punctuation is a
+    token of its own, so a comma next to a word is not reported as that word changing. Code computes this so a model
+    describes a visible delta instead of comparing two long paragraphs by eye."""
+    a_text, b_text = normalize_whitespace(old), normalize_whitespace(new)
+    a_tok, b_tok = list(_TOKEN.finditer(a_text)), list(_TOKEN.finditer(b_text))
+    a_key, b_key = [m.group() for m in a_tok], [m.group() for m in b_tok]
+    removed: list[str] = []
+    added: list[str] = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a_key, b_key, autojunk=False).get_opcodes():
+        if op in ("delete", "replace"):
+            removed.append(a_text[a_tok[i1].start() : a_tok[i2 - 1].end()])
+        if op in ("insert", "replace"):
+            added.append(b_text[b_tok[j1].start() : b_tok[j2 - 1].end()])
+    return _clip(removed), _clip(added)
+
+
+def _clip(runs: list[str]) -> list[str]:
+    out, used = [], 0
+    for r in runs:
+        if used + len(r) > MAX_DELTA_CHARS:
+            out.append(r[: max(0, MAX_DELTA_CHARS - used)] + "...")
+            break
+        out.append(r)
+        used += len(r)
+    return out
+
+
 def _best_match(p: str, others: list[str], toks: list[set[str]]) -> tuple[int, float]:
     """Index and similarity of the most similar paragraph in ``others``. Prefilter by shared words, then compare."""
     mine = _tokens(p)

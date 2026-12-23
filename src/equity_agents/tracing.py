@@ -20,7 +20,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from equity_agents.llm import LLMClient, LLMResult
-from equity_agents.pricing import UnknownModelPrice, cost_usd, price_is_assumed
+from equity_agents.pricing import UnknownModelPrice, cost_usd, price_is_unverified
 
 TRACER_NAME = "equity_agents"
 CONTENT_LIMIT = 4000
@@ -52,6 +52,11 @@ def setup_tracing(project_name: str = "equity-agents", endpoint: str | None = No
     return register(project_name=project_name, endpoint=target, batch=False, auto_instrument=False, verbose=False)
 
 
+def _same_model(asked: str, served: str) -> bool:
+    """The API may report a dated or versioned id (``gemini-x-001``); that is still the model we asked for."""
+    return served == asked or served.startswith(asked + "-")
+
+
 class TracedClient:
     """Wraps any ``LLMClient`` and records one LLM span per call. Put it outside the budget wrapper so a refused call
     is recorded as an error span too."""
@@ -60,19 +65,32 @@ class TracedClient:
         self.inner = inner
 
     def generate_json(
-        self, *, model: str, system: str, prompt: str, schema: dict, max_output_tokens: int = 8192
+        self,
+        *,
+        model: str,
+        system: str,
+        prompt: str,
+        schema: dict,
+        max_output_tokens: int = 8192,
+        thinking: str | None = None,
     ) -> LLMResult:
         with tracer().start_as_current_span("llm.generate_json") as span:
             span.set_attribute(SPAN_KIND, "LLM")
             span.set_attribute("llm.model_name", model)
             span.set_attribute("llm.provider", "google")
             span.set_attribute("llm.max_output_tokens", max_output_tokens)
+            span.set_attribute("llm.thinking_level", thinking or "default")
             if content_enabled():
                 span.set_attribute("input.value", _clip(prompt))
                 span.set_attribute("llm.system", _clip(system, 1000))
             try:
                 result = self.inner.generate_json(
-                    model=model, system=system, prompt=prompt, schema=schema, max_output_tokens=max_output_tokens
+                    model=model,
+                    system=system,
+                    prompt=prompt,
+                    schema=schema,
+                    max_output_tokens=max_output_tokens,
+                    thinking=thinking,
                 )
             except Exception as exc:
                 span.record_exception(exc)
@@ -82,9 +100,12 @@ class TracedClient:
             span.set_attribute("llm.token_count.prompt", u.input_tokens)
             span.set_attribute("llm.token_count.completion", u.output_tokens)
             span.set_attribute("llm.token_count.total", u.input_tokens + u.output_tokens)
+            if result.served_model:
+                span.set_attribute("llm.served_model", result.served_model)
+                span.set_attribute("llm.served_model_differs", not _same_model(model, result.served_model))
             try:
                 span.set_attribute("llm.cost_usd", cost_usd(model, u.input_tokens, u.output_tokens))
-                span.set_attribute("llm.cost_is_upper_bound", price_is_assumed(model))
+                span.set_attribute("llm.price_unverified", price_is_unverified(model))
             except UnknownModelPrice:
                 pass
             if content_enabled():

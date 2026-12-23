@@ -230,3 +230,147 @@ def test_changes_no_claim_quotes_from_are_listed_as_undescribed():
 def test_a_removed_change_is_covered_by_a_quote_from_the_old_filing():
     brief, _ = run([{"claims": [ADDED, MODIFIED, REMOVED]}])
     assert brief["undescribed"] == []
+
+
+# --- batching, word delta and accounting --------------------------------------------------------------------
+
+
+def test_word_delta_lists_the_words_removed_and_added():
+    from equity_agents.diff import word_delta
+
+    removed, added = word_delta(
+        "Growth may slow, and we expect pressure.", "Growth may slow materially, and we expect pressure."
+    )
+    assert removed == [] and added == ["materially"]
+    removed, added = word_delta("a fee of $5.8 billion applies", "a fee of $6.1 billion applies")
+    assert removed == ["$5.8"] and added == ["$6.1"]
+    removed, added = word_delta("the Netflix board is classified", "the Netflix board is not classified")
+    assert added == ["not"]
+
+
+def test_a_modified_change_is_shown_to_the_model_with_its_word_delta():
+    brief, fake = run([{"claims": [ADDED, MODIFIED, REMOVED], "skipped": []}])
+    prompt = fake.calls[0]["prompt"]
+    assert "WORDS ADDED:" in prompt and "WORDS REMOVED:" in prompt
+
+
+def many_changes(n):
+    """A state whose new filing adds n distinct paragraphs, so the code finds n added changes."""
+    words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike".split()
+    paras = [
+        f"Risk {words[i]} {words[(i + 3) % 13]} {words[(i + 5) % 13]}: the company could face {words[(i + 7) % 13]} "
+        f"{words[(i + 9) % 13]} exposure number {i} that is not described anywhere else in this filing at all."
+        for i in range(n)
+    ]
+    return state(old_paras=(P_KEEP,), new_paras=(P_KEEP, *paras))
+
+
+def test_changes_are_sent_in_batches_with_unique_numbers():
+    from equity_agents.diffbrief import BATCH_SIZE
+
+    st = many_changes(13)
+    brief, fake = run([{"claims": [], "skipped": []}] * 3, st)
+    assert BATCH_SIZE == 6 and len(fake.calls) == 3
+    assert "CHANGE 1 " in fake.calls[0]["prompt"] and "CHANGE 7 " in fake.calls[1]["prompt"]
+    assert "CHANGE 13 " in fake.calls[2]["prompt"] and "CHANGE 7 " not in fake.calls[0]["prompt"]
+
+
+def test_a_batch_that_fails_is_retried_as_two_halves_and_other_batches_are_kept():
+    st = many_changes(13)
+    paras = state_paras(st)
+    good = {**ADDED, "quote": paras[0][:60], "claim": "A new risk was added.", "changes": [1]}
+    half = {**ADDED, "quote": paras[7][:60], "claim": "Another risk was added.", "changes": [8]}
+    empty = {"claims": [], "skipped": []}
+    # batch 1 ok; batch 2 (changes 7-12) fails, then its two halves (7-9, 10-12) succeed; batch 3 ok
+    replies = [{"claims": [good], "skipped": []}, "BAD_JSON", {"claims": [half], "skipped": []}, empty, empty]
+    brief, fake = run(replies, st)
+    assert len(fake.calls) == 5 and len(brief["claims"]) == 2
+    assert any("changes 7-12" in e for e in brief["errors"])
+    assert "changes 7 to 9" in fake.calls[2]["prompt"] and "changes 10 to 12" in fake.calls[3]["prompt"]
+
+
+def test_a_half_that_fails_again_is_not_split_further():
+    st = many_changes(6)
+    brief, fake = run(["BAD_JSON", "BAD_JSON", {"claims": [], "skipped": []}], st)
+    assert len(fake.calls) == 3 and len(brief["errors"]) == 2
+
+
+def test_the_summary_call_uses_the_thinking_level_and_a_generous_output_limit():
+    _, fake = run([{"claims": [ADDED], "skipped": []}])
+    assert fake.calls[0]["thinking"] == "low"
+
+
+def state_paras(st):
+    from equity_agents.diff import diff_risk_factors, extract_risk_factors
+
+    d = diff_risk_factors(extract_risk_factors(st["old"]["text"]), extract_risk_factors(st["new"]["text"]))
+    return [c.new_text for c in d.changes]
+
+
+def test_skips_carry_their_reason_and_everything_else_is_undescribed():
+    st = many_changes(3)
+    one = {**ADDED, "quote": state_paras(st)[0][:60], "claim": "A new risk was added.", "changes": [1]}
+    skips = [{"change": 2, "reason": "wording_only"}]
+    brief, _ = run([{"claims": [one], "skipped": skips}], st)
+    acc = brief["accounting"]
+    assert acc == {"total": 3, "described": 1, "skipped_by_model": 1, "undescribed": 1}
+    assert brief["skipped_by_model"][0]["reason"] == "wording_only" and len(brief["undescribed"]) == 1
+
+
+def test_a_skip_for_a_change_that_a_claim_covers_is_ignored():
+    st = many_changes(2)
+    one = {**ADDED, "quote": state_paras(st)[0][:60], "claim": "A new risk was added.", "changes": [1]}
+    brief, _ = run([{"claims": [one], "skipped": [{"change": 1, "reason": "wording_only"}]}], st)
+    assert brief["accounting"]["described"] == 1 and brief["skipped_by_model"] == []
+
+
+def test_change_numbers_outside_the_batch_are_dropped():
+    st = many_changes(2)
+    one = {**ADDED, "quote": state_paras(st)[0][:60], "claim": "A new risk was added.", "changes": [1, 99]}
+    brief, _ = run([{"claims": [one], "skipped": [{"change": 77, "reason": "wording_only"}]}], st)
+    assert brief["claims"][0]["covers_changes"] == [1] and brief["skipped_by_model"] == []
+
+
+# --- the faithfulness flag on diff claims -------------------------------------------------------------------
+
+
+def run_judged(responses, st=None):
+    from equity_agents.llm import JudgeModels
+
+    fake = FakeClient(list(responses))
+    judge = JudgeModels("gemini-3.5-flash", "gemini-helium")
+    return build_diff_graph(fake, MODELS, judge=judge).invoke(st or state())["brief"], fake
+
+
+def verdicts(*rows):
+    return {"verdicts": [{"index": i, "verdict": v, "reason": r} for i, v, r in rows]}
+
+
+def test_a_flagged_diff_claim_is_kept_and_marked_for_review():
+    brief, fake = run_judged(
+        [
+            {"claims": [ADDED, MODIFIED], "skipped": []},
+            verdicts((0, "supported", ""), (1, "partial", "says more than the quotes")),
+        ]
+    )
+    flags = [c["needs_review"] for c in brief["claims"]]
+    assert flags == [False, True] and len(brief["claims"]) == 2
+    assert brief["faithfulness"]["status"] == "ok" and brief["faithfulness"]["partial"] == 1
+    assert brief["models"]["judge"] == "gemini-3.5-flash"
+
+
+def test_the_judge_sees_both_quotes_for_a_modified_claim():
+    _, fake = run_judged([{"claims": [MODIFIED], "skipped": []}, verdicts((0, "supported", ""))])
+    judge_prompt = fake.calls[1]["prompt"]
+    assert '"old_quote": "may slow, and we expect"' in judge_prompt and "old_context" in judge_prompt
+
+
+def test_no_judge_means_no_flag_and_no_extra_call():
+    brief, fake = run([{"claims": [ADDED], "skipped": []}])
+    assert len(fake.calls) == 1 and brief["faithfulness"]["status"].startswith("skipped")
+    assert brief["claims"][0]["needs_review"] is False and brief["claims"][0]["faithfulness"] is None
+
+
+def test_a_judge_outage_keeps_every_claim():
+    brief, _ = run_judged([{"claims": [ADDED], "skipped": []}, LLMUnavailable("503")])
+    assert len(brief["claims"]) == 1 and brief["faithfulness"]["status"].startswith("failed")

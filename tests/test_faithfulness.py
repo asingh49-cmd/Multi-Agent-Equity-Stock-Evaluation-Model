@@ -200,14 +200,14 @@ def test_an_unpriced_judge_model_skips_the_flag_without_breaking_the_brief():
     assert len(brief["claims"]) == 1 and brief["faithfulness"]["status"].startswith("failed: no price")
 
 
-def test_an_assumed_price_is_flagged_as_an_upper_bound_and_is_never_zero():
-    from equity_agents.pricing import cost_usd, price_is_assumed
+def test_an_unverified_price_is_flagged_and_is_never_zero():
+    from equity_agents.pricing import cost_usd, price_is_unverified
 
-    assert price_is_assumed("gemini-3.5-flash") and not price_is_assumed("gemini-helium")
-    assert cost_usd("gemini-3.5-flash", 1_000_000, 0) == cost_usd("gemini-4-carbon", 1_000_000, 0) > 0
+    assert price_is_unverified("gemini-3.5-flash") and not price_is_unverified("gemini-helium")
+    assert cost_usd("gemini-3.5-flash", 1_000_000, 1_000_000) == 1.50 + 9.00
 
 
-def test_the_judge_status_records_when_the_cost_is_an_upper_bound():
+def test_the_judge_status_records_when_the_price_is_unverified():
     from datetime import date
 
     from equity_agents.llm import BudgetedClient
@@ -219,4 +219,4 @@ def test_the_judge_status_records_when_the_cost_is_an_upper_bound():
     )
     judge = JudgeModels("gemini-3.5-flash", "gemini-helium")
     brief = build_filings_graph(client, models, n_runs=1, judge=judge, coverage_check=False).invoke(state())["brief"]
-    assert brief["faithfulness"]["cost_is_upper_bound"] is True and brief["models"]["judge"] == "gemini-3.5-flash"
+    assert brief["faithfulness"]["price_unverified"] is True and brief["models"]["judge"] == "gemini-3.5-flash"

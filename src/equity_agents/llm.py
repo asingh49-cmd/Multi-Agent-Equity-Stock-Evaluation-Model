@@ -16,7 +16,14 @@ from equity_agents.pricing import BudgetGuard
 
 
 class LLMOutputError(RuntimeError):
-    """The model returned something that is not valid JSON for the requested call."""
+    """The model returned something that is not valid JSON for the requested call.
+
+    The call was still billed, so ``usage`` (when known) is carried on the error and the budget wrapper records it.
+    """
+
+    def __init__(self, message: str, usage: Usage | None = None):
+        super().__init__(message)
+        self.usage = usage
 
 
 class LLMUnavailable(RuntimeError):
@@ -38,14 +45,27 @@ class LLMResult:
     data: dict
     text: str
     usage: Usage
-    model: str
+    model: str  # the id we asked for
     vendor: str = "google-gemini"
+    # The id the API says answered. Differs from ``model`` when a deprecated id is routed to a newer model.
+    served_model: str | None = None
 
 
 class LLMClient(Protocol):
     def generate_json(
-        self, *, model: str, system: str, prompt: str, schema: dict, max_output_tokens: int = 8192
+        self,
+        *,
+        model: str,
+        system: str,
+        prompt: str,
+        schema: dict,
+        max_output_tokens: int = 8192,
+        thinking: str | None = None,
     ) -> LLMResult: ...
+
+
+# Gemini's thinking tokens are billed as output and count toward max_output_tokens. `None` leaves the model's default.
+THINKING_LEVELS = ("low", "medium", "high")
 
 
 def estimate_tokens(*texts: str) -> int:
@@ -108,15 +128,28 @@ class GeminiClient:
         self.validate_ids(models.ids() + (judge.ids() if judge else []))
 
     def generate_json(
-        self, *, model: str, system: str, prompt: str, schema: dict, max_output_tokens: int = 8192
+        self,
+        *,
+        model: str,
+        system: str,
+        prompt: str,
+        schema: dict,
+        max_output_tokens: int = 8192,
+        thinking: str | None = None,
     ) -> LLMResult:
         types = self._genai.types
+        kwargs = {}
+        if thinking:
+            if thinking.lower() not in THINKING_LEVELS:
+                raise ValueError(f"thinking must be one of {THINKING_LEVELS}, got {thinking!r}")
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking.upper())
         config = types.GenerateContentConfig(
             system_instruction=system,
             response_mime_type="application/json",
             response_json_schema=schema,
             temperature=0.0,
             max_output_tokens=max_output_tokens,
+            **kwargs,
         )
         last: Exception | None = None
         for attempt in range(self._retries + 1):
@@ -140,10 +173,20 @@ class GeminiClient:
         try:
             data = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise LLMOutputError(f"{model} returned invalid JSON: {exc}") from exc
+            cut = _hit_token_limit(resp)
+            why = " (output cut off at max_output_tokens; thinking tokens count toward it)" if cut else ""
+            raise LLMOutputError(f"{model} returned invalid JSON{why}: {exc}", usage) from exc
         if not isinstance(data, dict):
-            raise LLMOutputError(f"{model} returned JSON that is not an object")
-        return LLMResult(data=data, text=text, usage=usage, model=model)
+            raise LLMOutputError(f"{model} returned JSON that is not an object", usage)
+        served = getattr(resp, "model_version", None)
+        return LLMResult(data=data, text=text, usage=usage, model=model, served_model=served or None)
+
+
+def _hit_token_limit(resp) -> bool:
+    try:
+        return "MAX_TOKENS" in str(resp.candidates[0].finish_reason).upper()
+    except (AttributeError, IndexError, TypeError):
+        return False
 
 
 def _retryable(exc: Exception) -> bool:
@@ -160,6 +203,7 @@ class CallRecord:
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    served_model: str | None = None
 
 
 @dataclass
@@ -171,14 +215,35 @@ class BudgetedClient:
     log: list[CallRecord] = field(default_factory=list)
 
     def generate_json(
-        self, *, model: str, system: str, prompt: str, schema: dict, max_output_tokens: int = 8192
+        self,
+        *,
+        model: str,
+        system: str,
+        prompt: str,
+        schema: dict,
+        max_output_tokens: int = 8192,
+        thinking: str | None = None,
     ) -> LLMResult:
         self.guard.check(model, estimate_tokens(system, prompt, json.dumps(schema)), max_output_tokens)
-        result = self.inner.generate_json(
-            model=model, system=system, prompt=prompt, schema=schema, max_output_tokens=max_output_tokens
-        )
+        try:
+            result = self.inner.generate_json(
+                model=model,
+                system=system,
+                prompt=prompt,
+                schema=schema,
+                max_output_tokens=max_output_tokens,
+                thinking=thinking,
+            )
+        except LLMOutputError as exc:
+            # A reply that fails to parse was still billed; count it so the cap sees every dollar.
+            if exc.usage:
+                cost = self.guard.record(model, exc.usage.input_tokens, exc.usage.output_tokens)
+                self.log.append(CallRecord(model, exc.usage.input_tokens, exc.usage.output_tokens, cost, None))
+            raise
         cost = self.guard.record(model, result.usage.input_tokens, result.usage.output_tokens)
-        self.log.append(CallRecord(model, result.usage.input_tokens, result.usage.output_tokens, cost))
+        self.log.append(
+            CallRecord(model, result.usage.input_tokens, result.usage.output_tokens, cost, result.served_model)
+        )
         return result
 
 

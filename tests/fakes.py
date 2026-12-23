@@ -14,8 +14,10 @@ class FakeClient:
     calls: list[dict] = field(default_factory=list)
     usage: Usage = Usage(1000, 200)
 
-    def generate_json(self, *, model, system, prompt, schema, max_output_tokens=8192):
-        self.calls.append({"model": model, "system": system, "prompt": prompt, "schema": schema})
+    def generate_json(self, *, model, system, prompt, schema, max_output_tokens=8192, thinking=None):
+        self.calls.append(
+            {"model": model, "system": system, "prompt": prompt, "schema": schema, "thinking": thinking}
+        )
         if not self.responses:
             raise AssertionError("FakeClient ran out of queued responses")
         nxt = self.responses.pop(0)

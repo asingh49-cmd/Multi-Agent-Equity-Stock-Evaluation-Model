@@ -140,3 +140,17 @@ def test_a_node_that_raises_marks_its_span_as_an_error(spans):
 def test_outcome_attributes_survive_an_empty_brief():
     attrs = brief_outcome_attributes({})
     assert attrs["brief.claims_verified"] == 0 and attrs["brief.runs"] == 0
+
+
+def test_a_call_routed_to_another_model_is_recorded_on_the_span(spans):
+    from dataclasses import replace
+
+    class Routed:
+        def generate_json(self, **kw):
+            r = FakeClient([{"x": 1}]).generate_json(**kw)
+            return replace(r, served_model="gemini-3.7-flash")
+
+    TracedClient(Routed()).generate_json(model="gemini-3.5-flash", system="s", prompt="p", schema={})
+    span = by_name(spans)["llm.generate_json"][-1]
+    assert span.attributes["llm.served_model"] == "gemini-3.7-flash"
+    assert span.attributes["llm.served_model_differs"] is True
