@@ -855,5 +855,5 @@ def format_backtest(rep: dict) -> list[str]:
             ),
         ]
     lines += _magnitude_lines(rep["magnitude"])
-    lines.append("  Intervals resample whole quarters; names share market conditions, so the effective sample is below the n shown.")
+    lines.append("  Intervals resample whole quarters; names share market weeks, so the real n is below the n shown.")
     return lines
