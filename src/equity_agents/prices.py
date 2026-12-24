@@ -196,6 +196,14 @@ def excess_event_return(
     return EventReturn(s.timing, s.baseline_day, s.end_day, s.value - e)
 
 
+def register_etfs(mapping: dict[str, str]) -> None:
+    """Add sector ETFs for names outside the original nine (the larger-universe sample); never changes one."""
+    for ticker, etf in mapping.items():
+        key = ticker.upper()
+        if SECTOR_ETF.setdefault(key, etf) != etf:
+            raise ValueError(f"{key} already maps to {SECTOR_ETF[key]}, not {etf}")
+
+
 def sector_etf(ticker: str) -> str:
     try:
         return SECTOR_ETF[ticker.upper()]

@@ -28,7 +28,7 @@ import csv
 import gzip
 import json
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from fractions import Fraction
@@ -47,6 +47,7 @@ from equity_agents.prices import (
     event_return,
     excess_event_return,
     fetch_pull,
+    register_etfs,
     release_timing,
     save_pull,
     sector_etf,
@@ -54,7 +55,7 @@ from equity_agents.prices import (
 )
 from equity_agents.selection import earnings_filings
 from equity_agents.store import RawStore
-from equity_agents.universe import EVALUATED, lookup
+from equity_agents.universe import EVALUATED, UNIVERSE, Name, lookup
 
 # Matching a release to the quarter it reports on: the latest quarter-end at least MIN_GAP days before the release,
 # and no more than MAX_GAP days before it. Fixed here, not tuned.
@@ -336,9 +337,21 @@ def build_dataset(
     since: date,
     fetcher: Fetcher = yahoo_fetch,
     now: datetime | None = None,
+    etfs: Mapping[str, str] | None = None,
+    keep_first: int | None = None,
+    min_sue_rows: int = 0,
 ) -> Dataset:
-    """Build rows for ``tickers``. A name that cannot be built is reported, and the others still are."""
+    """Build rows for ``tickers``. A name that cannot be built is reported, and the others still are.
+
+    ``etfs`` names outside the original universe (the larger-universe sample), as ticker to sector ETF; they are built
+    as domestic filers. With ``keep_first`` the tickers are walked in the order given and the build stops once that many
+    names have passed, a name passing if it built without error and has at least ``min_sue_rows`` SUE-usable rows. A
+    name that does not pass is listed with its reason and contributes no rows.
+    """
     now = (now or datetime.now(UTC)).astimezone(UTC)
+    if etfs:
+        register_etfs(dict(etfs))
+    passed = 0
     ciks = edgar.ticker_map()
     price_start, price_end = since - timedelta(days=PRICE_LEAD_DAYS), now.date() + timedelta(days=1)
     pulls: dict[str, PricePull] = {}
@@ -361,7 +374,8 @@ def build_dataset(
     for raw_ticker in tickers:
         ticker = raw_ticker.strip().upper()
         try:
-            name = lookup(ticker)
+            sampled = bool(etfs) and ticker in etfs and ticker not in UNIVERSE
+            name = Name(ticker, ticker, "domestic") if sampled else lookup(ticker)
         except KeyError as exc:
             excluded.append({"ticker": ticker, "reason": str(exc)})
             continue
@@ -400,16 +414,25 @@ def build_dataset(
         except Exception as exc:  # one name's outage must not take the others down; it is reported
             problems.append(f"{ticker}: {type(exc).__name__}: {exc}")
             continue
+        usable = sum(1 for r in rs if r.sue_usable)
+        if keep_first is not None and usable < min_sue_rows:
+            why = f"only {usable} SUE-usable rows; the sample needs {min_sue_rows}"
+            excluded.append({"ticker": ticker, "reason": why})
+            continue
         diag["splits_applied"] = [[s.effective.isoformat(), s.ratio] for s in real]
         diag["adjustments_ignored_as_not_splits"] = [[s.effective.isoformat(), round(s.ratio, 4)] for s in ignored]
         rows.extend(rs)
         diagnostics[ticker] = diag
+        passed += 1
+        if keep_first is not None and passed >= keep_first:
+            break
 
     rows.sort(key=lambda r: (r.release_published_at, r.ticker))
     manifest = {
         "built_at": now.isoformat(),
         "since": since.isoformat(),
         "tickers_requested": [t.strip().upper() for t in tickers],
+        "sample": {"keep_first": keep_first, "min_sue_rows": min_sue_rows, "passed": passed} if keep_first else None,
         "rules": {
             "sue_up_threshold": eps_mod.UP_THRESHOLD,
             "sue_down_threshold": eps_mod.DOWN_THRESHOLD,

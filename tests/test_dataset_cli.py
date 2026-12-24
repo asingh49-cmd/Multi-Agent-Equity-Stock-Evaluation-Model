@@ -71,3 +71,60 @@ class TestDatasetReport:
     def test_a_missing_table_says_how_to_make_one(self, tmp_path, capsys):
         code, _ = run(["dataset", "report", "--data-dir", str(tmp_path)])
         assert code == cli.EXIT_USAGE and "dataset build" in capsys.readouterr().err
+
+
+class TestSampleBuild:
+    """``dataset build --sample``: walk the committed order, keep the first names that pass, stop there."""
+
+    def setup_order(self, tmp_path, names, target=2, min_rows=1):
+        import json
+
+        u = tmp_path / "universe"
+        u.mkdir()
+        order = {
+            "target_names": target,
+            "min_sue_rows": min_rows,
+            "order": [{"ticker": t, "company": t, "sector": "Energy", "etf": "XLK", "cik": c} for t, c in names],
+        }
+        (u / "sample_order.json").write_text(json.dumps(order))
+
+    def deps(self, ciks):
+        pts = eps_points()
+        rels = [release(f"R-{i:02d}", day_ny(p.period_end + timedelta(days=28))) for i, p in enumerate(pts)]
+        edgar = FakeDatasetEdgar(ciks, {c: rels for c in ciks.values()}, None)
+        return cli.Deps(edgar=lambda: edgar, prices=fetcher, now=lambda: NOW)
+
+    def test_it_stops_once_enough_names_have_passed_and_uses_a_separate_directory(self, tmp_path):
+        names = [("AAA", 21), ("BBB", 22), ("CCC", 23)]
+        self.setup_order(tmp_path, names, target=2)
+        d = self.deps(dict(names))
+        code, text = run(["dataset", "build", "--sample", *SINCE, "--data-dir", str(tmp_path)], d)
+        assert code == cli.EXIT_OK
+        saved = tmp_path / "datasets" / "sample" / "earnings_events.json"
+        assert saved.is_file() and not (tmp_path / "datasets" / "earnings_events.json").exists()
+        import json
+
+        got = json.loads(saved.read_text())
+        assert sorted({r["ticker"] for r in got["rows"]}) == ["AAA", "BBB"]  # CCC was never reached
+        assert got["manifest"]["sample"]["passed"] == 2
+
+    def test_a_name_with_too_few_sue_rows_is_skipped_with_a_reason_and_the_next_takes_its_place(self, tmp_path):
+        names = [("AAA", 21), ("BBB", 22), ("CCC", 23)]
+        self.setup_order(tmp_path, names, target=2, min_rows=10_000)
+        code, text = run(["dataset", "build", "--sample", *SINCE, "--data-dir", str(tmp_path)], self.deps(dict(names)))
+        assert "SUE-usable rows; the sample needs 10000" in text
+
+    def test_sample_cannot_be_combined_with_tickers(self, tmp_path):
+        self.setup_order(tmp_path, [("AAA", 21)])
+        code, _ = run(["dataset", "build", "--sample", "--tickers", "MSFT", *SINCE, "--data-dir", str(tmp_path)])
+        assert code == cli.EXIT_USAGE
+
+    def test_sector_etf_registration_never_overrides_an_existing_name(self):
+        import pytest
+
+        from equity_agents.prices import register_etfs, sector_etf
+
+        register_etfs({"ZZZTEST": "XLE"})
+        assert sector_etf("zzztest") == "XLE"
+        with pytest.raises(ValueError, match="already maps"):
+            register_etfs({"MSFT": "XLE"})

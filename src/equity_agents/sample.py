@@ -45,6 +45,7 @@ SECTOR_ETF = {
     "Utilities": "XLU",
 }
 
+SAMPLE_DIR = "sample"  # under data/datasets: the larger-universe dataset, kept apart from the original nine
 CONSTITUENTS_FILE = "sp500_constituents.csv"
 MANIFEST_FILE = "sp500_manifest.json"
 ORDER_FILE = "sample_order.json"

@@ -74,11 +74,13 @@ from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
 from equity_agents.sample import (
     CONSTITUENTS_FILE,
+    SAMPLE_DIR,
     SampleError,
     draw,
     fetch_and_save,
     http_get,
     load_constituents,
+    load_order,
     save_order,
 )
 from equity_agents.sample import summary as sample_summary
@@ -450,6 +452,8 @@ def dataset_summary(ds, paths: tuple[Path, Path] | None = None) -> list[str]:
 
 def cmd_dataset(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     directory = Path(args.data_dir) / "datasets"
+    if args.sample:
+        directory = directory / SAMPLE_DIR
     if args.action == "report":
         ds = load_dataset(args.path or directory)
         out.write("\n".join(dataset_summary(ds)) + "\n")
@@ -464,10 +468,20 @@ def cmd_dataset(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         if args.tickers
         else [n.ticker for n in UNIVERSE.values() if n.role == EVALUATED]
     )
+    kwargs: dict[str, Any] = {"since": since}
+    if args.sample:
+        if args.tickers:
+            raise CliError("--sample builds the committed order; it cannot be combined with --tickers")
+        order = load_order(Path(args.data_dir) / "universe")
+        tickers = [e["ticker"] for e in order["order"]]
+        kwargs.update(
+            etfs={e["ticker"]: e["etf"] for e in order["order"]},
+            keep_first=order["target_names"],
+            min_sue_rows=order["min_sue_rows"],
+        )
     if not tickers:
         raise CliError("--tickers needs at least one ticker")
     store = RawStore(Path(args.data_dir) / "raw")
-    kwargs: dict[str, Any] = {"since": since}
     if deps.prices is not None:
         kwargs["fetcher"] = deps.prices
     if deps.now is not None:
@@ -705,6 +719,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tickers", help="comma-separated; default: every evaluated name")
     p.add_argument("--since", default="2017-01-01", help="first release date to include (default 2017-01-01)")
     p.add_argument("--path", help=f"report only: a saved {DATASET_FILE} (default: data/datasets)")
+    p.add_argument("--sample", action="store_true", help="the pre-registered larger-universe sample (data/universe)")
     p.add_argument("--data-dir", default="data", help="where raw pulls and the table are stored (default: data)")
 
     p = sub.add_parser("model", help="backtest the transparent models against the baselines (no model call, no cost)")
