@@ -45,6 +45,8 @@ SECTOR_ETF = {
     "Utilities": "XLU",
 }
 
+# The dataset the replication is run on (frozen 2026-12-23, docs/eval_log.md). A different file is refused.
+FROZEN_DATASET_SHA256 = "ce2121a83c262f39443bb49a60c2aeacf84a8218df0b8cbe01d0ed998132aa3b"
 SAMPLE_DIR = "sample"  # under data/datasets: the larger-universe dataset, kept apart from the original nine
 CONSTITUENTS_FILE = "sp500_constituents.csv"
 MANIFEST_FILE = "sp500_manifest.json"

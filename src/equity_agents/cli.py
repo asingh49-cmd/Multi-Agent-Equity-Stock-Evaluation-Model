@@ -37,8 +37,10 @@ from equity_agents.backtest import (
     backtest_intraday,
     format_backtest,
     format_intraday,
+    format_materiality,
     format_tree_family,
     intraday_table,
+    materiality_table,
     run_backtest,
     run_tree_family,
 )
@@ -79,11 +81,12 @@ from equity_agents.llm import (
     Models,
     ModelUnavailable,
 )
-from equity_agents.prices import Fetcher, PricePull, load_pull, sector_etf
+from equity_agents.prices import Fetcher, PricePull, load_pull, register_etfs, sector_etf
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
 from equity_agents.sample import (
     CONSTITUENTS_FILE,
+    FROZEN_DATASET_SHA256,
     SAMPLE_DIR,
     SampleError,
     draw,
@@ -91,6 +94,7 @@ from equity_agents.sample import (
     http_get,
     load_constituents,
     load_order,
+    sample_etfs,
     save_order,
 )
 from equity_agents.sample import summary as sample_summary
@@ -564,7 +568,44 @@ def _stored_pulls(store: RawStore, tickers: set[str]) -> dict[str, PricePull]:
     return pulls
 
 
+def _backtest_sample(args: argparse.Namespace, out: TextIO) -> int:
+    """The larger-universe replication on the frozen dataset: new names only (primary), then pooled with the nine."""
+    root = Path(args.data_dir)
+    path = root / "datasets" / SAMPLE_DIR / DATASET_FILE
+    sha = sha256_file(path)
+    if sha != FROZEN_DATASET_SHA256:
+        raise CliError(f"{path} is not the frozen dataset (sha256 {sha[:16]}...); refusing to run the replication")
+    register_etfs(sample_etfs(root / "universe"))
+    new = load_dataset(path)
+    nine = load_dataset(root / "datasets")
+    store = RawStore(root / "raw")
+    built = max(datetime.fromisoformat(new.manifest["built_at"]), datetime.fromisoformat(nine.manifest["built_at"]))
+    result: dict = {"dataset_sha256": sha}
+    sets = (
+        ("PRIMARY: the new names only", new.rows),
+        ("secondary, pooled with the nine already seen", [*new.rows, *nine.rows]),
+    )
+    for label, rows in sets:
+        pulls = _stored_pulls(store, {r.ticker for r in rows})
+        report = run_backtest(rows, pulls, built)
+        report["tree_family"] = run_tree_family(rows, pulls, built)
+        report["materiality"] = materiality_table(report)
+        key = "primary" if label.startswith("PRIMARY") else "pooled"
+        result[key] = report
+        out.write(f"\n===== {label} ({len(rows)} rows) =====\n")
+        out.write("\n".join(format_backtest(report)) + "\n")
+        out.write("\n".join(format_tree_family(report["tree_family"])) + "\n")
+        out.write("\n".join(format_materiality(report["materiality"])) + "\n")
+    target = root / "models" / "backtest_sample.json"
+    _write_json(str(target), result)
+    out.write(f"\nfull report written to {target}\n")
+    rejects = result["primary"]["signals"]["guard_rejects"] + result["pooled"]["signals"]["guard_rejects"]
+    return EXIT_INCOMPLETE if rejects else EXIT_OK
+
+
 def cmd_model(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    if args.sample:
+        return _backtest_sample(args, out)
     ds = load_dataset(Path(args.data_dir) / "datasets")
     store = RawStore(Path(args.data_dir) / "raw")
     pulls = _stored_pulls(store, {r.ticker for r in ds.rows})
@@ -781,6 +822,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("model", help="backtest the transparent models against the baselines (no model call, no cost)")
     p.add_argument("action", choices=["backtest"])
+    p.add_argument("--sample", action="store_true", help="the pre-registered larger-universe replication")
     p.add_argument("--data-dir", default="data", help="where the saved dataset and price pulls are (default: data)")
 
     p = sub.add_parser("forward", help="the forward-test log: what the model said before the outcome existed")

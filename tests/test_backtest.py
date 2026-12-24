@@ -173,3 +173,43 @@ class TestRunBacktest:
         d = rep["design"]
         assert d["features_tried"] == len(FEATURES) == 4 and "none" in d["tuning"]
         assert rep["signals"]["guard_rejects"] == 0
+
+
+class TestMaterialityTable:
+    """The pre-registered 'material' rule: the whole interval above zero AND a big enough point estimate."""
+
+    def cmp(self, value, verdict):
+        if value is None:
+            return {"value": None, "ci95": None, "ci99": None, "verdict": verdict}
+        ci95, ci99 = [value - 0.01, value + 0.01], [value - 0.02, value + 0.02]
+        return {"value": value, "ci95": ci95, "ci99": ci99, "verdict": verdict}
+
+    def report(self, sue, ret, mag):
+        return {
+            "sue": {"model_minus_last_quarter": sue},
+            "return": {"zero_minus_model_abs_error": ret},
+            "magnitude": {"primary_model_vs_name_mean": mag},
+            "tree_family": {"design": {}, "forest": {"sue": {"model_minus_last_quarter": sue},
+                            "return": {"zero_minus_model_abs_error": ret},
+                            "magnitude": {"primary_model_vs_name_mean": mag}}},
+        }  # fmt: skip
+
+    def test_a_win_must_clear_the_threshold_to_count_as_material(self):
+        from equity_agents.backtest import materiality_table
+
+        win, no = "beats the baseline", "not distinguishable"
+        rep = self.report(self.cmp(0.025, win), self.cmp(0.0005, win), self.cmp(0.002, no))
+        got = {(r["model"], r["target"]): r["material"] for r in materiality_table(rep)}
+        assert got[("linear", "SUE class")] is True  # +2.5 points clears 2.0
+        assert got[("linear", "signed return")] is False  # a win, but 0.05 points is under 0.10
+        assert got[("linear", "reaction size")] is False  # big enough but the interval includes zero
+        assert ("forest", "SUE class") in got and len(got) == 6
+
+    def test_a_loss_is_never_material_and_text_lists_every_line(self):
+        from equity_agents.backtest import format_materiality, materiality_table
+
+        worse, missing, flat = "worse than the baseline", "not enough data", "not distinguishable"
+        rep = self.report(self.cmp(-0.05, worse), self.cmp(None, missing), self.cmp(0.0, flat))
+        rows = materiality_table(rep)
+        assert not any(r["material"] for r in rows)
+        assert len(format_materiality(rows)) == 1 + len(rows)

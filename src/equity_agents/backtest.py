@@ -631,6 +631,62 @@ def run_backtest(
     }
 
 
+# --- materiality (pre-registered for the larger-universe replication, docs/eval_log.md 2026-12-23) -----------------
+
+MATERIAL_SUE_ACCURACY = 0.02  # points of accuracy, as a fraction
+MATERIAL_ERROR = 0.0010  # 0.10 percentage points of mean absolute error, as a fraction
+
+
+def materiality_table(report: dict) -> list[dict]:
+    """One line per primary comparison: its interval, the fixed verdict, and whether the gain is large enough to matter.
+
+    A comparison is material only if the verdict is "beats the baseline" *and* the point estimate clears the threshold
+    fixed before the result. The linear models are read at 95%, the tree family at 99%, as pre-registered.
+    """
+    blocks = [("linear", report["sue"], report["return"], report["magnitude"])]
+    for name, fam in report.get("tree_family", {}).items():
+        if name != "design":
+            blocks.append((name, fam["sue"], fam["return"], fam["magnitude"]))
+    out = []
+    for model, sue_r, ret_r, mag_r in blocks:
+        for target, cmp, threshold, baseline in (
+            ("SUE class", sue_r["model_minus_last_quarter"], MATERIAL_SUE_ACCURACY, "same class as last quarter"),
+            ("signed return", ret_r["zero_minus_model_abs_error"], MATERIAL_ERROR, "predict zero"),
+            ("reaction size", mag_r["primary_model_vs_name_mean"], MATERIAL_ERROR, "the company's own average"),
+        ):
+            value = cmp.get("value")
+            beats = cmp.get("verdict") == "beats the baseline"
+            out.append(
+                {
+                    "model": model,
+                    "target": target,
+                    "baseline": baseline,
+                    "value": value,
+                    "ci95": cmp.get("ci95"),
+                    "ci99": cmp.get("ci99"),
+                    "verdict": cmp.get("verdict"),
+                    "threshold": threshold,
+                    "material": bool(beats and value is not None and value >= threshold),
+                }
+            )
+    return out
+
+
+def format_materiality(rows: list[dict]) -> list[str]:
+    lines = ["primary comparisons (positive favours the model), verdict, and whether a win would be material:"]
+    for r in rows:
+        unit = "pts accuracy" if r["target"] == "SUE class" else "pts error"
+        ci = r["ci99"] if r["model"] != "linear" else r["ci95"]
+        level = "99%" if r["model"] != "linear" else "95%"
+        interval = f"{level} CI {ci[0] * 100:+.2f} to {ci[1] * 100:+.2f}" if ci else "no interval"
+        v = "n/a" if r["value"] is None else f"{r['value'] * 100:+.2f} {unit}"
+        lines.append(
+            f"  {r['model']:6} {r['target']:13} vs {r['baseline']:27} {v:>18} ({interval}): {r['verdict']}"
+            + ("; MATERIAL" if r["material"] else "")
+        )
+    return lines
+
+
 # --- text ---------------------------------------------------------------------------------------------------
 
 
