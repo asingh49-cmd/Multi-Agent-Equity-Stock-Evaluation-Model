@@ -809,3 +809,25 @@ backtest result, run once.
 
 **Tries after this: still 10 model-target pairs and 3 signal sets.** This is a replication of the same hypotheses on new
 data, not new hypotheses.
+
+### Addendum to the larger-universe pre-registration (same night, before any code, list or build)
+
+Added after the user asked whether the bootstrap and the leakage safeguards are covered. Nothing above changes.
+
+- **Bootstrap, stated explicitly.** Paired differences (model minus baseline, same rows), resampled by whole calendar
+  quarter of the release, 2,000 resamples, seed fixed in code (`backtest.SEED`), 95% and 99% intervals from the 2.5/97.5
+  and 0.5/99.5 percentiles. Known weakness: it treats quarters as independent, but neighbouring quarters share market
+  conditions, so the intervals are probably a little too narrow. Read a borderline "beats" with that in mind.
+- **Leakage canary, run at the freeze step on the new dataset, before any model result.** For every row, create one
+  planted signal that equals the row's own outcome and is stamped one second after the release. (1) `features_for` must
+  reject it on 100% of rows. (2) With the guard bypassed, a model fed that signal must score near-perfectly, so the test
+  is shown to have teeth. If (1) fails on any row, stop and fix before anything else runs. This is in addition to the
+  existing unit tests of the guard, the fold rule, and the rule that training needs both the release and the label to
+  precede the test quarter.
+- **Safeguards that already exist (for the record).** Folds are by release quarter, never random. A training row needs
+  `release_published_at` and `label_known_at` both before the test quarter starts. Feature scaling is fitted on training
+  rows only. Daily bars count only after their 16:00 New York close. LLM-derived features are refused. No same-quarter
+  information from other companies is used, because training stops when the quarter begins.
+- **Leakage-like risks this does not remove.** The constituent list is today's index (selection look-ahead, disclosed
+  above). Yahoo's adjusted prices embed later dividends and splits; within a 5- or 20-day window this changes returns
+  negligibly, but I have not measured it. Reconstructed signals use data fetched after the events.
