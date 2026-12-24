@@ -831,3 +831,18 @@ Added after the user asked whether the bootstrap and the leakage safeguards are 
 - **Leakage-like risks this does not remove.** The constituent list is today's index (selection look-ahead, disclosed
   above). Yahoo's adjusted prices embed later dividends and splits; within a 5- or 20-day window this changes returns
   negligibly, but I have not measured it. Reconstructed signals use data fetched after the events.
+
+### Second addendum (before any code, list or build): details the first draft left open
+
+Found while planning the code; each is a mechanical rule, fixed now.
+- **Share classes.** Several companies are listed twice (Alphabet GOOG and GOOGL, Fox FOX and FOXA, News Corp NWS and NWSA).
+  Counting both would double one company's filings. After the removals in step 2, a company appears once: the
+  alphabetically first of its tickers (by SEC CIK). A company whose CIK belongs to one of the nine already studied is
+  removed, so FOX goes because FOXA was studied.
+- **Ticker spelling.** Wikipedia writes BRK.B and BF.B; the SEC file and Yahoo write BRK-B and BF-B. A dot becomes a hyphen.
+- **"10-Q/10-K filer".** The SEC ticker file does not say which forms a company files. Step 2 therefore removes only names
+  with no CIK; a foreign filer that slips through yields no 10-Q rows, fails the 12-row rule at step 4 and is counted there.
+- **What is committed from the fetch.** The parsed list as a CSV and a manifest holding the URL, retrieval time and the
+  SHA-256 of the raw page and of the CSV, then the removal list with reasons and the shuffled order. The raw page stays on
+  disk, not in git. The page is requested with a generic client name, not the SEC user agent, so no personal detail leaves
+  the machine.
