@@ -718,3 +718,94 @@ rows over nine correlated names.
 
 **Tries to date:** 10 model-target pairs, 3 signal sets, each run once or repeated identically. Across everything tried,
 no model has beaten its baseline at the level it was held to.
+
+## 2026-12-23 (late night): pre-registration for the larger-universe replication (written before any list was fetched or any name added)
+
+**Question.** Do the models that failed to beat their baselines on nine companies (about 260 rows) beat them on a
+larger, independent set of companies? Nothing about the models changes. Only the sample does.
+
+**What I have and have not seen.** I have seen every result on the nine names. I have not fetched the constituent list,
+drawn a sample, or pulled a single filing or price for any other company.
+
+**What this can and cannot settle (corrected from what I said in chat).** I told the user more companies would "roughly
+triple" the precision. That was too optimistic. The verdict rule resamples by calendar quarter, so the interval width
+depends on how many quarters there are (about 35, the same as before), not on how many rows. More companies remove the
+within-quarter noise and the nine-name concentration; they do not remove quarter-to-quarter swings in how the market
+behaves. I expect the intervals to narrow by perhaps a half, not to a third. A "not distinguishable" result can
+therefore still happen, and is a real possible outcome.
+
+**The universe, by rule.**
+1. One fetch of the S&P 500 constituent list with GICS sectors (Wikipedia's "List of S&P 500 companies"). If it cannot
+   be fetched, stop and ask; do not substitute another list. The file, its retrieval time and its SHA-256 are committed
+   before any dataset is built.
+2. Remove Financials and Real Estate (their headline earnings measure is not GAAP diluted EPS in the way the primary
+   target assumes, for example funds from operations for REITs), the nine names already studied, and any filer that is
+   not a 10-Q/10-K filer or has no CIK in the SEC ticker file.
+3. Sort the remaining tickers alphabetically and shuffle them with `random.Random(20261223)`. The shuffled order and the
+   seed are committed before any build.
+4. Walk down that order and build each name with the existing dataset code, unchanged. A name **passes** if it yields at
+   least 12 SUE-usable rows and its prices and sector ETF cover them. Stop at **100 passing names** or at the end of the
+   list. A name that fails is skipped, counted and listed with its reason. Rows are never edited by hand.
+
+**Sector adjustment.** The GICS sector maps to its SPDR sector ETF: Information Technology XLK, Communication Services
+XLC, Health Care XLV, Consumer Discretionary XLY, Consumer Staples XLP, Energy XLE, Industrials XLI, Materials XLB,
+Utilities XLU. No sub-industry choices. Rows with no ETF price at the release date (XLC starts in 2018-06) are excluded
+from the return targets as before. The nine existing names keep their existing ETFs.
+
+**What does not change.** The three targets and every definition in SPEC section 3; the four core and five size signals
+(no intraday signals: Databento was pulled for the nine names only); every model and its fixed parameters (softmax, ridge,
+tree depth 3 / min leaf 20, forest 300 trees / depth 3 / min leaf 10 / `max_features = sqrt`); the folds, the
+point-in-time guard, `MIN_TRAIN_ROWS`; the paired baselines; the quarter-clustered bootstrap and the verdict rule
+("beats" only if the whole interval is above zero). Linear comparisons are read at 95%, the six tree-family comparisons
+at 99%, exactly as before. No tuning, no new features, no new model.
+
+**Freeze before the models run.** After the build, and before any model touches the data:
+- list rows by exclusion flag, rows per sector and rows per quarter;
+- check **15 rows drawn at random** (seeded) against the EPS printed in the company's own filing; at least 14 of 15 must
+  match, otherwise stop, fix the builder, rebuild and draw 15 new rows;
+- list every row with an absolute excess return above 40% and check each against what is publicly known about that
+  release;
+- commit the dataset's SHA-256 in this log. Data fixes after that point are not allowed without a new entry. Fixes made
+  before it must be reported with the number of rows they changed.
+
+**Primary results (one per target), run once.**
+- SUE class: model accuracy against "same class as last quarter" (paired, 95%).
+- Signed 5-day excess return: model mean absolute error against predicting zero (paired, 95%).
+- Reaction size: the linear size model's error against each company's own average reaction (paired, 95%).
+- The tree and forest comparisons as before, at 99%. These are replications; they add no new tries.
+
+**Analysis sets.** The **primary** set is the new names only, because the nine were already examined. A **pooled** set
+(new names plus the nine) is reported as secondary, labelled as including previously seen data. No subgroup analysis is
+decisive. Rows per sector are reported for description only.
+
+**Materiality, fixed now (the thresholds are arbitrary but set before the result).** With thousands of rows, a trivial
+gain can have a positive interval. A model counts as **materially** better only if the interval is above zero *and* the
+point estimate is at least +2.0 points of accuracy (SUE) or at least 0.10 points of mean absolute error (return and
+size).
+
+**Decision rule.**
+- Beats its baseline and is material: it is provisional (reconstructed data, one look, survivor bias below) and earns a
+  labelled place beside the existing models and entries for the new names in the forward log. No performance claim until
+  forward releases are graded.
+- Beats it but not material: reported, nothing added to the forward log.
+- Not distinguishable or worse: reported as such. No variants, no extra signals tried on this sample. The next step would
+  be a separate pre-registration for data this sample cannot supply (analyst consensus estimates), not further searching
+  here.
+- If fewer than 60 names pass, the result is reported as underpowered and no verdict is acted on.
+
+**Limits, stated now.**
+- **Survivor and selection bias.** The list is today's index. Companies that were removed or acquired since 2017 are
+  absent, and companies that joined did so partly because they did well. This can raise measured persistence in earnings.
+  The comparison to baselines is paired on the same rows, which limits but does not remove the effect. Point-in-time
+  index membership is paid data I do not have.
+- Signals are reconstructed from data fetched after the events, as in every backtest here. Prices come from Yahoo and may
+  be revised. Foreign filers and the sectors removed above are out of scope.
+- GAAP EPS tags differ across companies. The builder was hand-checked on nine names only; the 15-row check above is how
+  I find out whether it generalises.
+
+**Order of commits.** (1) this entry; (2) the code that fetches the list, maps sectors and draws the order, together with
+the list file and the committed order, before any build; (3) the build, the freeze checks and the dataset hash; (4) the
+backtest result, run once.
+
+**Tries after this: still 10 model-target pairs and 3 signal sets.** This is a replication of the same hypotheses on new
+data, not new hypotheses.
