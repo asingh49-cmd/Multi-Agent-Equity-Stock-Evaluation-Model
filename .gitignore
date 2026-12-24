@@ -19,6 +19,9 @@ data/*
 !data/.gitkeep
 !data/forward_log/
 !data/forward_log/**
+!data/universe/
+!data/universe/**
+data/universe/raw/
 
 # Notebooks and OS noise
 .ipynb_checkpoints/

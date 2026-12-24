@@ -1,0 +1,3181 @@
+{
+  "eligible": 386,
+  "min_sue_rows": 12,
+  "order": [
+    {
+      "cik": 1274494,
+      "company": "First Solar",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "FSLR"
+    },
+    {
+      "cik": 49826,
+      "company": "Illinois Tool Works",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ITW"
+    },
+    {
+      "cik": 1163165,
+      "company": "ConocoPhillips",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "COP"
+    },
+    {
+      "cik": 1442145,
+      "company": "Verisk Analytics",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "VRSK"
+    },
+    {
+      "cik": 858877,
+      "company": "Cisco",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CSCO"
+    },
+    {
+      "cik": 91419,
+      "company": "J.M. Smucker Company (The)",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "SJM"
+    },
+    {
+      "cik": 72741,
+      "company": "Eversource Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "ES"
+    },
+    {
+      "cik": 723125,
+      "company": "Micron Technology",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "MU"
+    },
+    {
+      "cik": 2005951,
+      "company": "Smurfit Westrock",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "SW"
+    },
+    {
+      "cik": 1744489,
+      "company": "Walt Disney Company (The)",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "DIS"
+    },
+    {
+      "cik": 1543151,
+      "company": "Uber",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "UBER"
+    },
+    {
+      "cik": 1130310,
+      "company": "CenterPoint Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "CNP"
+    },
+    {
+      "cik": 1035002,
+      "company": "Valero Energy",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "VLO"
+    },
+    {
+      "cik": 100885,
+      "company": "Union Pacific Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "UNP"
+    },
+    {
+      "cik": 319201,
+      "company": "KLA Corporation",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "KLAC"
+    },
+    {
+      "cik": 51434,
+      "company": "International Paper",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "IP"
+    },
+    {
+      "cik": 943819,
+      "company": "ResMed",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "RMD"
+    },
+    {
+      "cik": 1065088,
+      "company": "eBay Inc.",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "EBAY"
+    },
+    {
+      "cik": 1539838,
+      "company": "Diamondback Energy",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "FANG"
+    },
+    {
+      "cik": 1058290,
+      "company": "Cognizant",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CTSH"
+    },
+    {
+      "cik": 2082247,
+      "company": "FedEx Freight",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "FDXF"
+    },
+    {
+      "cik": 879169,
+      "company": "Incyte",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "INCY"
+    },
+    {
+      "cik": 33185,
+      "company": "Equifax",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "EFX"
+    },
+    {
+      "cik": 72331,
+      "company": "Nordson Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "NDSN"
+    },
+    {
+      "cik": 822416,
+      "company": "PulteGroup",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "PHM"
+    },
+    {
+      "cik": 68505,
+      "company": "Motorola Solutions",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "MSI"
+    },
+    {
+      "cik": 51143,
+      "company": "IBM",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "IBM"
+    },
+    {
+      "cik": 1090727,
+      "company": "United Parcel Service",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "UPS"
+    },
+    {
+      "cik": 37996,
+      "company": "Ford Motor Company",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "F"
+    },
+    {
+      "cik": 40987,
+      "company": "Genuine Parts Company",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "GPC"
+    },
+    {
+      "cik": 354950,
+      "company": "Home Depot (The)",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "HD"
+    },
+    {
+      "cik": 1478242,
+      "company": "IQVIA",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "IQV"
+    },
+    {
+      "cik": 65984,
+      "company": "Entergy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "ETR"
+    },
+    {
+      "cik": 1699150,
+      "company": "Ingersoll Rand",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "IR"
+    },
+    {
+      "cik": 320187,
+      "company": "Nike, Inc.",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "NKE"
+    },
+    {
+      "cik": 1751788,
+      "company": "Dow Inc.",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "DOW"
+    },
+    {
+      "cik": 9389,
+      "company": "Ball Corporation",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "BALL"
+    },
+    {
+      "cik": 1659166,
+      "company": "Fortive",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "FTV"
+    },
+    {
+      "cik": 1506307,
+      "company": "Kinder Morgan",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "KMI"
+    },
+    {
+      "cik": 732717,
+      "company": "AT&T",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "T"
+    },
+    {
+      "cik": 1116132,
+      "company": "Tapestry, Inc.",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "TPR"
+    },
+    {
+      "cik": 33213,
+      "company": "EQT Corporation",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "EQT"
+    },
+    {
+      "cik": 866374,
+      "company": "Flex Ltd.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "FLEX"
+    },
+    {
+      "cik": 1711269,
+      "company": "Evergy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "EVRG"
+    },
+    {
+      "cik": 1551182,
+      "company": "Eaton Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ETN"
+    },
+    {
+      "cik": 882184,
+      "company": "D. R. Horton",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "DHI"
+    },
+    {
+      "cik": 66740,
+      "company": "3M",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "MMM"
+    },
+    {
+      "cik": 875045,
+      "company": "Biogen",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "BIIB"
+    },
+    {
+      "cik": 1389170,
+      "company": "Targa Resources",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "TRGP"
+    },
+    {
+      "cik": 1635088,
+      "company": "Roivant Sciences",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ROIV"
+    },
+    {
+      "cik": 909832,
+      "company": "Costco",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "COST"
+    },
+    {
+      "cik": 749251,
+      "company": "Gartner",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "IT"
+    },
+    {
+      "cik": 1571996,
+      "company": "Dell Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "DELL"
+    },
+    {
+      "cik": 2041610,
+      "company": "Skydance",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "SKYD"
+    },
+    {
+      "cik": 51253,
+      "company": "International Flavors & Fragrances",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "IFF"
+    },
+    {
+      "cik": 1327811,
+      "company": "Workday, Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "WDAY"
+    },
+    {
+      "cik": 1613103,
+      "company": "Medtronic",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "MDT"
+    },
+    {
+      "cik": 1551152,
+      "company": "AbbVie",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ABBV"
+    },
+    {
+      "cik": 882835,
+      "company": "Roper Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ROP"
+    },
+    {
+      "cik": 313616,
+      "company": "Danaher Corporation",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "DHR"
+    },
+    {
+      "cik": 1403568,
+      "company": "Ulta Beauty",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "ULTA"
+    },
+    {
+      "cik": 2011641,
+      "company": "Ferguson Enterprises",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "FERG"
+    },
+    {
+      "cik": 764622,
+      "company": "Pinnacle West Capital",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "PNW"
+    },
+    {
+      "cik": 1022671,
+      "company": "Steel Dynamics",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "STLD"
+    },
+    {
+      "cik": 883241,
+      "company": "Synopsys",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "SNPS"
+    },
+    {
+      "cik": 898173,
+      "company": "O'Reilly Automotive",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "ORLY"
+    },
+    {
+      "cik": 1336920,
+      "company": "Leidos",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "LDOS"
+    },
+    {
+      "cik": 92122,
+      "company": "Southern Company",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "SO"
+    },
+    {
+      "cik": 936468,
+      "company": "Lockheed Martin",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "LMT"
+    },
+    {
+      "cik": 882095,
+      "company": "Gilead Sciences",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "GILD"
+    },
+    {
+      "cik": 2115436,
+      "company": "ExxonMobil",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "XOM"
+    },
+    {
+      "cik": 31791,
+      "company": "Revvity",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "RVTY"
+    },
+    {
+      "cik": 106040,
+      "company": "Western Digital",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "WDC"
+    },
+    {
+      "cik": 1099800,
+      "company": "Edwards Lifesciences",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "EW"
+    },
+    {
+      "cik": 1707925,
+      "company": "Linde plc",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "LIN"
+    },
+    {
+      "cik": 352541,
+      "company": "Alliant Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "LNT"
+    },
+    {
+      "cik": 59478,
+      "company": "Lilly (Eli)",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "LLY"
+    },
+    {
+      "cik": 14693,
+      "company": "Brown\u2013Forman",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "BF-B"
+    },
+    {
+      "cik": 1286681,
+      "company": "Domino's",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "DPZ"
+    },
+    {
+      "cik": 827052,
+      "company": "Edison International",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "EIX"
+    },
+    {
+      "cik": 1447669,
+      "company": "Twilio",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TWLO"
+    },
+    {
+      "cik": 48465,
+      "company": "Hormel Foods",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "HRL"
+    },
+    {
+      "cik": 1037868,
+      "company": "Ametek",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "AME"
+    },
+    {
+      "cik": 1701605,
+      "company": "Baker Hughes",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "BKR"
+    },
+    {
+      "cik": 1032208,
+      "company": "Sempra",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "SRE"
+    },
+    {
+      "cik": 927066,
+      "company": "DaVita",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "DVA"
+    },
+    {
+      "cik": 719955,
+      "company": "Williams-Sonoma, Inc.",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "WSM"
+    },
+    {
+      "cik": 84839,
+      "company": "Rollins, Inc.",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ROL"
+    },
+    {
+      "cik": 1031296,
+      "company": "FirstEnergy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "FE"
+    },
+    {
+      "cik": 21344,
+      "company": "Coca-Cola Company (The)",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "KO"
+    },
+    {
+      "cik": 910521,
+      "company": "Deckers Brands",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "DECK"
+    },
+    {
+      "cik": 29905,
+      "company": "Dover Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "DOV"
+    },
+    {
+      "cik": 1100682,
+      "company": "Charles River Laboratories",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "CRL"
+    },
+    {
+      "cik": 1048911,
+      "company": "FedEx",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "FDX"
+    },
+    {
+      "cik": 1510295,
+      "company": "Marathon Petroleum",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "MPC"
+    },
+    {
+      "cik": 1415404,
+      "company": "EchoStar",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "ECHO"
+    },
+    {
+      "cik": 1050915,
+      "company": "Quanta Services",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "PWR"
+    },
+    {
+      "cik": 1413447,
+      "company": "NXP Semiconductors",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "NXPI"
+    },
+    {
+      "cik": 943452,
+      "company": "Wabtec",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "WAB"
+    },
+    {
+      "cik": 1060391,
+      "company": "Republic Services",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "RSG"
+    },
+    {
+      "cik": 55785,
+      "company": "Kimberly-Clark",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "KMB"
+    },
+    {
+      "cik": 1730168,
+      "company": "Broadcom",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "AVGO"
+    },
+    {
+      "cik": 92380,
+      "company": "Southwest Airlines",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "LUV"
+    },
+    {
+      "cik": 4904,
+      "company": "American Electric Power",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "AEP"
+    },
+    {
+      "cik": 1324404,
+      "company": "CF Industries",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "CF"
+    },
+    {
+      "cik": 815556,
+      "company": "Fastenal",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "FAST"
+    },
+    {
+      "cik": 1521332,
+      "company": "Aptiv",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "APTV"
+    },
+    {
+      "cik": 1280452,
+      "company": "Monolithic Power Systems",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "MPWR"
+    },
+    {
+      "cik": 1373715,
+      "company": "ServiceNow",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "NOW"
+    },
+    {
+      "cik": 1751008,
+      "company": "AppLovin",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "APP"
+    },
+    {
+      "cik": 1043277,
+      "company": "C.H. Robinson",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CHRW"
+    },
+    {
+      "cik": 920760,
+      "company": "Lennar",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "LEN"
+    },
+    {
+      "cik": 898293,
+      "company": "Jabil",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "JBL"
+    },
+    {
+      "cik": 200406,
+      "company": "Johnson & Johnson",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "JNJ"
+    },
+    {
+      "cik": 811156,
+      "company": "CMS Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "CMS"
+    },
+    {
+      "cik": 10795,
+      "company": "Becton Dickinson",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "BDX"
+    },
+    {
+      "cik": 1121788,
+      "company": "Garmin",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "GRMN"
+    },
+    {
+      "cik": 813672,
+      "company": "Cadence Design Systems",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CDNS"
+    },
+    {
+      "cik": 93556,
+      "company": "Stanley Black & Decker",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "SWK"
+    },
+    {
+      "cik": 1534701,
+      "company": "Phillips 66",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "PSX"
+    },
+    {
+      "cik": 849399,
+      "company": "Gen Digital",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "GEN"
+    },
+    {
+      "cik": 936340,
+      "company": "DTE Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "DTE"
+    },
+    {
+      "cik": 2023554,
+      "company": "Sandisk",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "SNDK"
+    },
+    {
+      "cik": 1474735,
+      "company": "Generac",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "GNRC"
+    },
+    {
+      "cik": 832101,
+      "company": "IDEX Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "IEX"
+    },
+    {
+      "cik": 310158,
+      "company": "Merck & Co.",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "MRK"
+    },
+    {
+      "cik": 1397187,
+      "company": "Lululemon Athletica",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "LULU"
+    },
+    {
+      "cik": 1137789,
+      "company": "Seagate Technology",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "STX"
+    },
+    {
+      "cik": 277135,
+      "company": "W. W. Grainger",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "GWW"
+    },
+    {
+      "cik": 1692819,
+      "company": "Vistra Corp.",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "VST"
+    },
+    {
+      "cik": 14272,
+      "company": "Bristol Myers Squibb",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "BMY"
+    },
+    {
+      "cik": 1682852,
+      "company": "Moderna",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "MRNA"
+    },
+    {
+      "cik": 896878,
+      "company": "Intuit",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "INTU"
+    },
+    {
+      "cik": 1385157,
+      "company": "TE Connectivity",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TEL"
+    },
+    {
+      "cik": 1090872,
+      "company": "Agilent Technologies",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "A"
+    },
+    {
+      "cik": 878927,
+      "company": "Old Dominion",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ODFL"
+    },
+    {
+      "cik": 1996862,
+      "company": "Bunge Global",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "BG"
+    },
+    {
+      "cik": 1800,
+      "company": "Abbott Laboratories",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ABT"
+    },
+    {
+      "cik": 1321655,
+      "company": "Palantir Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "PLTR"
+    },
+    {
+      "cik": 797468,
+      "company": "Occidental Petroleum",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "OXY"
+    },
+    {
+      "cik": 1058090,
+      "company": "Chipotle Mexican Grill",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "CMG"
+    },
+    {
+      "cik": 833444,
+      "company": "Johnson Controls",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "JCI"
+    },
+    {
+      "cik": 1609711,
+      "company": "GoDaddy",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "GDDY"
+    },
+    {
+      "cik": 2089271,
+      "company": "Honeywell Aerospace",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "HONA"
+    },
+    {
+      "cik": 1375365,
+      "company": "Supermicro",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "SMCI"
+    },
+    {
+      "cik": 217346,
+      "company": "Textron",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "TXT"
+    },
+    {
+      "cik": 857005,
+      "company": "PTC Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "PTC"
+    },
+    {
+      "cik": 1748790,
+      "company": "Amcor",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "AMCR"
+    },
+    {
+      "cik": 789570,
+      "company": "MGM Resorts",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "MGM"
+    },
+    {
+      "cik": 885725,
+      "company": "Boston Scientific",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "BSX"
+    },
+    {
+      "cik": 1086222,
+      "company": "Akamai Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "AKAM"
+    },
+    {
+      "cik": 1047862,
+      "company": "Consolidated Edison",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "ED"
+    },
+    {
+      "cik": 1402057,
+      "company": "CDW Corporation",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CDW"
+    },
+    {
+      "cik": 1093557,
+      "company": "Dexcom",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "DXCM"
+    },
+    {
+      "cik": 45012,
+      "company": "Halliburton",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "HAL"
+    },
+    {
+      "cik": 1757898,
+      "company": "Steris",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "STE"
+    },
+    {
+      "cik": 87347,
+      "company": "Schlumberger",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "SLB"
+    },
+    {
+      "cik": 753308,
+      "company": "NextEra Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "NEE"
+    },
+    {
+      "cik": 745732,
+      "company": "Ross Stores",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "ROST"
+    },
+    {
+      "cik": 31462,
+      "company": "Ecolab",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "ECL"
+    },
+    {
+      "cik": 2128626,
+      "company": "Vylor",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "VYLR"
+    },
+    {
+      "cik": 8670,
+      "company": "Automatic Data Processing",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ADP"
+    },
+    {
+      "cik": 1535527,
+      "company": "CrowdStrike",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CRWD"
+    },
+    {
+      "cik": 1071739,
+      "company": "Centene Corporation",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "CNC"
+    },
+    {
+      "cik": 1094285,
+      "company": "Teledyne Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TDY"
+    },
+    {
+      "cik": 920148,
+      "company": "Labcorp",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "LH"
+    },
+    {
+      "cik": 315189,
+      "company": "Deere & Company",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "DE"
+    },
+    {
+      "cik": 75362,
+      "company": "Paccar",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "PCAR"
+    },
+    {
+      "cik": 1260221,
+      "company": "TransDigm Group",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "TDG"
+    },
+    {
+      "cik": 47217,
+      "company": "HP Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "HPQ"
+    },
+    {
+      "cik": 860730,
+      "company": "HCA Healthcare",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "HCA"
+    },
+    {
+      "cik": 47111,
+      "company": "Hershey Company (The)",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "HSY"
+    },
+    {
+      "cik": 105770,
+      "company": "West Pharmaceutical Services",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "WST"
+    },
+    {
+      "cik": 40533,
+      "company": "General Dynamics",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "GD"
+    },
+    {
+      "cik": 52988,
+      "company": "Jacobs Solutions",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "J"
+    },
+    {
+      "cik": 63908,
+      "company": "McDonald's",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "MCD"
+    },
+    {
+      "cik": 1048286,
+      "company": "Marriott International",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "MAR"
+    },
+    {
+      "cik": 1037646,
+      "company": "Mettler Toledo",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "MTD"
+    },
+    {
+      "cik": 1868275,
+      "company": "Constellation Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "CEG"
+    },
+    {
+      "cik": 1004980,
+      "company": "PG&E Corporation",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "PCG"
+    },
+    {
+      "cik": 1048695,
+      "company": "F5, Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "FFIV"
+    },
+    {
+      "cik": 1674101,
+      "company": "Vertiv",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "VRT"
+    },
+    {
+      "cik": 1596532,
+      "company": "Arista Networks",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ANET"
+    },
+    {
+      "cik": 936395,
+      "company": "Ciena",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CIEN"
+    },
+    {
+      "cik": 1140859,
+      "company": "Cencora",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "COR"
+    },
+    {
+      "cik": 1133421,
+      "company": "Northrop Grumman",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "NOC"
+    },
+    {
+      "cik": 1041061,
+      "company": "Yum! Brands",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "YUM"
+    },
+    {
+      "cik": 1024478,
+      "company": "Rockwell Automation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ROK"
+    },
+    {
+      "cik": 866787,
+      "company": "AutoZone",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "AZO"
+    },
+    {
+      "cik": 1326160,
+      "company": "Duke Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "DUK"
+    },
+    {
+      "cik": 1811074,
+      "company": "Texas Pacific Land Corporation",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "TPL"
+    },
+    {
+      "cik": 884887,
+      "company": "Royal Caribbean Group",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "RCL"
+    },
+    {
+      "cik": 1841666,
+      "company": "APA Corporation",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "APA"
+    },
+    {
+      "cik": 1474432,
+      "company": "Everpure",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "P"
+    },
+    {
+      "cik": 804328,
+      "company": "Qualcomm",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "QCOM"
+    },
+    {
+      "cik": 73309,
+      "company": "Nucor",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "NUE"
+    },
+    {
+      "cik": 1164727,
+      "company": "Newmont",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "NEM"
+    },
+    {
+      "cik": 3570,
+      "company": "Cheniere Energy",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "LNG"
+    },
+    {
+      "cik": 783325,
+      "company": "WEC Energy Group",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "WEC"
+    },
+    {
+      "cik": 1666700,
+      "company": "DuPont",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "DD"
+    },
+    {
+      "cik": 1383312,
+      "company": "Broadridge Financial Solutions",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "BR"
+    },
+    {
+      "cik": 46080,
+      "company": "Hasbro",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "HAS"
+    },
+    {
+      "cik": 100493,
+      "company": "Tyson Foods",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "TSN"
+    },
+    {
+      "cik": 89800,
+      "company": "Sherwin-Williams",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "SHW"
+    },
+    {
+      "cik": 1418135,
+      "company": "Keurig Dr Pepper",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "KDP"
+    },
+    {
+      "cik": 105634,
+      "company": "Emcor",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "EME"
+    },
+    {
+      "cik": 4281,
+      "company": "Howmet Aerospace",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "HWM"
+    },
+    {
+      "cik": 1633978,
+      "company": "Lumentum",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "LITE"
+    },
+    {
+      "cik": 27419,
+      "company": "Target Corporation",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "TGT"
+    },
+    {
+      "cik": 1067701,
+      "company": "United Rentals",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "URI"
+    },
+    {
+      "cik": 104169,
+      "company": "Walmart",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "WMT"
+    },
+    {
+      "cik": 1783180,
+      "company": "Carrier Global",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CARR"
+    },
+    {
+      "cik": 10456,
+      "company": "Baxter International",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "BAX"
+    },
+    {
+      "cik": 1664703,
+      "company": "Bloom Energy",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "BE"
+    },
+    {
+      "cik": 4127,
+      "company": "Skyworks Solutions",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "SWKS"
+    },
+    {
+      "cik": 874716,
+      "company": "Idexx Laboratories",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "IDXX"
+    },
+    {
+      "cik": 313927,
+      "company": "Church & Dwight",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "CHD"
+    },
+    {
+      "cik": 76334,
+      "company": "Parker Hannifin",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "PH"
+    },
+    {
+      "cik": 1035267,
+      "company": "Intuitive Surgical",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ISRG"
+    },
+    {
+      "cik": 849395,
+      "company": "CRH plc",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "CRH"
+    },
+    {
+      "cik": 860731,
+      "company": "Tyler Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TYL"
+    },
+    {
+      "cik": 2969,
+      "company": "Air Products",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "APD"
+    },
+    {
+      "cik": 1035983,
+      "company": "Comfort Systems USA",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "FIX"
+    },
+    {
+      "cik": 1932393,
+      "company": "GE HealthCare",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "GEHC"
+    },
+    {
+      "cik": 935703,
+      "company": "Dollar Tree",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "DLTR"
+    },
+    {
+      "cik": 29534,
+      "company": "Dollar General",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "DG"
+    },
+    {
+      "cik": 875320,
+      "company": "Vertex Pharmaceuticals",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "VRTX"
+    },
+    {
+      "cik": 1564708,
+      "company": "News Corp (Class B)",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "NWS"
+    },
+    {
+      "cik": 1000228,
+      "company": "Henry Schein",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "HSIC"
+    },
+    {
+      "cik": 940944,
+      "company": "Darden Restaurants",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "DRI"
+    },
+    {
+      "cik": 1466258,
+      "company": "Trane Technologies",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "TT"
+    },
+    {
+      "cik": 7084,
+      "company": "Archer Daniels Midland",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "ADM"
+    },
+    {
+      "cik": 27904,
+      "company": "Delta Air Lines",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "DAL"
+    },
+    {
+      "cik": 1022079,
+      "company": "Quest Diagnostics",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "DGX"
+    },
+    {
+      "cik": 1156039,
+      "company": "Elevance Health",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ELV"
+    },
+    {
+      "cik": 877212,
+      "company": "Zebra Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ZBRA"
+    },
+    {
+      "cik": 1601046,
+      "company": "Keysight Technologies",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "KEYS"
+    },
+    {
+      "cik": 97476,
+      "company": "Texas Instruments",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TXN"
+    },
+    {
+      "cik": 109198,
+      "company": "TJX Companies",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "TJX"
+    },
+    {
+      "cik": 1174922,
+      "company": "Wynn Resorts",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "WYNN"
+    },
+    {
+      "cik": 78003,
+      "company": "Pfizer",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "PFE"
+    },
+    {
+      "cik": 823768,
+      "company": "Waste Management",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "WM"
+    },
+    {
+      "cik": 1645590,
+      "company": "Hewlett Packard Enterprise",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "HPE"
+    },
+    {
+      "cik": 6281,
+      "company": "Analog Devices",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ADI"
+    },
+    {
+      "cik": 900075,
+      "company": "Copart",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CPRT"
+    },
+    {
+      "cik": 1327567,
+      "company": "Palo Alto Networks",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "PANW"
+    },
+    {
+      "cik": 26172,
+      "company": "Cummins",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CMI"
+    },
+    {
+      "cik": 865752,
+      "company": "Monster Beverage",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "MNST"
+    },
+    {
+      "cik": 1018724,
+      "company": "Amazon",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "AMZN"
+    },
+    {
+      "cik": 728535,
+      "company": "J.B. Hunt",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "JBHT"
+    },
+    {
+      "cik": 711404,
+      "company": "Cooper Companies (The)",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "COO"
+    },
+    {
+      "cik": 62996,
+      "company": "Masco",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "MAS"
+    },
+    {
+      "cik": 1110803,
+      "company": "Illumina, Inc.",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ILMN"
+    },
+    {
+      "cik": 80424,
+      "company": "Procter & Gamble",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "PG"
+    },
+    {
+      "cik": 97745,
+      "company": "Thermo Fisher Scientific",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "TMO"
+    },
+    {
+      "cik": 1524472,
+      "company": "Xylem Inc.",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "XYL"
+    },
+    {
+      "cik": 1501585,
+      "company": "Huntington Ingalls Industries",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "HII"
+    },
+    {
+      "cik": 916076,
+      "company": "Martin Marietta Materials",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "MLM"
+    },
+    {
+      "cik": 731802,
+      "company": "Atmos Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "ATO"
+    },
+    {
+      "cik": 1393052,
+      "company": "Veeva Systems",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "VEEV"
+    },
+    {
+      "cik": 864749,
+      "company": "Trimble Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TRMB"
+    },
+    {
+      "cik": 2058873,
+      "company": "Qnity Electronics",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "Q"
+    },
+    {
+      "cik": 1792789,
+      "company": "DoorDash",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "DASH"
+    },
+    {
+      "cik": 1467858,
+      "company": "General Motors",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "GM"
+    },
+    {
+      "cik": 831259,
+      "company": "Freeport-McMoRan",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "FCX"
+    },
+    {
+      "cik": 21665,
+      "company": "Colgate-Palmolive",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "CL"
+    },
+    {
+      "cik": 788784,
+      "company": "Public Service Enterprise Group",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "PEG"
+    },
+    {
+      "cik": 63754,
+      "company": "McCormick & Company",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "MKC"
+    },
+    {
+      "cik": 796343,
+      "company": "Adobe Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ADBE"
+    },
+    {
+      "cik": 1001250,
+      "company": "Est\u00e9e Lauder Companies (The)",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "EL"
+    },
+    {
+      "cik": 1413329,
+      "company": "Philip Morris International",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "PM"
+    },
+    {
+      "cik": 820318,
+      "company": "Coherent Corp.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "COHR"
+    },
+    {
+      "cik": 1136869,
+      "company": "Zimmer Biomet",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ZBH"
+    },
+    {
+      "cik": 1069202,
+      "company": "Lennox International",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "LII"
+    },
+    {
+      "cik": 723254,
+      "company": "Cintas",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CTAS"
+    },
+    {
+      "cik": 75677,
+      "company": "Packaging Corporation of America",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "PKG"
+    },
+    {
+      "cik": 1069183,
+      "company": "Axon Enterprise",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "AXON"
+    },
+    {
+      "cik": 277948,
+      "company": "CSX Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CSX"
+    },
+    {
+      "cik": 906163,
+      "company": "NVR, Inc.",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "NVR"
+    },
+    {
+      "cik": 1300514,
+      "company": "Las Vegas Sands",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "LVS"
+    },
+    {
+      "cik": 1396009,
+      "company": "Vulcan Materials Company",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "VMC"
+    },
+    {
+      "cik": 927653,
+      "company": "McKesson",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "MCK"
+    },
+    {
+      "cik": 1559720,
+      "company": "Airbnb",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "ABNB"
+    },
+    {
+      "cik": 1964738,
+      "company": "Solventum",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "SOLV"
+    },
+    {
+      "cik": 2134688,
+      "company": "Sysco",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "SYY"
+    },
+    {
+      "cik": 773840,
+      "company": "Honeywell Technologies",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "HON"
+    },
+    {
+      "cik": 29989,
+      "company": "Omnicom Group",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "OMC"
+    },
+    {
+      "cik": 829224,
+      "company": "Starbucks",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "SBUX"
+    },
+    {
+      "cik": 1109357,
+      "company": "Exelon",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "EXC"
+    },
+    {
+      "cik": 93410,
+      "company": "Chevron Corporation",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "CVX"
+    },
+    {
+      "cik": 1002047,
+      "company": "NetApp",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "NTAP"
+    },
+    {
+      "cik": 1283699,
+      "company": "T-Mobile US",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "TMUS"
+    },
+    {
+      "cik": 6951,
+      "company": "Applied Materials",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "AMAT"
+    },
+    {
+      "cik": 1410636,
+      "company": "American Water Works",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "AWK"
+    },
+    {
+      "cik": 1108524,
+      "company": "Salesforce",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "CRM"
+    },
+    {
+      "cik": 1103982,
+      "company": "Mondelez International",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "MDLZ"
+    },
+    {
+      "cik": 820313,
+      "company": "Amphenol",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "APH"
+    },
+    {
+      "cik": 32604,
+      "company": "Emerson Electric",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "EMR"
+    },
+    {
+      "cik": 1335258,
+      "company": "Live Nation Entertainment",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "LYV"
+    },
+    {
+      "cik": 352915,
+      "company": "Universal Health Services",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "UHS"
+    },
+    {
+      "cik": 1467373,
+      "company": "Accenture",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ACN"
+    },
+    {
+      "cik": 72903,
+      "company": "Xcel Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "XEL"
+    },
+    {
+      "cik": 1585689,
+      "company": "Hilton Worldwide",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "HLT"
+    },
+    {
+      "cik": 1489393,
+      "company": "LyondellBasell",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "LYB"
+    },
+    {
+      "cik": 1690820,
+      "company": "Carvana",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "CVNA"
+    },
+    {
+      "cik": 1111711,
+      "company": "NiSource",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "NI"
+    },
+    {
+      "cik": 895126,
+      "company": "Expand Energy",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "EXE"
+    },
+    {
+      "cik": 1262039,
+      "company": "Fortinet",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "FTNT"
+    },
+    {
+      "cik": 715957,
+      "company": "Dominion Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "D"
+    },
+    {
+      "cik": 202058,
+      "company": "L3Harris",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "LHX"
+    },
+    {
+      "cik": 91440,
+      "company": "Snap-on",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "SNA"
+    },
+    {
+      "cik": 1637459,
+      "company": "Kraft Heinz",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "KHC"
+    },
+    {
+      "cik": 821189,
+      "company": "EOG Resources",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "EOG"
+    },
+    {
+      "cik": 922224,
+      "company": "PPL Corporation",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "PPL"
+    },
+    {
+      "cik": 1513761,
+      "company": "Norwegian Cruise Line Holdings",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "NCLH"
+    },
+    {
+      "cik": 56873,
+      "company": "Kroger",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "KR"
+    },
+    {
+      "cik": 827054,
+      "company": "Microchip Technology",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "MCHP"
+    },
+    {
+      "cik": 21076,
+      "company": "Clorox",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "CLX"
+    },
+    {
+      "cik": 1957132,
+      "company": "SharkNinja",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "SN"
+    },
+    {
+      "cik": 1713445,
+      "company": "Reddit",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "RDDT"
+    },
+    {
+      "cik": 1739940,
+      "company": "Cigna",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "CI"
+    },
+    {
+      "cik": 872589,
+      "company": "Regeneron Pharmaceuticals",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "REGN"
+    },
+    {
+      "cik": 723531,
+      "company": "Paychex",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "PAYX"
+    },
+    {
+      "cik": 1075531,
+      "company": "Booking Holdings",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "BKNG"
+    },
+    {
+      "cik": 24741,
+      "company": "Corning Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "GLW"
+    },
+    {
+      "cik": 101829,
+      "company": "RTX Corporation",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "RTX"
+    },
+    {
+      "cik": 769397,
+      "company": "Autodesk",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ADSK"
+    },
+    {
+      "cik": 8818,
+      "company": "Avery Dennison",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "AVY"
+    },
+    {
+      "cik": 815097,
+      "company": "Carnival Corporation",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "CCL"
+    },
+    {
+      "cik": 1324424,
+      "company": "Expedia Group",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "EXPE"
+    },
+    {
+      "cik": 1555280,
+      "company": "Zoetis",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ZTS"
+    },
+    {
+      "cik": 1996810,
+      "company": "GE Vernova",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "GEV"
+    },
+    {
+      "cik": 60667,
+      "company": "Lowe's",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "LOW"
+    },
+    {
+      "cik": 946581,
+      "company": "Take-Two Interactive",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "TTWO"
+    },
+    {
+      "cik": 50863,
+      "company": "Intel",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "INTC"
+    },
+    {
+      "cik": 1037038,
+      "company": "Ralph Lauren Corporation",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "RL"
+    },
+    {
+      "cik": 1090012,
+      "company": "Devon Energy",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "DVN"
+    },
+    {
+      "cik": 764180,
+      "company": "Altria",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "MO"
+    },
+    {
+      "cik": 1097149,
+      "company": "Align Technology",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "ALGN"
+    },
+    {
+      "cik": 320193,
+      "company": "Apple Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "AAPL"
+    },
+    {
+      "cik": 1835632,
+      "company": "Marvell Technology",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "MRVL"
+    },
+    {
+      "cik": 16918,
+      "company": "Constellation Brands",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "STZ"
+    },
+    {
+      "cik": 731766,
+      "company": "UnitedHealth Group",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "UNH"
+    },
+    {
+      "cik": 702165,
+      "company": "Norfolk Southern",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "NSC"
+    },
+    {
+      "cik": 1792044,
+      "company": "Viatris",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "VTRS"
+    },
+    {
+      "cik": 721371,
+      "company": "Cardinal Health",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "CAH"
+    },
+    {
+      "cik": 1002910,
+      "company": "Ameren",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "AEE"
+    },
+    {
+      "cik": 1967680,
+      "company": "Veralto",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "VLTO"
+    },
+    {
+      "cik": 1652044,
+      "company": "Alphabet Inc. (Class C)",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "GOOG"
+    },
+    {
+      "cik": 707549,
+      "company": "Lam Research",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "LRCX"
+    },
+    {
+      "cik": 100517,
+      "company": "United Airlines Holdings",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "UAL"
+    },
+    {
+      "cik": 746515,
+      "company": "Expeditors International",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "EXPD"
+    },
+    {
+      "cik": 1561550,
+      "company": "Datadog",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "DDOG"
+    },
+    {
+      "cik": 1000697,
+      "company": "Waters Corporation",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "WAT"
+    },
+    {
+      "cik": 49071,
+      "company": "Humana",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "HUM"
+    },
+    {
+      "cik": 40545,
+      "company": "GE Aerospace",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "GE"
+    },
+    {
+      "cik": 310764,
+      "company": "Stryker Corporation",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "SYK"
+    },
+    {
+      "cik": 1579241,
+      "company": "Allegion",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "ALLE"
+    },
+    {
+      "cik": 77476,
+      "company": "PepsiCo",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "PEP"
+    },
+    {
+      "cik": 1341439,
+      "company": "Oracle Corporation",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ORCL"
+    },
+    {
+      "cik": 1781335,
+      "company": "Otis Worldwide",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "OTIS"
+    },
+    {
+      "cik": 1013871,
+      "company": "NRG Energy",
+      "etf": "XLU",
+      "sector": "Utilities",
+      "ticker": "NRG"
+    },
+    {
+      "cik": 764478,
+      "company": "Best Buy",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "BBY"
+    },
+    {
+      "cik": 318154,
+      "company": "Amgen",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "AMGN"
+    },
+    {
+      "cik": 1660134,
+      "company": "Okta, Inc.",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "OKTA"
+    },
+    {
+      "cik": 40704,
+      "company": "General Mills",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "GIS"
+    },
+    {
+      "cik": 97210,
+      "company": "Teradyne",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "TER"
+    },
+    {
+      "cik": 91142,
+      "company": "A. O. Smith",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "AOS"
+    },
+    {
+      "cik": 48898,
+      "company": "Hubbell Incorporated",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "HUBB"
+    },
+    {
+      "cik": 1014473,
+      "company": "Verisign",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "VRSN"
+    },
+    {
+      "cik": 915913,
+      "company": "Albemarle Corporation",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "ALB"
+    },
+    {
+      "cik": 1097864,
+      "company": "ON Semiconductor",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "ON"
+    },
+    {
+      "cik": 814547,
+      "company": "Fair Isaac",
+      "etf": "XLK",
+      "sector": "Information Technology",
+      "ticker": "FICO"
+    },
+    {
+      "cik": 1973266,
+      "company": "TKO Group Holdings",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "TKO"
+    },
+    {
+      "cik": 1145197,
+      "company": "Insulet Corporation",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "PODD"
+    },
+    {
+      "cik": 64803,
+      "company": "CVS Health",
+      "etf": "XLV",
+      "sector": "Health Care",
+      "ticker": "CVS"
+    },
+    {
+      "cik": 1091667,
+      "company": "Charter Communications",
+      "etf": "XLC",
+      "sector": "Communication Services",
+      "ticker": "CHTR"
+    },
+    {
+      "cik": 726958,
+      "company": "Casey's",
+      "etf": "XLP",
+      "sector": "Consumer Staples",
+      "ticker": "CASY"
+    },
+    {
+      "cik": 18230,
+      "company": "Caterpillar Inc.",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "CAT"
+    },
+    {
+      "cik": 107263,
+      "company": "Williams Companies",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "WMB"
+    },
+    {
+      "cik": 79879,
+      "company": "PPG Industries",
+      "etf": "XLB",
+      "sector": "Materials",
+      "ticker": "PPG"
+    },
+    {
+      "cik": 12927,
+      "company": "Boeing",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "BA"
+    },
+    {
+      "cik": 916365,
+      "company": "Tractor Supply",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "TSCO"
+    },
+    {
+      "cik": 1039684,
+      "company": "Oneok",
+      "etf": "XLE",
+      "sector": "Energy",
+      "ticker": "OKE"
+    },
+    {
+      "cik": 77360,
+      "company": "Pentair",
+      "etf": "XLI",
+      "sector": "Industrials",
+      "ticker": "PNR"
+    },
+    {
+      "cik": 1318605,
+      "company": "Tesla, Inc.",
+      "etf": "XLY",
+      "sector": "Consumer Discretionary",
+      "ticker": "TSLA"
+    }
+  ],
+  "python": "3.12.15",
+  "removed": [
+    {
+      "reason": "sector: Financials",
+      "ticker": "ACGL"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AFL"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AIG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AIZ"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AJG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "ALL"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "AMD"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AMP"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "AMT"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AON"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "APO"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "ARES"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "AXP"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BAC"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BEN"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BLK"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BNY"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BRK-B"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BRO"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "BX"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "BXP"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "C"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "CB"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "CBOE"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "CBRE"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "CCI"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "CFG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "CINF"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "CMCSA"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "CME"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "COF"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "COIN"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "CPAY"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "CPT"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "CSGP"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "DLR"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "DOC"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "EG"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "EQIX"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "ERIE"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "ESS"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "EXR"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "FDS"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "FIS"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "FISV"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "FITB"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "FOX"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "FOXA"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "FRT"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "GL"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "GPN"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "GS"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "HBAN"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "HIG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "HOOD"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "HST"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "IBKR"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "ICE"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "INVH"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "IRM"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "IVZ"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "JKHY"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "JPM"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "KEY"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "KIM"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "KKR"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "L"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MA"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "MAA"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MCO"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MET"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "META"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MRSH"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MS"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MSCI"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "MSFT"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "MTB"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "NDAQ"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "NFLX"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "NTRS"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "NVDA"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "O"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "PFG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "PGR"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "PLD"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "PNC"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "PRU"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "PSA"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "PYPL"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "REG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "RF"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "RJF"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "RKT"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "SBAC"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "SCHW"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "SPG"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "SPGI"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "STT"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "SYF"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "TFC"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "TROW"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "TRV"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "UDR"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "USB"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "V"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "VICI"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "VMRK"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "VTR"
+    },
+    {
+      "reason": "already studied (or another class of a studied company)",
+      "ticker": "VZ"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "WELL"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "WFC"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "WRB"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "WTW"
+    },
+    {
+      "reason": "sector: Real Estate",
+      "ticker": "WY"
+    },
+    {
+      "reason": "sector: Financials",
+      "ticker": "XYZ"
+    },
+    {
+      "reason": "same company as GOOG (another share class)",
+      "ticker": "GOOGL"
+    },
+    {
+      "reason": "same company as NWS (another share class)",
+      "ticker": "NWSA"
+    }
+  ],
+  "seed": 20261223,
+  "target_names": 100
+}

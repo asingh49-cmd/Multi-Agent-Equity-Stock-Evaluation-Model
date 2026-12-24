@@ -10,6 +10,7 @@ Commands
     model backtest  the transparent models against those baselines, walk-forward; no model call, no cost
     forward log     score the universe now and append it to the forward-test log (--dry-run to look first)
     forward grade   grade logged entries whose earnings release now has an outcome
+    universe draw   fetch the index list once and fix the larger-universe build order (no model call)
     forward report  the graded results so far, and whether the log's hash chain is intact
     intraday pull   fetch Databento minute bars (priced first, hard cap, --dry-run to see the estimate only)
     intraday backtest  the pre-registered intraday-data experiment on reaction size
@@ -71,6 +72,16 @@ from equity_agents.llm import (
 from equity_agents.prices import Fetcher, PricePull, load_pull, sector_etf
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
+from equity_agents.sample import (
+    CONSTITUENTS_FILE,
+    SampleError,
+    draw,
+    fetch_and_save,
+    http_get,
+    load_constituents,
+    save_order,
+)
+from equity_agents.sample import summary as sample_summary
 from equity_agents.scoring import ScoringError, score_universe
 from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
@@ -113,6 +124,7 @@ class Deps:
     prices: Fetcher | None = None  # None means Yahoo Finance
     databento: Callable[[], Any] | None = None  # None means a real databento.Historical from DATABENTO_API_KEY
     now: Callable[[], datetime] | None = None  # None means the wall clock
+    page: Callable[[str], bytes] | None = None  # None means a real HTTP GET (the constituent list)
 
 
 def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
@@ -570,6 +582,25 @@ def _databento_client(deps: Deps) -> Any:
     return databento.Historical(key)
 
 
+def cmd_universe(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    directory = Path(args.data_dir) / "universe"
+    if not (directory / CONSTITUENTS_FILE).exists():
+        manifest = fetch_and_save(directory, deps.page or http_get, now=deps.now() if deps.now else None)
+        out.write(
+            f"fetched the constituent list once: {manifest['constituents']} names, "
+            f"page sha256 {manifest['raw_page_sha256'][:16]}..., csv sha256 {manifest['csv_sha256'][:16]}...\n"
+        )
+    constituents = load_constituents(directory)
+    with deps.edgar() as edgar:
+        ciks = edgar.ticker_map()
+    studied = [n.ticker for n in UNIVERSE.values() if n.role == EVALUATED]
+    result = draw(constituents, ciks, studied)
+    path = save_order(directory, result)
+    out.write("\n".join(sample_summary(result)) + "\n")
+    out.write(f"written: {path}\n")
+    return EXIT_OK
+
+
 def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     store = RawStore(Path(args.data_dir) / "raw")
     if args.action == "pull":
@@ -685,6 +716,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="log only: show the scores without writing the log")
     p.add_argument("--data-dir", default="data", help="holds raw pulls and forward_log/ (default: data)")
 
+    p = sub.add_parser("universe", help="the larger-universe sample: fetch the index list once, draw the build order")
+    p.add_argument("action", choices=["draw"])
+    p.add_argument("--data-dir", default="data", help="holds universe/ (default: data)")
+
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
@@ -711,11 +746,18 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "model": cmd_model,
         "forward": cmd_forward,
         "intraday": cmd_intraday,
+        "universe": cmd_universe,
     }
     try:
         return handlers[args.command](args, deps or Deps(), out)
     except (
-        SelectionError, EdgarConfigError, ModelUnavailable, FileNotFoundError, ForwardLogError, ScoringError
+        SelectionError,
+        EdgarConfigError,
+        ModelUnavailable,
+        FileNotFoundError,
+        ForwardLogError,
+        ScoringError,
+        SampleError,
     ) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE
