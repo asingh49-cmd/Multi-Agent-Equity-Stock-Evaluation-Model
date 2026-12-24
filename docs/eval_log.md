@@ -846,3 +846,54 @@ Found while planning the code; each is a mechanical rule, fixed now.
   SHA-256 of the raw page and of the CSV, then the removal list with reasons and the shuffled order. The raw page stays on
   disk, not in git. The page is requested with a generic client name, not the SEC user agent, so no personal detail leaves
   the machine.
+
+## 2026-12-23 (late night): larger-universe dataset built and frozen (no model has touched it)
+
+Built with `dataset build --sample` from the committed order (`f4c2232`), then `dataset freeze --sample`.
+
+**One bug, found and fixed during the build, before any model.** Costco is listed as a phase-2 name in `universe.py`, and
+my code skipped it for that reason ("role is phase_2"), which is not one of the pre-registered failure reasons. I fixed the
+code (`5f27b5e`: a name in the sample order is built as an ordinary domestic filer) and rebuilt once. Effect of the fix,
+measured against the first build: COST was added, APP (the last name in the first build) dropped out because the build
+stops at 100 names, and 3,801 other rows are in both builds. Their SUE labels are identical (0 differences). Their returns
+differ by at most 1.9e-6 (0.0002%), which is the noise between two Yahoo price pulls taken minutes apart.
+
+**What was built.** 3,841 rows from 100 names; 3,497 SUE-usable and 3,608 return-usable; 40 quarters (2017Q1 to 2026Q4),
+at least 87 rows in each. Rows by sector: Industrials 848, Information Technology 701, Consumer Discretionary 558, Health
+Care 519, Utilities 414, Energy 271, Consumer Staples 240, Materials 219, Communication Services 71. Flags: 596 rows with a
+derived Q4, 226 with two earnings releases (excluded from both targets), 201 with an intraday release, 126 with too little
+history for a SUE, 6 with no ETF price, 1 return window still open.
+
+**The 110 names the build walked; 9 did not pass** (listed with reasons, none edited by hand):
+- No usable history, 0 SUE rows: SW, FDXF, SKYD, FERG, ECHO (recent registrants or spin-offs).
+- Too few rows: ROIV (9) and BKR (8) against the 12 needed.
+- Builder limits, not data gaps: XOM has only 4 quarters of EPS under the one tag the builder reads
+  (`EarningsPerShareDiluted`); CF files two earnings 8-Ks in every quarter, so every quarter is excluded as "two releases".
+
+**What that does to the sample.** It contains the companies this builder can parse: one earnings release a quarter and the
+standard EPS tag. About 8% of the names walked were lost this way. It is a selection I did not choose and cannot remove
+without changing the builder, and it adds to the survivor bias already disclosed. Read results as true of that kind of
+company.
+
+**Leakage canary: passed.** The guard accepted 0 of 3,497 planted leaks. With the guard bypassed, a model fed the planted
+leak scored 100.0% over 3,419 walk-forward rows, so the test can detect a leak.
+
+**Hand check of 15 seeded rows against the filings: 15 of 15 match** on the diluted EPS printed in the company's own 10-Q
+or 10-K (quarterly table for the two fiscal Q4 rows): ROL Q4 2018 and Q3 2024, MPC Q4 2017, Q2 2022 and Q3 2025, LMT Q1
+2019, BIIB Q3 2026, SRE Q2 2025, UNP Q3 2017, CRL Q2 2020 and Q1 2022, CTSH Q3 2019, DOV Q2 2024, PWR Q2 2025, F Q2 2024.
+What this does not check: the SUE arithmetic and labels, the release time, and the return windows. Two things I noticed
+and judged correct: a year-ago EPS shown as 0.15 for Rollins is on the pre-split basis (the 10-K shows 0.10 after the
+December 2018 3-for-2 split) and `sue` puts both on one basis; and MPC's Q2 2022 compares with a year-ago 13.00 that
+includes the Speedway sale in discontinued operations, which is why headline GAAP EPS is a noisy target. One effect I did
+not chase: for Rollins some quarters carry a first-filed date a year after the quarter (2019-03-01 for Q3 2018), so the
+label counts as known later than it was. That is conservative for training and for features, not a leak.
+
+**Reactions above 40%: one.** Twilio, released 2020-05-06 after the close: closed 122.40 that day and 170.89 the next, a
++53.3% excess return over the five days, matching the widely reported jump after its Q1 2020 results.
+
+**What I have seen of the data.** The naive baselines on the first build, since the command prints them: always the most
+common class 44.5%, same class as last quarter 51.9% (3,371 rows), predict-zero error 5.15%, sign of last reaction 49.5%.
+For the nine names the last-class baseline was 59.7%, so persistence is much weaker on this sample. No model has been run.
+
+**Dataset SHA-256 (data/datasets/sample/earnings_events.json): `ce2121a83c262f39443bb49a60c2aeacf84a8218df0b8cbe01d0ed998132aa3b`.**
+From here, no data fixes without a new entry. Next: the backtest with a `--sample` option, run once.
