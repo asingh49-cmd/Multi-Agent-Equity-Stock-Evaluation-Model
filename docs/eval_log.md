@@ -897,3 +897,51 @@ For the nine names the last-class baseline was 59.7%, so persistence is much wea
 
 **Dataset SHA-256 (data/datasets/sample/earnings_events.json): `ce2121a83c262f39443bb49a60c2aeacf84a8218df0b8cbe01d0ed998132aa3b`.**
 From here, no data fixes without a new entry. Next: the backtest with a `--sample` option, run once.
+
+## 2026-12-24: the larger-universe result
+
+Run once, as pre-registered, on the frozen dataset (sha256 `ce2121a8...aa3b`, guard-checked by the code). The code was
+committed (`2fd8a79`) before the run. **Primary set: the 100 new names, 3,841 rows, 38 quarters. No model beat its
+baseline at the level it was held to, and nothing was material.** Nothing is added to the forward log.
+
+| Target | Baseline | Model | Model minus baseline, with its interval | Verdict |
+|---|---|---|---|---|
+| SUE class | same class as last quarter 52.0% | linear 52.2% | +0.3 pts (95% CI -1.7 to +2.4) | not distinguishable |
+| | | tree 52.5% | +0.5 pts (99% CI -2.3 to +2.9) | not distinguishable |
+| | | forest 53.7% | +1.7 pts (99% CI -0.6 to +3.9) | not distinguishable |
+| Signed 5-day excess return | predict zero, error 5.02% | linear 5.05% | -0.03 pts (95% CI -0.06 to -0.01) | **worse** |
+| | | tree 5.11% | -0.09 pts (99% CI -0.15 to -0.03) | **worse** |
+| | | forest 5.04% | -0.03 pts (99% CI -0.05 to -0.00) | **worse** |
+| Reaction size | company's own average, error 3.16% | linear 3.17% | -0.01 pts (95% CI -0.06 to +0.05) | not distinguishable |
+| | | tree 3.18% | -0.01 pts (99% CI -0.10 to +0.07) | not distinguishable |
+| | | forest 3.16% | +0.01 pts (99% CI -0.08 to +0.10) | not distinguishable |
+
+**Reading it.**
+- **SUE.** The linear model's quarterly rank correlation with realised SUE is +0.311, against +0.333 for last quarter's SUE
+  alone (difference -0.021, 95% CI -0.048 to +0.006): the model has learned persistence and nothing beyond it. It beats
+  "always the most common class" by +8.0 points, but that was never the bar. Persistence is much weaker here (52.0%) than
+  on the nine names (59.7%), so the earlier nine-name figure overstated how sticky earnings classes are.
+- **Forest on SUE** is the nearest to a lead: +1.7 points on the new names and +1.9 points pooled (99% CI +0.0 to +3.8,
+  verdict "not distinguishable" because the lower end sits at or just under zero). At 95%, shown only for reference, the
+  interval is above zero. The pre-registered level is 99% for the tree family, and the gain is under the 2.0-point
+  materiality threshold. This is a hint to watch in the forward log, not a result. It is also the one of nine comparisons
+  closest to significant, which is what one would expect to see by chance among nine.
+- **Signed return.** All three models are worse than predicting zero, two of them clearly. This target has no signal in
+  these inputs.
+- **Reaction size.** The model equals the company's own average to two decimals (-0.01 and +0.01 points). It beats the
+  pooled mean (+0.22 points) and last quarter's size (+1.09 points), but those are the wrong bars: a company's own history
+  already carries what the model uses.
+- **Pooled with the nine** (4,190 rows, secondary, includes data already seen): same picture. Forest on SUE +1.9 points
+  (99% CI +0.0 to +3.8, not distinguishable), signed return worse for all, size equal.
+
+**Decision, as pre-registered.** No variants and no extra signals tried on this sample. The next step would be a separate
+pre-registration for data this sample cannot supply (analyst consensus estimates). The count of tries is unchanged: 10
+model-target pairs, 3 signal sets, now replicated on 100 further companies.
+
+**Limits that still apply.** Survivor and selection bias from using today's index and from the builder's parse limits
+(see the freeze entry); signals reconstructed after the fact; Yahoo prices; quarters are treated as independent although
+neighbours share market conditions, so the intervals are probably slightly narrow. The intervals did narrow, but less than
+rows alone suggest: the SUE interval went from about 16 points wide on the nine names to about 4 here. I had predicted
+a narrowing of about half; it was about three quarters.
+
+Housekeeping: the backtest text said "about nine names" in a caveat; it now says the names share market conditions.

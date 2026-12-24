@@ -10,8 +10,10 @@ model has performed.
 > a walk-forward backtest, and an append-only forward-test log are built. **The backtest does not show the model beating
 > a simple baseline** (last quarter's SUE class), its return model is no better than predicting zero, and a
 > pre-registered reaction-size model does not beat each company's own average reaction. A decision tree and a random
-> forest do not beat their baselines either, and adding intraday minute-bar signals does not improve the size forest. The forward log has no graded results yet. Not built: the alt-data agent, the dashboard, and scoring inside the run graph. What has
-> been measured, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
+> forest do not beat their baselines either, and adding intraday minute-bar signals does not improve the size forest. A pre-registered replication on 100 further S&P 500 companies (about 3,800 rows) found the same:
+> no model beats its baseline at the level it was held to. The forward log has no graded results yet. Not built: the
+> alt-data agent, the dashboard, and scoring inside the run graph. What has been measured, and its limits, is in
+> [docs/eval_log.md](docs/eval_log.md).
 
 **This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
 
