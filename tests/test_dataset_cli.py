@@ -128,3 +128,10 @@ class TestSampleBuild:
         assert sector_etf("zzztest") == "XLE"
         with pytest.raises(ValueError, match="already maps"):
             register_etfs({"MSFT": "XLE"})
+
+    def test_a_sample_name_that_is_a_non_evaluated_name_in_the_old_universe_still_builds(self, tmp_path):
+        # COST is a phase-2 entry in universe.py but an ordinary S&P 500 name in the sample.
+        names = [("COST", 31), ("BBB", 22)]
+        self.setup_order(tmp_path, names, target=1)
+        code, text = run(["dataset", "build", "--sample", *SINCE, "--data-dir", str(tmp_path)], self.deps(dict(names)))
+        assert "role is phase_2" not in text and "COST" in text

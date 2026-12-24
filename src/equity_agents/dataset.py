@@ -55,7 +55,7 @@ from equity_agents.prices import (
 )
 from equity_agents.selection import earnings_filings
 from equity_agents.store import RawStore
-from equity_agents.universe import EVALUATED, UNIVERSE, Name, lookup
+from equity_agents.universe import EVALUATED, Name, lookup
 
 # Matching a release to the quarter it reports on: the latest quarter-end at least MIN_GAP days before the release,
 # and no more than MAX_GAP days before it. Fixed here, not tuned.
@@ -374,7 +374,7 @@ def build_dataset(
     for raw_ticker in tickers:
         ticker = raw_ticker.strip().upper()
         try:
-            sampled = bool(etfs) and ticker in etfs and ticker not in UNIVERSE
+            sampled = bool(etfs) and ticker in etfs  # Costco is a phase-2 name in UNIVERSE but a normal sample name
             name = Name(ticker, ticker, "domestic") if sampled else lookup(ticker)
         except KeyError as exc:
             excluded.append({"ticker": ticker, "reason": str(exc)})
