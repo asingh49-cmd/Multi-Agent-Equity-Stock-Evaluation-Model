@@ -45,9 +45,10 @@ from equity_agents.backtest import (
 from equity_agents.baselines import baseline_report, format_report
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
-from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, save_dataset
+from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, save_dataset, share_count_splits
 from equity_agents.diffbrief import build_diff_graph
 from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
+from equity_agents.eps import quarterly_eps
 from equity_agents.filings import load_filing_text
 from equity_agents.forward import (
     ForwardLogError,
@@ -60,6 +61,15 @@ from equity_agents.forward import (
     verify_chain,
 )
 from equity_agents.forward import load as load_forward
+from equity_agents.freeze import (
+    AUDIT_ROWS,
+    BIG_MOVE,
+    audit_rows,
+    canary_passed,
+    format_freeze,
+    freeze_report,
+    sha256_file,
+)
 from equity_agents.intraday import DEFAULT_CAP_USD, PLAN, load_sessions, pull
 from equity_agents.llm import (
     BudgetedClient,
@@ -450,6 +460,47 @@ def dataset_summary(ds, paths: tuple[Path, Path] | None = None) -> list[str]:
     return lines
 
 
+def _audit_lines(store: RawStore, rows: list) -> list[str]:
+    """For each row to check by hand: the EPS the builder used and the filing it came from."""
+    import gzip
+
+    lines = []
+    for r in rows:
+        rec = store.get("edgar_companyfacts", r.ticker)
+        pull = load_pull(store, r.ticker)
+        if rec is None or pull is None:
+            lines.append(f"  {r.ticker} {r.period_end}: stored facts or prices missing")
+            continue
+        real, _ = share_count_splits(pull.splits)
+        pts = {p.period_end: p for p in quarterly_eps(json.loads(gzip.decompress(rec.read_bytes())), splits=real)}
+        p = pts.get(r.period_end)
+        prior = next((q for e, q in pts.items() if abs((r.period_end - e).days - 365) <= 10), None)
+        lines.append(
+            f"  {r.ticker} quarter ended {r.period_end}: EPS {p.eps if p else 'n/a'} (filing {r.eps_accession}, filed "
+            f"{r.eps_filed}); same quarter a year earlier {prior.eps if prior else 'n/a'}; "
+            f"SUE {r.sue_value:+.2f} = {r.sue_label}" + (" [Q4 derived]" if r.eps_derived else "")
+        )
+    return lines
+
+
+def _freeze(args: argparse.Namespace, directory: Path, out: TextIO) -> int:
+    ds = load_dataset(directory)
+    order = load_order(Path(args.data_dir) / "universe") if args.sample else {"order": []}
+    sectors = {e["ticker"]: e["sector"] for e in order["order"]}
+    rep = freeze_report(ds.rows, sectors, ds.excluded)
+    out.write("\n".join(format_freeze(rep)) + "\n")
+    out.write(f"\nrows to check by hand against the filings ({AUDIT_ROWS}, seeded):\n")
+    out.write("\n".join(_audit_lines(RawStore(Path(args.data_dir) / "raw"), audit_rows(ds.rows))) + "\n")
+    out.write(f"\nreactions above {BIG_MOVE:.0%}:\n")
+    for m in rep["moves_over_40_percent"]:
+        out.write(f"  {m['ticker']} released {m['release']}: {m['excess_return']:+.1%}\n")
+    path = directory / DATASET_FILE
+    rep["dataset_sha256"] = sha256_file(path)
+    (directory / "freeze_report.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    out.write(f"\ndataset sha256: {rep['dataset_sha256']}\n")
+    return EXIT_OK if canary_passed(rep) else EXIT_INCOMPLETE
+
+
 def cmd_dataset(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     directory = Path(args.data_dir) / "datasets"
     if args.sample:
@@ -459,6 +510,8 @@ def cmd_dataset(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         out.write("\n".join(dataset_summary(ds)) + "\n")
         out.write("\n".join(format_report(baseline_report(ds.rows))) + "\n")
         return EXIT_OK
+    if args.action == "freeze":
+        return _freeze(args, directory, out)
     try:
         since = date.fromisoformat(args.since)
     except ValueError as exc:
@@ -715,7 +768,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-coverage", action="store_true", help="skip the headline-table coverage step")
 
     p = sub.add_parser("dataset", help="the earnings-event table and its baselines (no model call, no cost)")
-    p.add_argument("action", choices=["build", "report"], help="build: fetch and assemble; report: score a saved table")
+    p.add_argument(
+        "action",
+        choices=["build", "report", "freeze"],
+        help="build: fetch and assemble; report: score a saved table; freeze: the pre-model checks and the canary",
+    )
     p.add_argument("--tickers", help="comma-separated; default: every evaluated name")
     p.add_argument("--since", default="2017-01-01", help="first release date to include (default 2017-01-01)")
     p.add_argument("--path", help=f"report only: a saved {DATASET_FILE} (default: data/datasets)")
