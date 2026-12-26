@@ -945,3 +945,128 @@ rows alone suggest: the SUE interval went from about 16 points wide on the nine 
 a narrowing of about half; it was about three quarters.
 
 Housekeeping: the backtest text said "about nine names" in a caveat; it now says the names share market conditions.
+
+## 2026-12-26: pre-registration, street surprise (analyst consensus)
+
+Written before any consensus data is fetched for the experiment, before any code for it, and before any result. The
+earlier entry said the next step would be a separate pre-registration for data the price and filing history cannot
+supply. This is it.
+
+**Why.** Prices react to the surprise against analyst expectations, not to the change in GAAP earnings per share. The
+SUE target is built from filed GAAP EPS, which the free probe showed differs from the street figure (within $0.02 in
+only 25% of 1,289 comparable quarters). So the inputs so far may simply not contain what the market was reacting to.
+
+**What I have already seen (the probe, exploratory, nothing from it is reused).** On the first 40 sample names I pulled
+Yahoo's earnings table through yfinance and looked at: coverage (1,402 of 1,405 SUE-usable rows matched a Yahoo date
+with an estimate), the street-vs-GAAP gap, and the distribution of surprises (79% beats, 5% exact, 16% misses, median
++4.5%). I did **not** look at any relation between those surprises and returns, SUE, or any model score. The base rate
+of about 79% beats is therefore known to me, and the baselines below are chosen knowing it. Every row in the sample has
+already been through three model families on other targets, so this is a **new target on old rows, not a fresh
+sample**; only the forward log can supply fresh rows.
+
+### Data
+
+- Source: Yahoo earnings table via yfinance, `get_earnings_dates(limit=100)`, for the 100 new names (primary) and the
+  nine studied earlier (pooled, secondary). Fields used: earnings datetime, EPS estimate, reported EPS. Unofficial and
+  for personal use, so the pull is stored locally and **not committed**; its SHA-256 is recorded in this log.
+- **Fetched once, then frozen.** A second pull is not used. Future-dated rows and rows with no reported EPS are dropped.
+- **Matching.** A Yahoo row matches a dataset row if its calendar date is within 4 days of the dataset's release date
+  (New York time); the nearest wins; a tie, or no row, means the row is excluded and counted. Quarters are about 91
+  days apart, so a neighbouring quarter cannot match.
+- **Street basis.** Yahoo's reported EPS is the adjusted figure and is restated for later splits, as is its estimate, so
+  the two are on one basis with each other and on no basis with GAAP. The street figures are never compared with, or
+  mixed into, the GAAP SUE.
+- **Rounding floor.** Both figures are rounded to cents. A row where the larger of |estimate| and |reported| is under
+  $0.10 is excluded (restated tiny values make a one-cent gap meaningless). Count reported.
+
+### Targets and baselines
+
+- **Street beat (primary).** beat = reported minus estimate is at least +$0.01; anything else is "not a beat". The
+  model outputs P(beat). Three classes were considered; in-line is about 5% of rows, too few to score, so it joins the
+  "not a beat" side.
+- **Metric: log loss** (lower is better), scored per row and compared in pairs. Accuracy is reported but is not the
+  test, because always saying "beat" would already score about 79%.
+- **Baselines.** B1 (the bar): the company's own beat rate over all its earlier known quarters, smoothed as
+  (beats + 1) / (quarters + 2), needing at least 4 earlier quarters. B2: the pooled beat rate of all earlier known
+  quarters across names. Also shown: always "beat", and last quarter's outcome. **The model must beat B1.**
+- **Validity check (not a model).** Per calendar quarter, the rank correlation between street surprise percentage and the
+  5-day excess return, averaged over quarters, with the quarter-clustered interval. It uses the outcome, so it makes no
+  forecasting claim. It answers whether Yahoo's estimates look like what the market compared the release with. **If its
+  95% interval is not entirely above zero, the consensus data is judged unusable and the beat test is not interpreted.**
+  The same statistic for GAAP SUE on the same rows is shown for comparison and gates nothing.
+
+### Signals, fixed now
+
+Primary set (all built from earlier quarters only; a stamp is the end of the New York day after that quarter's Yahoo
+date, a deliberately late and conservative stamp):
+
+1. `beat_rate_8`: share of beats over the last 8 known quarters (at least 4 needed).
+2. `last_surprise_pct`: last known surprise percentage, clipped to +-50.
+3. `mean_surprise_4`: mean of the last four known surprise percentages, each clipped to +-50.
+
+Yahoo history before 2017 feeds these, because it was public then; labels and scoring start where the dataset starts.
+
+Secondary set (its own comparison): the three above plus `est_growth`, the upcoming quarter's estimate over the year-ago
+reported figure, minus one, denominators floored at $0.10, clipped to +-1.0. **This one cannot be checked for timing:** it
+is only valid if the pulled estimate equals what was published before the release, and that is exactly what is unproven.
+It is therefore kept out of the primary set and read with that caveat. A row missing a signal is not scored, never
+imputed.
+
+### Models and evaluation, unchanged from earlier
+
+Walk-forward by release quarter, at least 40 training rows, a training row needs its release before the quarter start
+*and* its label known by then; `splits.features_for` is the guard; scaling is fitted on training rows only; LLM features
+are refused. Models: logistic (primary, read at 95%) and forest (secondary, read at 99%, as the tree family has been).
+Bootstrap: paired per-row log-loss differences, resampling whole calendar quarters with replacement, 2,000 resamples,
+seed 20261223, 95% and 99% intervals. **A model "beats" a baseline only if the whole interval is above zero.** Primary
+set: the 100 new names only. Pooled set: new names plus the nine, secondary and not used for the decision.
+
+**Materiality.** A win must also be at least 0.010 in log loss (about 2% of the baseline's roughly 0.5).
+
+### Leakage safeguards
+
+- Everything in the earlier replication's list still applies (guard, scaling, quarter folds, frozen hash for the data).
+- **Canary, same design as before:** a planted signal equal to the row's own beat flag, stamped release plus one second.
+  The guard must reject 100%; with the guard bypassed a model must score at least 95%, to show the test has teeth.
+- **No signal may use a Yahoo row dated on or after the row's own release.** This is a unit test, not only a rule.
+- **The one new risk the guard cannot see:** Yahoo's values come from a pull made after the events. If its estimates had
+  been revised toward the actuals, surprises would shrink and `est_growth` would leak the answer. The 79%/5%/16% shape
+  argues against it but does not prove it. Defences: the primary set avoids the current-quarter estimate entirely; the
+  validity check; the cross-check below.
+
+### Cross-check against a second source (preferred before any result is run)
+
+Alpha Vantage's EARNINGS endpoint returns a name's whole quarterly history (reported EPS, estimated EPS, surprise) in one
+call. On a free key, reported as 25 requests a day, a seeded draw of 25 names (`random.Random(20261223)`, from the 109,
+excluding names with a share-count split after 2017, where the two sources may differ in basis) can be compared quarter by
+quarter against Yahoo. **Reported**: the share of matched quarters whose estimates agree within $0.02, and the same for
+reported EPS. **Gate:** if fewer than 90% of estimates agree, the consensus data is judged unreliable and the work stops.
+Agreement shows the numbers are consistent, not that they are independent: both vendors may license the same upstream
+feed, and I do not know that they do not. The key must be created by the user and is added to `.env` by the user; it is
+never printed. **If the check is not run,** the result is labelled single-source in every line that reports it.
+
+### Order of work, each step committed before the next
+
+1. This entry. 2. Fetch Yahoo once; freeze; record the SHA-256, matched and excluded counts, and the canary. 3. The
+cross-check, if a key exists. 4. The validity check. 5. The beat test, run once.
+
+### Decision rule
+
+- If the validity check fails or the cross-check gate fails: stop; consensus from these sources is not used.
+- If the primary logistic or forest model is a win over B1 **and** material: propose a street-surprise target for the
+  forward log in a separate entry (it does not enter automatically), and log live Yahoo estimates before each release so
+  that the estimate itself has a real timestamp.
+- If nothing is both a win and material: no variants, no extra signals on this sample, and consensus is not pursued on
+  historical data.
+
+### Not tried, and why
+
+- Estimate dispersion, analyst counts and revision history: Yahoo's table does not carry them, and they cannot be
+  recovered for past quarters. They can only be logged live from now on.
+- Street surprise as a feature for the signed return or reaction size: it is known only at the release, so it is not a
+  forecast; the forecast question is whether the surprise itself can be anticipated.
+- Using Yahoo's datetimes to fix release timing: a separate question; many look like nominal times.
+- Options-implied move: paid.
+
+**Count of tries if all run:** model-target pairs 10 -> 13 (logistic and forest on the primary set, logistic on the
+secondary), signal sets 3 -> 5. The validity check is descriptive and is not counted as a model.
