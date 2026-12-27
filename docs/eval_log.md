@@ -1145,3 +1145,55 @@ archive), but the data behaves like consensus and not like a restated figure. Th
 and the reaction arrive together, so it says nothing about forecasting; it is a check on the data.
 
 The beat test code is committed next (`streetbeat.py`); the test runs once after that commit.
+
+## 2026-12-27: street surprise, the beat test (single source)
+
+Run once, as pre-registered, on the frozen pull and the frozen dataset; code committed first (`8888e31`). (Dates on this
+entry and the two before it are UTC, matching the pull's timestamp; local time was the evening of 26 December.)
+**Primary set: 100 new names, 3,476 scored rows, 39 quarters. One of the three comparisons passed, and it is material by
+the rule set in advance. Single source, and see the reading below before taking it as more than it is.**
+
+Log loss, lower is better. "B1 minus model" is the gain (positive favours the model). The bar is B1, the company's own
+smoothed beat rate over all its earlier known quarters.
+
+| Model | Model | B1 | B1 minus model | Interval | Verdict |
+|---|---|---|---|---|---|
+| Logistic, 3 primary signals (95%) | 0.4870 | 0.5032 | **+0.0163** | 95% CI +0.0068 to +0.0253 | beats; **material** (needs 0.010) |
+| Forest, same signals (99%) | 0.4912 | 0.5032 | +0.0120 | 99% CI -0.0016 to +0.0255 | not distinguishable |
+| Logistic, adds `est_growth` (95%) | 0.4867 | 0.5029 | +0.0162 | 95% CI +0.0069 to +0.0256 | beats; material |
+
+Accuracy: model 78.9%, B1 78.7%, always "beat" 79.1%. Pooled with the nine (3,761 rows, secondary, includes rows already
+seen): the same picture, with the forest also clearing (+0.0169, 99% CI +0.0029 to +0.0311). Against the pooled beat rate
+(B2, reference only) the primary logistic gains +0.0417. The "always beat" and "last quarter" log losses (1.44 and 2.00)
+are large only because a clipped certain call is punished hard on a miss; they are not meaningful bars.
+
+**Reading it.**
+- **What passed.** A logistic model on a company's recent street history predicts the probability that it beats the
+  consensus with about 3% lower log loss than the company's own long-run beat rate, with the interval clear of zero and
+  over the 0.010 bar. That is a modest gain in probability quality.
+- **It is not a better yes/no call.** Accuracy is the same as B1 and slightly below "always beat", because 79% of
+  quarters are beats and the model almost never says otherwise. The gain is in how confident to be, not in finding the
+  misses.
+- **Probably a stale bar, not a discovered signal.** The model's weight sits almost entirely on `beat_rate_8` (last
+  fold, standardised: 0.55, against 0.06 for `mean_surprise_4` and -0.01 for `last_surprise_pct`). B1 averages every
+  quarter back to about 2002, while beat rates have risen over time, so a rate over the last 8 quarters is a fresher
+  estimate of the same thing. The likely story is "recent beat rate beats all-history beat rate", not "surprise size
+  predicts surprise". I have not tested this: running a recent-window baseline now would be a variant on this sample,
+  which the pre-registration rules out. A stronger bar belongs in the next test.
+- **`est_growth` adds nothing** (+0.0162 against +0.0163). That is also mild evidence against timing leakage through the
+  current-quarter estimate: a leaking estimate would have improved the fit, not left it unchanged. It is not proof.
+- **Forest** is no better than the linear model, as in every earlier experiment.
+
+**Decision, as pre-registered.** The primary model is a win and material, so a street-beat target may be proposed for the
+forward log in a separate entry; it does not enter automatically. Before that: (1) the forward bar should be the
+company's own beat rate over its **last 8 quarters**, written down before the first entry; (2) live Yahoo estimates
+should be snapshotted before each release with our own timestamp, which is the one fix for the point-in-time doubt.
+
+**Limits that still apply.** Single source, no second-vendor check. Yahoo's figures are an adjusted, split-restated,
+cent-rounded table pulled after the events. New target on rows the earlier models already saw, not a fresh sample. Quarters
+are treated as independent though neighbours share market conditions, so intervals are probably slightly narrow. Today's
+index members only. The gain is small and says nothing about trading or returns; the earlier nulls on the signed return
+and reaction size are unchanged. This test does not use the surprise to forecast the reaction, which cannot be known
+before the release.
+
+**Count of tries:** model-target pairs 10 -> 13, signal sets 3 -> 5. The validity check is descriptive and uncounted.
