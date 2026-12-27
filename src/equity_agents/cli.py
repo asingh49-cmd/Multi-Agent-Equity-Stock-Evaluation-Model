@@ -801,8 +801,11 @@ def cmd_consensus(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
 
 
 def _street_tickers(root: Path) -> list[str]:
+    """The pre-registered universe: the 386 drawn names plus the nine in the original dataset (not the two foreign
+    filers that were never built)."""
     order = load_order(root / "universe")["order"]
-    return sorted({e["ticker"] for e in order} | {n.ticker for n in UNIVERSE.values() if n.role == EVALUATED})
+    nine = {r.ticker for r in load_dataset(root / "datasets").rows}
+    return sorted({e["ticker"] for e in order} | nine)
 
 
 def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
