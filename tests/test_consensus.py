@@ -357,3 +357,77 @@ class TestValidity:
 
         with pytest.raises(ConsensusError, match="not the frozen pull"):
             require_frozen({"sha256": "0" * 64})
+
+
+class TestStreetBeat:
+    def alternating_world(self, names=12, n=24):
+        """Every company beats and misses in turn, so earlier quarters predict the next one."""
+        rows, yahoo = [], {}
+        for i in range(names):
+            beats = [(k + i) % 2 == 0 for k in range(n)]
+            yahoo[f"T{i}"] = history(f"T{i}", n, beats=beats)
+            rows += rows_for(f"T{i}", n)
+        return rows, yahoo
+
+    def test_the_own_rate_baseline_is_smoothed_and_ignores_the_rows_own_quarter(self):
+        from equity_agents.streetbeat import own_rate
+
+        rows = rows_for("A", 8)
+        yahoo = {"A": history("A", 8, beats=[True, True, True, True, False, True, True, True])}
+        srows, _ = match_rows(rows, yahoo)
+        assert own_rate(srows[3], yahoo["A"]) is None  # only 3 earlier quarters
+        assert own_rate(srows[4], yahoo["A"]) == pytest.approx(5 / 6)  # 4 beats of 4: (4 + 1) / (4 + 2)
+        flipped = list(yahoo["A"])
+        flipped[4] = YRow("A", flipped[4].at, 1.0, 0.5, -50.0)  # the row's own quarter changes
+        assert own_rate(srows[4], flipped) == pytest.approx(5 / 6)
+
+    def test_log_loss_is_clipped_so_one_miss_cannot_be_infinite(self):
+        import math
+
+        from equity_agents.streetbeat import log_loss
+
+        assert log_loss(1.0, False) == pytest.approx(-math.log(0.001))
+        assert log_loss(0.8, True) == pytest.approx(-math.log(0.8))
+
+    def test_the_pooled_rate_uses_only_quarters_known_by_the_date(self):
+        from equity_agents.streetbeat import pooled_rate
+
+        yahoo = {"A": history("A", 4, beats=[True, False, False, False])}
+        early = datetime(2019, 2, 5, tzinfo=UTC)
+        assert pooled_rate(yahoo, early) == 1.0  # only the first quarter (30 Jan) is known
+        assert pooled_rate(yahoo, datetime(2018, 1, 1, tzinfo=UTC)) is None
+
+    def test_it_finds_a_real_pattern_and_calls_it_material(self):
+        from equity_agents.streetbeat import run_beat
+
+        rows, yahoo = self.alternating_world()
+        srows, _ = match_rows(rows, yahoo)
+        rep = run_beat(srows, yahoo, FETCHED)
+        assert rep["guard_rejects"] == 0
+        lin = next(m for m in rep["models"] if m["model"] == "logistic" and m["set"] == "primary signals")
+        assert lin["model_vs_own_rate"]["verdict"] == "beats the baseline" and lin["material"]
+        assert lin["mean_log_loss"]["model"] < lin["mean_log_loss"]["own_rate"]
+
+    def test_it_does_not_invent_a_pattern_in_noise(self):
+        from equity_agents.streetbeat import run_beat
+
+        rows, yahoo = world(names=12, n=24, rng_seed=11)  # independent beats, each name a 70% coin
+        srows, _ = match_rows(rows, yahoo)
+        rep = run_beat(srows, yahoo, FETCHED)
+        for m in rep["models"]:
+            assert not m["material"], m
+            assert m["model_vs_own_rate"]["verdict"] != "beats the baseline"
+
+    def test_the_report_names_every_comparison_and_the_levels(self):
+        from equity_agents.streetbeat import format_beat, run_beat
+
+        rows, yahoo = self.alternating_world(names=8, n=20)
+        srows, _ = match_rows(rows, yahoo)
+        rep = run_beat(srows, yahoo, FETCHED)
+        assert [(m["model"], m["level"]) for m in rep["models"]] == [
+            ("logistic", "ci95"),
+            ("forest", "ci99"),
+            ("logistic", "ci95"),
+        ]
+        text = "\n".join(format_beat("x", rep))
+        assert "guard rejects 0 (must be 0)" in text and "own rate (B1)" in text

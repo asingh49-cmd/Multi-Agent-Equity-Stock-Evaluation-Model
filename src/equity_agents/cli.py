@@ -114,6 +114,7 @@ from equity_agents.sample import summary as sample_summary
 from equity_agents.scoring import ScoringError, score_universe
 from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
+from equity_agents.streetbeat import format_beat, run_beat
 from equity_agents.tracing import TracedClient, run_traced_brief
 from equity_agents.universe import EVALUATED, UNIVERSE
 
@@ -746,6 +747,22 @@ def cmd_consensus(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     yahoo, manifest = load_yahoo(directory)
     require_frozen(manifest)
     at = datetime.fromisoformat(manifest["retrieved_at"])
+    if args.action == "beat":
+        result = {"yahoo_sha256": manifest["sha256"], "dataset_sha256": sha}
+        for key, label, rows in (
+            ("primary", "PRIMARY: the new names only", new.rows),
+            ("pooled", "secondary, pooled with the nine", [*new.rows, *nine.rows]),
+        ):
+            srows = match_rows(rows, yahoo)[0]
+            if not validity(srows)["passed"]:
+                raise CliError("the validity check does not pass, so the beat test is not run (pre-registered)")
+            if not consensus_audit(rows, yahoo, at)["canary_passed"]:
+                raise CliError("the leakage canary failed, so the beat test is not run (pre-registered)")
+            result[key] = run_beat(srows, yahoo, at)
+            out.write("\n".join(format_beat(label, result[key])) + "\n")
+        _write_json(str(root / "models" / "consensus_beat.json"), result)
+        guard = result["primary"]["guard_rejects"] + result["pooled"]["guard_rejects"]
+        return EXIT_INCOMPLETE if guard else EXIT_OK
     if args.action == "validity":
         result = {"yahoo_sha256": manifest["sha256"], "dataset_sha256": sha}
         for key, label, rows in (
@@ -895,7 +912,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir", default="data", help="holds universe/ (default: data)")
 
     p = sub.add_parser("consensus", help="analyst consensus from Yahoo for the street-surprise experiment")
-    p.add_argument("action", choices=["fetch", "audit", "validity"])
+    p.add_argument("action", choices=["fetch", "audit", "validity", "beat"])
     p.add_argument("--data-dir", default="data", help="holds consensus/, datasets/ and raw/ (default: data)")
 
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")

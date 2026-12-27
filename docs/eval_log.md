@@ -1122,3 +1122,26 @@ row's own figures changes none of its primary signals.
 number no filing prints in a uniform place, which is the reason a second source was preferred.
 
 Next, as ordered: the validity check (code committed first), then the beat test, run once.
+
+## 2026-12-27: street surprise, validity check
+
+Run once on the frozen pull (`1c4cd5f3...43dc31`), code committed first (`3d39b42`).
+
+| Set | Rows | Street surprise vs 5-day excess return | GAAP SUE, same rows |
+|---|---|---|---|
+| Primary (100 new names) | 3,566 | +0.246 (95% CI +0.215 to +0.276; 40 quarters) | +0.087 (+0.056 to +0.120) |
+| Pooled with the nine | 3,847 | +0.241 (+0.211 to +0.270) | +0.078 (+0.050 to +0.108) |
+
+(Mean over quarters of the cross-sectional rank correlation, whole quarters resampled. On the 3,453 primary rows that have
+both, street surprise is +0.249 and GAAP SUE +0.087.)
+
+**Verdict: PASSED.** The whole interval is above zero, so the consensus data is usable and the beat test goes ahead.
+
+**Reading it.** The street surprise tracks the five-day reaction about three times as closely as GAAP SUE does, which is
+what the reason for this experiment predicted. It is also the kind of relation a genuine pre-release estimate should
+show: if Yahoo's estimates had been revised toward the actuals, surprises would have shrunk and this correlation would
+be weak. It does not prove the numbers are the published pre-release consensus (single source, and no independent
+archive), but the data behaves like consensus and not like a restated figure. This is a same-time relation, the surprise
+and the reaction arrive together, so it says nothing about forecasting; it is a check on the data.
+
+The beat test code is committed next (`streetbeat.py`); the test runs once after that commit.
