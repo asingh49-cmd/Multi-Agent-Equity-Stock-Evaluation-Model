@@ -47,6 +47,15 @@ from equity_agents.backtest import (
 from equity_agents.baselines import baseline_report, format_report
 from equity_agents.brief import build_filings_graph
 from equity_agents.config import load_env
+from equity_agents.consensus import (
+    CONSENSUS_DIR,
+    ConsensusError,
+    format_audit,
+    load_yahoo,
+    yahoo_earnings,
+)
+from equity_agents.consensus import audit as consensus_audit
+from equity_agents.consensus import fetch_and_save as consensus_fetch
 from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, save_dataset, share_count_splits
 from equity_agents.diffbrief import build_diff_graph
 from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
@@ -141,6 +150,7 @@ class Deps:
     databento: Callable[[], Any] | None = None  # None means a real databento.Historical from DATABENTO_API_KEY
     now: Callable[[], datetime] | None = None  # None means the wall clock
     page: Callable[[str], bytes] | None = None  # None means a real HTTP GET (the constituent list)
+    yahoo: Callable[[str], list[dict]] | None = None  # None means yfinance's earnings table (consensus)
 
 
 def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
@@ -709,6 +719,41 @@ def cmd_universe(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK
 
 
+def cmd_consensus(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """The street-surprise experiment's data step (docs/eval_log.md, 2026-12-26): fetch once, then audit."""
+    root = Path(args.data_dir)
+    directory = root / CONSENSUS_DIR
+    sample_path = root / "datasets" / SAMPLE_DIR / DATASET_FILE
+    sha = sha256_file(sample_path)
+    if sha != FROZEN_DATASET_SHA256:
+        raise CliError(f"{sample_path} is not the frozen dataset (sha256 {sha[:16]}...); refusing to run")
+    new = load_dataset(sample_path)
+    nine = load_dataset(root / "datasets")
+    if args.action == "fetch":
+        tickers = sorted({r.ticker for r in new.rows} | {r.ticker for r in nine.rows})
+        now = deps.now() if deps.now else None
+        manifest = consensus_fetch(directory, tickers, deps.yahoo or yahoo_earnings, now=now)
+        out.write(
+            f"fetched once: {manifest['rows']} rows for {manifest['names_with_rows']} of {manifest['names_requested']} "
+            f"names; empty: {manifest['names_empty'] or 'none'}; failed: {manifest['names_failed'] or 'none'}\n"
+            f"sha256 {manifest['sha256']}\n"
+        )
+        return EXIT_INCOMPLETE if manifest["names_failed"] else EXIT_OK
+    yahoo, manifest = load_yahoo(directory)
+    at = datetime.fromisoformat(manifest["retrieved_at"])
+    out.write(f"consensus file sha256 {manifest['sha256']} (retrieved {manifest['retrieved_at']})\n")
+    result = {"yahoo_sha256": manifest["sha256"], "dataset_sha256": sha}
+    for key, label, rows in (
+        ("primary", "PRIMARY: the new names only", new.rows),
+        ("pooled", "secondary, pooled with the nine", [*new.rows, *nine.rows]),
+    ):
+        a = consensus_audit(rows, yahoo, at)
+        result[key] = a
+        out.write("\n".join(format_audit(label, a)) + "\n")
+    _write_json(str(root / "models" / "consensus_audit.json"), result)
+    return EXIT_OK if result["primary"]["canary_passed"] and result["pooled"]["canary_passed"] else EXIT_INCOMPLETE
+
+
 def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     store = RawStore(Path(args.data_dir) / "raw")
     if args.action == "pull":
@@ -834,6 +879,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["draw"])
     p.add_argument("--data-dir", default="data", help="holds universe/ (default: data)")
 
+    p = sub.add_parser("consensus", help="analyst consensus from Yahoo for the street-surprise experiment")
+    p.add_argument("action", choices=["fetch", "audit"])
+    p.add_argument("--data-dir", default="data", help="holds consensus/, datasets/ and raw/ (default: data)")
+
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
@@ -861,6 +910,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "forward": cmd_forward,
         "intraday": cmd_intraday,
         "universe": cmd_universe,
+        "consensus": cmd_consensus,
     }
     try:
         return handlers[args.command](args, deps or Deps(), out)
@@ -872,6 +922,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         ForwardLogError,
         ScoringError,
         SampleError,
+        ConsensusError,
     ) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE

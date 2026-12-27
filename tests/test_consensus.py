@@ -1,0 +1,313 @@
+"""Street surprise (docs/eval_log.md, 2026-12-26): matching, the timing of every signal, the canary, fetch-once."""
+
+from __future__ import annotations
+
+import io
+import random
+from datetime import UTC, datetime
+
+import pytest
+from test_splits_baselines import make_row, ny
+
+from equity_agents.cli import Deps, main
+from equity_agents.consensus import (
+    PRIMARY_SIGNALS,
+    SECONDARY_SIGNALS,
+    ConsensusError,
+    YRow,
+    audit,
+    canary_guard,
+    canary_passed,
+    canary_teeth,
+    fetch_and_save,
+    format_audit,
+    load_yahoo,
+    match_rows,
+    signal_table,
+    street_folds,
+    street_signals,
+)
+from equity_agents.prices import NY
+
+FETCHED = datetime(2026, 12, 27, tzinfo=UTC)
+
+
+def yrow(ticker, released, est=1.00, rep=1.10, sur=10.0, hours=16):
+    """A Yahoo row on the release date (New York), with the figures given."""
+    at = ny(*released, hours, 0).astimezone(UTC)
+    return YRow(ticker, at, est, rep, sur)
+
+
+def history(ticker, n=12, start=(2019, 1, 30), beats=None):
+    """``n`` quarterly Yahoo rows, a beat unless ``beats`` says otherwise."""
+    out = []
+    y, m, d = start
+    for i in range(n):
+        beat = True if beats is None else beats[i]
+        out.append(yrow(ticker, (y, m, d), 1.00, 1.10 if beat else 0.90, 10.0 if beat else -10.0))
+        m += 3
+        if m > 12:
+            m, y = m - 12, y + 1
+    return out
+
+
+def rows_for(ticker, n=12, start=(2019, 1, 30)):
+    out = []
+    y, m, d = start
+    for _ in range(n):
+        out.append(make_row(ticker=ticker, released=(y, m, d), flags=()))
+        m += 3
+        if m > 12:
+            m, y = m - 12, y + 1
+    return out
+
+
+def world(names=6, n=12, rng_seed=3):
+    rng = random.Random(rng_seed)
+    rows, yahoo = [], {}
+    for i in range(names):
+        t = f"T{i}"
+        beats = [rng.random() < 0.7 for _ in range(n)]
+        yahoo[t] = history(t, n, beats=beats)
+        rows += rows_for(t, n)
+    return rows, yahoo
+
+
+class TestYRow:
+    def test_beat_needs_one_cent_after_rounding(self):
+        assert yrow("A", (2020, 1, 30), 1.00, 1.01).beat
+        assert not yrow("A", (2020, 1, 30), 1.00, 1.00).beat
+        assert not yrow("A", (2020, 1, 30), 1.00, 0.99).beat
+
+    def test_a_float_gap_that_is_one_cent_counts(self):
+        assert yrow("A", (2020, 1, 30), 1.14, 1.15).beat
+
+    def test_tiny_restated_figures_are_below_the_floor(self):
+        assert not yrow("A", (2020, 1, 30), 0.02, 0.03).usable
+        assert yrow("A", (2020, 1, 30), 0.02, 0.12).usable  # the larger of the two is at the floor
+
+    def test_a_row_is_known_only_after_the_next_new_york_day(self):
+        y = yrow("A", (2020, 1, 30))
+        assert y.known_at == datetime(2020, 2, 1, tzinfo=NY).astimezone(UTC)
+
+
+class TestMatching:
+    def test_matches_the_nearest_row_within_four_days(self):
+        r = make_row(ticker="A", released=(2020, 1, 30))
+        near = yrow("A", (2020, 2, 2))
+        far = yrow("A", (2020, 5, 1))
+        got, why = match_rows([r], {"A": [near, far]})
+        assert [s.y for s in got] == [near] and why == {}
+
+    def test_five_days_away_is_no_match(self):
+        r = make_row(ticker="A", released=(2020, 1, 30))
+        got, why = match_rows([r], {"A": [yrow("A", (2020, 2, 4))]})
+        assert got == [] and why == {"no Yahoo row within 4 days": 1}
+
+    def test_two_equally_near_rows_exclude_the_row(self):
+        r = make_row(ticker="A", released=(2020, 1, 30))
+        got, why = match_rows([r], {"A": [yrow("A", (2020, 1, 28)), yrow("A", (2020, 2, 1))]})
+        assert got == [] and why == {"two Yahoo rows equally near": 1}
+
+    def test_each_exclusion_reason_is_counted(self):
+        rows = [
+            make_row(ticker="A", released=(2020, 1, 30), flags=("multiple_releases",)),
+            make_row(ticker="B", released=(2020, 1, 30)),
+            make_row(ticker="C", released=(2020, 1, 30)),
+            make_row(ticker="D", released=(2020, 1, 30)),
+        ]
+        yahoo = {
+            "A": [yrow("A", (2020, 1, 30))],
+            "C": [YRow("C", yrow("C", (2020, 1, 30)).at, None, 1.0, None)],
+            "D": [yrow("D", (2020, 1, 30), 0.02, 0.03)],
+        }
+        got, why = match_rows(rows, yahoo)
+        assert got == []
+        assert why == {
+            "several earnings releases in the quarter": 1,
+            "no Yahoo rows for the name": 1,
+            "Yahoo row has no estimate or no reported figure": 1,
+            "both figures under $0.10": 1,
+        }
+
+    def test_one_yahoo_row_claimed_twice_excludes_both(self):
+        a = make_row(ticker="A", released=(2020, 1, 30))
+        b = make_row(ticker="A", released=(2020, 2, 1), release_accession="A-second")
+        got, why = match_rows([a, b], {"A": [yrow("A", (2020, 1, 31))]})
+        assert got == [] and why == {"one Yahoo row claimed by two dataset rows": 2}
+
+
+class TestSignalTiming:
+    def test_a_rows_own_quarter_is_never_one_of_its_signals(self):
+        rows, yahoo = world(names=1, n=10)
+        srows, _ = match_rows(rows, yahoo)
+        target = srows[6]
+        feats = street_signals(target, yahoo["T0"], retrieved_at=FETCHED)
+        assert feats and all(f.available_at <= target.row.prediction_time for f in feats)
+        used = {f.source_id for f in feats}
+        assert f"yahoo:T0:{target.y.day.isoformat()}" not in used
+
+    def test_changing_the_rows_own_figures_changes_no_primary_signal(self):
+        rows, yahoo = world(names=1, n=10)
+        srows, _ = match_rows(rows, yahoo)
+        t = 6
+        base = {f.name: f.value for f in street_signals(srows[t], yahoo["T0"], retrieved_at=FETCHED)}
+        altered = list(yahoo["T0"])
+        i = altered.index(srows[t].y)
+        altered[i] = YRow("T0", srows[t].y.at, 1.0, 9.99, 899.0)  # an absurd surprise in the row's own quarter
+        again = {f.name: f.value for f in street_signals(srows[t], altered, retrieved_at=FETCHED)}
+        assert base == again
+
+    def test_a_row_with_fewer_than_four_known_quarters_has_no_signals(self):
+        rows, yahoo = world(names=1, n=10)
+        srows, _ = match_rows(rows, yahoo)
+        assert street_signals(srows[3], yahoo["T0"], retrieved_at=FETCHED) == []
+        assert street_signals(srows[4], yahoo["T0"], retrieved_at=FETCHED) != []
+
+    def test_signal_values_by_hand(self):
+        beats = [True, False, True, True, False, True, True, True, False, True]
+        rows = rows_for("A", 10)
+        yahoo = {"A": history("A", 10, beats=beats)}
+        srows, _ = match_rows(rows, yahoo)
+        f = {x.name: x.value for x in street_signals(srows[9], yahoo["A"], retrieved_at=FETCHED)}
+        last8 = beats[1:9]
+        assert f["beat_rate_8"] == pytest.approx(sum(last8) / 8)
+        assert f["last_surprise_pct"] == -10.0  # quarter 8 was a miss
+        assert f["mean_surprise_4"] == pytest.approx((10.0 + 10.0 + 10.0 - 10.0) / 4)  # quarters 5..8
+
+    def test_surprises_are_clipped(self):
+        rows = rows_for("A", 6)
+        yahoo = {"A": [YRow("A", y.at, y.estimate, y.reported, 400.0) for y in history("A", 6)]}
+        srows, _ = match_rows(rows, yahoo)
+        f = {x.name: x.value for x in street_signals(srows[5], yahoo["A"], retrieved_at=FETCHED)}
+        assert f["last_surprise_pct"] == 50.0 and f["mean_surprise_4"] == 50.0
+
+    def test_est_growth_uses_the_year_ago_reported_figure_and_is_floored_and_clipped(self):
+        rows = rows_for("A", 8)
+        yahoo = {"A": history("A", 8)}  # every quarter: estimate 1.00, reported 1.10
+        srows, _ = match_rows(rows, yahoo)
+        sec = {x.name: x.value for x in street_signals(srows[6], yahoo["A"], retrieved_at=FETCHED, with_estimate=True)}
+        assert sec["est_growth"] == pytest.approx((1.00 - 1.10) / 1.10)
+        assert "est_growth" not in {x.name for x in street_signals(srows[6], yahoo["A"], retrieved_at=FETCHED)}
+        near_zero = [
+            YRow("A", y.at, y.estimate, 0.0 if i == 2 else y.reported, y.surprise_pct) for i, y in enumerate(yahoo["A"])
+        ]
+        got = street_signals(srows[6], near_zero, retrieved_at=FETCHED, with_estimate=True)
+        assert {x.name: x.value for x in got}["est_growth"] == 1.0  # (1.00 - 0) / 0.10 = 10, clipped to 1
+
+    def test_the_table_passes_the_guard_with_no_rejects(self):
+        rows, yahoo = world()
+        srows, _ = match_rows(rows, yahoo)
+        table, rep = signal_table(srows, yahoo, FETCHED, PRIMARY_SIGNALS)
+        assert rep["guard_rejects"] == 0 and rep["complete"] == len(table) > 0
+        _, rep2 = signal_table(srows, yahoo, FETCHED, SECONDARY_SIGNALS)
+        assert rep2["guard_rejects"] == 0
+
+
+class TestFoldsAndCanary:
+    def test_training_rows_have_their_label_known_before_the_quarter(self):
+        rows, yahoo = world()
+        srows, _ = match_rows(rows, yahoo)
+        from equity_agents.splits import quarter_start
+
+        folds = street_folds(srows, min_train=5)
+        assert folds
+        for f in folds:
+            start = quarter_start(f.test_quarter)
+            assert all(s.row.release_published_at < start and s.y.known_at <= start for s in f.train)
+
+    def test_a_label_that_becomes_known_inside_the_test_quarter_is_not_trained_on(self):
+        # Released 31 March, its figure counts as public from 2 April: after Q2 began, so Q2 cannot train on it.
+        late = make_row(ticker="A", released=(2020, 3, 31), flags=())
+        test = make_row(ticker="A", released=(2020, 4, 20), flags=())
+        srows, _ = match_rows([late, test], {"A": [yrow("A", (2020, 3, 31)), yrow("A", (2020, 4, 20))]})
+        assert street_folds(srows, min_train=1) == []
+        # Released 25 March, known 27 March: in Q2's training set.
+        early = make_row(ticker="A", released=(2020, 3, 25), flags=())
+        srows, _ = match_rows([early, test], {"A": [yrow("A", (2020, 3, 25)), yrow("A", (2020, 4, 20))]})
+        folds = street_folds(srows, min_train=1)
+        assert [f.test_quarter for f in folds] == ["2020Q2"] and len(folds[0].train) == 1
+
+    def test_the_canary_guard_rejects_every_planted_leak_and_the_teeth_are_real(self):
+        rows, yahoo = world(names=8, n=16)
+        srows, _ = match_rows(rows, yahoo)
+        g, t = canary_guard(srows), canary_teeth(srows, min_train=10)
+        assert g == {"rows": len(srows), "accepted_by_guard": 0}
+        assert t["scored"] > 20 and t["accuracy"] >= 0.95 and canary_passed(g, t)
+
+    def test_the_canary_fails_if_the_guard_accepts_a_leak(self, monkeypatch):
+        import equity_agents.consensus as c
+
+        rows, yahoo = world(names=4, n=10)
+        srows, _ = match_rows(rows, yahoo)
+        monkeypatch.setattr(c, "features_for", lambda row, feats: (list(feats), []))
+        g = canary_guard(srows)
+        assert g["accepted_by_guard"] == len(srows) and not canary_passed(g, {"accuracy": 1.0})
+
+
+class TestFetchOnce:
+    def fake(self, calls):
+        def fetch(t):
+            calls.append(t)
+            if t == "BAD":
+                raise RuntimeError("boom")
+            if t == "NONE":
+                return []
+            return [{"at": "2020-01-30T21:00:00+00:00", "estimate": 1.0, "reported": 1.1, "surprise_pct": 10.0}]
+
+        return fetch
+
+    def test_saves_a_hashed_file_records_failures_and_refuses_a_second_pull(self, tmp_path):
+        calls = []
+        m = fetch_and_save(tmp_path, ["a", "BAD", "NONE"], self.fake(calls), now=FETCHED, sleep=lambda s: None)
+        assert m["names_with_rows"] == 1 and m["names_empty"] == ["NONE"] and list(m["names_failed"]) == ["BAD"]
+        assert calls.count("BAD") == 3  # retried inside the one run
+        yahoo, manifest = load_yahoo(tmp_path)
+        assert manifest["sha256"] == m["sha256"] and yahoo["A"][0].beat
+        with pytest.raises(ConsensusError, match="already exists"):
+            fetch_and_save(tmp_path, ["A"], self.fake([]), now=FETCHED)
+
+    def test_a_file_changed_after_the_pull_is_refused(self, tmp_path):
+        fetch_and_save(tmp_path, ["A"], self.fake([]), now=FETCHED, sleep=lambda s: None)
+        p = tmp_path / "yahoo_earnings.json"
+        p.write_text(p.read_text().replace("1.1", "1.2"))
+        with pytest.raises(ConsensusError, match="does not match the hash"):
+            load_yahoo(tmp_path)
+
+
+class TestAudit:
+    def test_the_audit_counts_and_prints(self):
+        rows, yahoo = world()
+        a = audit(rows, yahoo, FETCHED)
+        assert a["matched"] == len(rows) and a["canary_passed"] and a["scorable_rows"] > 0
+        text = "\n".join(format_audit("x", a))
+        assert "canary: PASSED" in text and "must be 0" in text
+
+
+class TestCli:
+    def test_without_the_frozen_dataset_the_command_refuses_and_fetches_nothing(self, tmp_path):
+        calls = []
+        deps = Deps(yahoo=lambda t: calls.append(t) or [], now=lambda: FETCHED)
+        code = main(["consensus", "fetch", "--data-dir", str(tmp_path)], deps=deps, out=io.StringIO())
+        assert code != 0 and calls == [] and not (tmp_path / "consensus").exists()
+
+
+class TestLogisticModel:
+    def test_learns_a_clear_rule_and_returns_probabilities(self):
+        from equity_agents.model import LogisticModel
+
+        rng = random.Random(0)
+        xs = [{"a": rng.uniform(-1, 1)} for _ in range(300)]
+        ys = [x["a"] + rng.gauss(0, 0.3) > 0 for x in xs]
+        m = LogisticModel.fit(xs, ys, ("a",))
+        p = m.predict_proba([{"a": -0.9}, {"a": 0.0}, {"a": 0.9}])
+        assert m.converged and p[0] < 0.2 < 0.8 < p[2] and 0.3 < p[1] < 0.7
+        assert m.coefficients()["a"] > 0
+
+    def test_a_constant_signal_falls_back_to_the_base_rate(self):
+        from equity_agents.model import LogisticModel
+
+        xs = [{"a": 1.0}] * 100
+        ys = [i < 80 for i in range(100)]
+        m = LogisticModel.fit(xs, ys, ("a",))
+        assert m.predict_proba([{"a": 1.0}])[0] == pytest.approx(0.8, abs=0.02)

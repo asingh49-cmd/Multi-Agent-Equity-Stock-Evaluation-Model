@@ -160,6 +160,57 @@ class RidgeModel:
         return {**{n: float(self.weights[i]) for i, n in enumerate(self.names)}, "intercept": self.intercept}
 
 
+@dataclass
+class LogisticModel:
+    """Binary L2-regularised logistic regression (same ``L2`` and optimiser style as the softmax model), for the street
+    beat target (pre-registered in docs/eval_log.md, 2026-12-26). ``predict_proba`` returns P(label is True)."""
+
+    names: tuple[str, ...]
+    scaler: Scaler
+    weights: np.ndarray
+    intercept: float
+    n_train: int
+    converged: bool
+    id: str = field(default="")
+
+    @classmethod
+    def fit(cls, rows: Sequence[dict[str, float]], labels: Sequence[bool], names: Sequence[str]) -> LogisticModel:
+        if len(rows) != len(labels):
+            raise ModelError("rows and labels differ in length")
+        if len(rows) < 2:
+            raise ModelError("need at least two training rows")
+        x = _matrix(rows, names)
+        scaler = Scaler.fit(x)
+        z = scaler.apply(x)
+        n = len(z)
+        y = np.asarray([1.0 if v else 0.0 for v in labels])
+        w, b = np.zeros(z.shape[1]), 0.0
+        lipschitz = 0.25 * np.linalg.norm(np.c_[z, np.ones(n)], 2) ** 2 / n + L2 / n
+        step = 1.0 / lipschitz
+        converged = False
+        for _ in range(ITERATIONS):
+            p = 1.0 / (1.0 + np.exp(-(z @ w + b)))
+            gw = z.T @ (p - y) / n + (L2 / n) * w  # the intercept is not penalised
+            gb = float((p - y).mean())
+            w, b = w - step * gw, b - step * gb
+            if max(float(np.abs(gw).max(initial=0.0)), abs(gb)) < TOLERANCE:
+                converged = True
+                break
+        m = cls(tuple(names), scaler, w, b, n, converged)
+        m.id = _model_id("logistic", names, np.concatenate([w, [b]]))
+        return m
+
+    def predict_proba(self, rows: Sequence[dict[str, float]]) -> np.ndarray:
+        a = self.scaler.apply(_matrix(rows, self.names)) @ self.weights + self.intercept
+        return 1.0 / (1.0 + np.exp(-a))
+
+    def predict(self, rows: Sequence[dict[str, float]]) -> list[bool]:
+        return [bool(p >= 0.5) for p in self.predict_proba(rows)]
+
+    def coefficients(self) -> dict[str, float]:
+        return {**{n: float(self.weights[i]) for i, n in enumerate(self.names)}, "intercept": self.intercept}
+
+
 # --- tree models (pre-registered in docs/eval_log.md, 2026-12-23) -------------------------------------------
 # Same interface as the linear models above, so the backtest takes either. Hyper-parameters are fixed constants,
 # conventional values for a few hundred rows; they are not tuned and a different choice could give a different answer.
