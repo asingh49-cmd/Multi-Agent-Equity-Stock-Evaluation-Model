@@ -1197,3 +1197,59 @@ and reaction size are unchanged. This test does not use the surprise to forecast
 before the release.
 
 **Count of tries:** model-target pairs 10 -> 13, signal sets 3 -> 5. The validity check is descriptive and uncounted.
+
+## 2026-12-27: pre-registration, the street-beat forward log
+
+Written before any entry exists and before the code. The backtest entry above said a street-beat target could go to the
+forward log in a separate entry, with a stronger bar and live estimate snapshots. This is that entry. It is a **second,
+separate chain** (`street_log.jsonl`, `street_grades.jsonl`, same directory); the SUE and return log is untouched.
+
+**What is predicted.** For each company's next earnings release: P(beat), where beat = reported minus estimate is at
+least one cent, the backtest's definition, including its $0.10 floor. Nothing about returns or SUE.
+
+**Universe.** The 386 names in `data/universe/sample_order.json` plus the nine studied earlier (395). The model needs
+only Yahoo's own history, not our filings dataset, so the 286 names the backtest never used are genuinely new names.
+Financials and Real Estate stay out, as before.
+
+**The model, fixed now and never refit.** The logistic model on the three primary signals (`beat_rate_8`,
+`last_surprise_pct`, `mean_surprise_4`), fitted once at the first logging on every scorable row of the pooled backtest
+set (3,845 rows, frozen pull `1c4cd5f3...43dc31`). Its coefficients and a model id go into every entry. `est_growth` is not
+used. Signals are rebuilt at each logging from a fresh Yahoo pull, with the backtest's rules and its point-in-time guard.
+
+**Baselines logged with every prediction.**
+- **B1-recent, the bar:** the company's own beat rate over its last 8 known quarters, smoothed (beats + 1) / (quarters +
+  2), at least 4 quarters. The backtest's likely weakness was a stale bar; this one is not.
+- B1-all, the backtest's bar (all earlier quarters), kept for continuity.
+- B2, the pooled beat rate of every name's known quarters. And the last quarter's outcome.
+
+**Entries.** One per name per run when something changed since that name's previous entry for the same upcoming release
+(the expected date, the estimate, or any model input); otherwise nothing is written, so running daily is harmless. A
+name with fewer than 4 known quarters, or no upcoming row with an estimate, gets a "skipped" entry with its reason, also
+only when the reason changes. An entry holds: ticker, `logged_at` (UTC, our clock), Yahoo's expected release datetime,
+the signals, P(beat), the four baselines, the model id and coefficients, the hash of the estimate shown (the estimate
+itself is not published: Yahoo's data is unofficial and stays local), and the hash of the pull. Entries are hash-chained
+like the existing log. The raw pull is kept locally, not committed.
+
+**Grading.** Done after the release, from a fresh Yahoo pull. The release counts only if (a) Yahoo has a reported figure
+for a row within 4 days of the entry's expected date (nearest; a tie is excluded) and (b) **the entry was logged before
+the start of the release day (New York time)**; an entry logged on the release day or later is excluded, because Yahoo's
+times are often nominal. Of a name's entries for one release, **the last one logged before the release counts**; the
+rest stay on file. Beat is judged against the estimate Yahoo shows after the release, as in the backtest. Each grade
+also records whether that estimate **equals the one logged last before the release** (by hash). This is a direct test of
+the doubt the backtest could not settle, whether Yahoo's historical estimates are what was visible beforehand, and it
+is reported as a share. An entry whose release never appears within 60 days of its expected date is excluded with that
+reason.
+
+**Reading rule.** The model gain in the backtest was 0.016 log loss, and per-release differences are noisy, so a small
+forward sample cannot see it. **No reading below 500 graded releases spanning at least two calendar quarters**: below
+that the report prints counts and numbers and says they support no conclusion. At 500 or more: the gain is B1-recent
+minus model in log loss, resampling release weeks (ISO weeks) with replacement, 2,000 resamples, seed 20261223, 95%
+interval. "Supports the backtest" only if the whole interval is above zero and the gain is at least 0.010. "Does not
+support" otherwise, including if the model is worse than B1-recent. The backtest's 0.0163 against the old bar is not
+the forward claim; against B1-recent it may well be smaller or nil, and that is a result.
+
+**Expected pace.** About 395 names per quarter, so roughly 1 to 2 quarters to 500, if Yahoo keeps serving the table.
+
+**Limits stated up front.** Single source. Yahoo's expected dates can be projections. Names are today's index members
+(survivor bias is unchanged for the training set; the forward names are new but chosen the same way). A graded sample
+this size says nothing about trading. Nothing is added to the SUE and return log.
