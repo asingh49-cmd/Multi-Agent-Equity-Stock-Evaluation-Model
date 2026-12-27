@@ -53,6 +53,7 @@ MIN_QUARTERS = 4
 GIVE_UP_DAYS = 60
 MIN_GRADED_FOR_READING = 500
 MIN_QUARTERS_FOR_READING = 2
+MAX_EMPTY_SHARE = 0.05  # more names than this with no rows at all means the pull was blocked, not that data is missing
 
 __all__ = ["GENESIS", "canonical", "entry_hash", "read_lines", "verify_chain"]
 
@@ -98,6 +99,14 @@ def live_pull(
     }
     meta = {"pull_sha256": sha256_file(path), "path": str(path), "failed": failed, "names": len(rows)}
     return parsed, {**meta, "pulled_at": now.isoformat()}
+
+
+def blocked_pull(live: Mapping[str, Sequence[YRow]], tickers: Sequence[str]) -> list[str]:
+    """Names with no rows at all, if there are so many that the pull looks blocked (Yahoo can answer a blocked client
+    with empty tables instead of an error). Empty list means the pull looks fine. Nothing may be written otherwise: a
+    blocked pull would log bogus skips and, in grading, exclude releases that simply were not fetched."""
+    empty = [t for t in sorted({t.upper() for t in tickers}) if not live.get(t)]
+    return empty if len(empty) > MAX_EMPTY_SHARE * len(set(tickers)) else []
 
 
 # --- the fixed model --------------------------------------------------------------------------------------------
@@ -193,6 +202,9 @@ def make_bodies(
     pulled_at = datetime.fromisoformat(pull["pulled_at"])
     base = {"kind": KIND, "logged_at": now.isoformat(), "pull_sha256": pull["pull_sha256"]}
     for t in sorted({t.upper() for t in tickers}):
+        if t in pull.get("failed", {}):
+            tally["left out: the pull failed for this name"] += 1
+            continue
         hist = live.get(t) or []
 
         def skip(reason: str, t: str = t) -> None:

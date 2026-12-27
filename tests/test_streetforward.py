@@ -277,3 +277,90 @@ class TestLivePullAndCli:
         out = io.StringIO()
         assert main(["streetforward", "report", "--data-dir", str(tmp_path)], deps=Deps(), out=out) == 0
         assert "0 entries" in out.getvalue() and "no conclusion" in out.getvalue()
+
+
+def as_dicts(rows):
+    return [
+        {"at": y.at.isoformat(), "estimate": y.estimate, "reported": y.reported, "surprise_pct": y.surprise_pct}
+        for y in rows
+    ]
+
+
+class TestCommandEndToEnd:
+    """The command as a CI runner sees it: committed universe and model files only, no local dataset."""
+
+    def setup_root(self, tmp_path):
+        import json
+
+        (tmp_path / "universe").mkdir()
+        order = {"order": [{"ticker": "T0"}, {"ticker": "T1"}]}
+        (tmp_path / "universe" / "sample_order.json").write_text(json.dumps(order))
+        (tmp_path / "universe" / "studied_names.json").write_text(json.dumps({"tickers": ["T2"]}))
+        (tmp_path / "forward_log").mkdir()
+        (tmp_path / "forward_log" / "street_model.json").write_text(json.dumps(fitted()[1]))
+        return tmp_path
+
+    def run(self, root, action, fetch, now=NOW, *flags):
+        out = io.StringIO()
+        code = main(
+            ["streetforward", action, "--data-dir", str(root), *flags], deps=Deps(yahoo=fetch, now=lambda: now), out=out
+        )
+        return code, out.getvalue()
+
+    def good_fetch(self):
+        live = live_world(("T0", "T1", "T2"))
+        return lambda t: as_dicts(live[t])
+
+    def test_a_dry_run_writes_nothing_and_a_real_run_writes_each_name_once(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        root = self.setup_root(tmp_path)
+        code, text = self.run(root, "log", self.good_fetch(), NOW, "--dry-run")
+        assert code == 0 and "dry run: nothing was written" in text and "logged 3" in text
+        assert not (root / "forward_log" / STREET_LOG).exists()
+        code, text = self.run(root, "log", self.good_fetch())
+        assert code == 0 and "appended 3 entries" in text
+        entries = read_lines(root / "forward_log" / STREET_LOG)
+        assert sorted(e["ticker"] for e in entries) == ["T0", "T1", "T2"] and verify_chain(entries) == []
+        code, text = self.run(root, "log", self.good_fetch(), NOW + timedelta(days=7))
+        assert code == 0 and "unchanged 3" in text and "appended 0 entries" in text
+
+    def test_a_blocked_pull_writes_nothing_and_fails_loudly(self, tmp_path):
+        root = self.setup_root(tmp_path)
+        for action in ("log", "grade"):
+            code, _ = self.run(root, action, lambda t: [])
+            assert code != 0
+        assert not (root / "forward_log" / STREET_LOG).exists()
+        assert not (root / "forward_log" / "street_grades.jsonl").exists()
+
+    def test_grading_after_the_releases_writes_grades_and_the_report_shows_them(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        root = self.setup_root(tmp_path)
+        self.run(root, "log", self.good_fetch())
+        released = {t: [*history(t, 10), yrow(t, (2027, 2, 4), 1.20, 1.31, 9.0)] for t in ("T0", "T1", "T2")}
+        later = datetime(2027, 2, 20, tzinfo=UTC)
+        code, text = self.run(root, "grade", lambda t: as_dicts(released[t]), later)
+        assert code == 0 and "graded or excluded 3 entries" in text
+        grades = read_lines(root / "forward_log" / "street_grades.jsonl")
+        assert len(grades) == 3 and all(g["status"] == "graded" and g["estimate_unchanged"] for g in grades)
+        code, text = self.run(root, "grade", lambda t: as_dicts(released[t]), later)
+        assert "graded or excluded 0 entries" in text  # a second grading pass finds nothing new
+
+
+def test_names_whose_pull_failed_are_left_out_not_logged_as_skips():
+    model, info = fitted()
+    pull = {**PULL, "failed": {"T1": "RuntimeError"}}
+    bodies, tally = make_bodies(NOW, live_world(("T0",)), model, info, pull, {}, ["T0", "T1"])
+    assert [b["ticker"] for b in bodies] == ["T0"] and tally["left out: the pull failed for this name"] == 1
+
+
+def test_the_committed_studied_names_match_the_nine_in_the_dataset_when_it_is_present():
+    import json
+    from pathlib import Path
+
+    committed = json.loads(Path("data/universe/studied_names.json").read_text())["tickers"]
+    assert len(committed) == 9 and committed == sorted(committed)
+    ds = Path("data/datasets/earnings_events.json")
+    if ds.is_file():
+        assert committed == sorted({r["ticker"] for r in json.loads(ds.read_text())["rows"]})

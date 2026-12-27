@@ -284,6 +284,14 @@ def load_order(directory: Path | str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def load_studied(directory: Path | str) -> list[str]:
+    """The nine companies of the original dataset, from the committed file (a CI runner has no local dataset)."""
+    path = Path(directory) / "studied_names.json"
+    if not path.is_file():
+        raise SampleError(f"{path} is missing")
+    return sorted(json.loads(path.read_text(encoding="utf-8"))["tickers"])
+
+
 def sample_etfs(directory: Path | str) -> dict[str, str]:
     """Ticker to sector ETF for every name in the committed order (used by the build in a later step)."""
     return {e["ticker"]: e["etf"] for e in load_order(directory)["order"]}

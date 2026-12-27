@@ -1,0 +1,14 @@
+{
+  "note": "The nine companies in the original earnings dataset. With the 386 names in sample_order.json they make up the street-beat forward log's universe (docs/eval_log.md, 2026-12-27). Committed so a CI runner, which has no local dataset, can build the universe.",
+  "tickers": [
+    "AMD",
+    "CMCSA",
+    "FOXA",
+    "META",
+    "MSFT",
+    "NFLX",
+    "NVDA",
+    "PRGS",
+    "VZ"
+  ]
+}

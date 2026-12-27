@@ -109,6 +109,7 @@ from equity_agents.sample import (
     http_get,
     load_constituents,
     load_order,
+    load_studied,
     sample_etfs,
     save_order,
 )
@@ -118,8 +119,10 @@ from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, 
 from equity_agents.store import RawStore
 from equity_agents.streetbeat import format_beat, run_beat
 from equity_agents.streetforward import (
+    MAX_EMPTY_SHARE,
     STREET_GRADES,
     STREET_LOG,
+    blocked_pull,
     fit_model,
     format_street,
     latest_fingerprints,
@@ -804,8 +807,7 @@ def _street_tickers(root: Path) -> list[str]:
     """The pre-registered universe: the 386 drawn names plus the nine in the original dataset (not the two foreign
     filers that were never built)."""
     order = load_order(root / "universe")["order"]
-    nine = {r.ticker for r in load_dataset(root / "datasets").rows}
-    return sorted({e["ticker"] for e in order} | nine)
+    return sorted({e["ticker"] for e in order} | set(load_studied(root / "universe")))
 
 
 def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
@@ -827,6 +829,12 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     live, pull = live_pull(root / "consensus", tickers, fetch, pulled_at)
     now = clock()
     out.write(f"pulled {pull['names']} of {len(tickers)} names; pull sha256 {pull['pull_sha256'][:16]}...\n")
+    empty = blocked_pull(live, tickers)
+    if empty or len(pull["failed"]) > MAX_EMPTY_SHARE * len(tickers):
+        raise CliError(
+            f"the pull looks blocked or broken ({len(empty)} names with no rows, {len(pull['failed'])} failed of "
+            f"{len(tickers)}), so nothing was written"
+        )
     if pull["failed"]:
         out.write(f"failed this time (left out of this run): {', '.join(sorted(pull['failed']))}\n")
     if args.action == "grade":
