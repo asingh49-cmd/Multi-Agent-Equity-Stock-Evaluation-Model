@@ -51,7 +51,11 @@ from equity_agents.consensus import (
     CONSENSUS_DIR,
     ConsensusError,
     format_audit,
+    format_validity,
     load_yahoo,
+    match_rows,
+    require_frozen,
+    validity,
     yahoo_earnings,
 )
 from equity_agents.consensus import audit as consensus_audit
@@ -740,7 +744,18 @@ def cmd_consensus(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         )
         return EXIT_INCOMPLETE if manifest["names_failed"] else EXIT_OK
     yahoo, manifest = load_yahoo(directory)
+    require_frozen(manifest)
     at = datetime.fromisoformat(manifest["retrieved_at"])
+    if args.action == "validity":
+        result = {"yahoo_sha256": manifest["sha256"], "dataset_sha256": sha}
+        for key, label, rows in (
+            ("primary", "PRIMARY: the new names only", new.rows),
+            ("pooled", "secondary, pooled with the nine", [*new.rows, *nine.rows]),
+        ):
+            result[key] = validity(match_rows(rows, yahoo)[0])
+            out.write("\n".join(format_validity(label, result[key])) + "\n")
+        _write_json(str(root / "models" / "consensus_validity.json"), result)
+        return EXIT_OK if result["primary"]["passed"] else EXIT_INCOMPLETE
     out.write(f"consensus file sha256 {manifest['sha256']} (retrieved {manifest['retrieved_at']})\n")
     result = {"yahoo_sha256": manifest["sha256"], "dataset_sha256": sha}
     for key, label, rows in (
@@ -880,7 +895,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir", default="data", help="holds universe/ (default: data)")
 
     p = sub.add_parser("consensus", help="analyst consensus from Yahoo for the street-surprise experiment")
-    p.add_argument("action", choices=["fetch", "audit"])
+    p.add_argument("action", choices=["fetch", "audit", "validity"])
     p.add_argument("--data-dir", default="data", help="holds consensus/, datasets/ and raw/ (default: data)")
 
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")

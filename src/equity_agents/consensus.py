@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
+from equity_agents.backtest import MIN_NAMES_FOR_IC, cluster_mean_ci, spearman
 from equity_agents.dataset import Row
 from equity_agents.features import Feature
 from equity_agents.freeze import CANARY_MIN_ACCURACY, sha256_file
@@ -48,6 +49,8 @@ CONSENSUS_DIR = "consensus"
 DATA_FILE = "yahoo_earnings.json"
 MANIFEST_FILE = "yahoo_manifest.json"
 SOURCE = "yahoo-finance:get_earnings_dates(limit=100)"
+# The pull the experiment is run on (frozen 2026-12-27, docs/eval_log.md). A different file is refused.
+FROZEN_YAHOO_SHA256 = "1c4cd5f34d4173750a591cbee6003bfbe13e3c0fe50e8c0bf31295e8ca43dc31"
 LIMIT = 100
 RETRIES = 3
 
@@ -481,3 +484,67 @@ def by_name(srows: Sequence[StreetRow]) -> dict[str, list[StreetRow]]:
     for s in srows:
         out[s.row.ticker].append(s)
     return dict(out)
+
+
+# --- step 4: the validity check ---------------------------------------------------------------------------------
+
+
+def require_frozen(manifest: Mapping[str, str]) -> None:
+    if manifest["sha256"] != FROZEN_YAHOO_SHA256:
+        raise ConsensusError(
+            f"the consensus file (sha256 {manifest['sha256'][:16]}...) is not the frozen pull; refusing to run"
+        )
+
+
+def _quarter_rhos(pairs: Sequence[tuple[str, float, float]]) -> dict[str, float]:
+    per_q: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for q, a, b in pairs:
+        per_q[q].append((a, b))
+    out = {}
+    for q, v in per_q.items():
+        if len(v) >= MIN_NAMES_FOR_IC:
+            rho = spearman([a for a, _ in v], [b for _, b in v])
+            if rho is not None:
+                out[q] = rho
+    return out
+
+
+def validity(srows: Sequence[StreetRow]) -> dict:
+    """Per calendar quarter, the rank correlation across names between the street surprise and the 5-day excess
+    return, averaged over quarters with the quarter-clustered interval. It uses the outcome: a data check, not a
+    forecast. Passes if the whole 95% interval is above zero. GAAP SUE on the same rows is shown, and gates nothing."""
+    base = [
+        s for s in srows if s.row.return_usable and s.row.excess_return is not None and s.y.surprise_pct is not None
+    ]
+    street = [(quarter_of(s.row.release_published_at), s.y.surprise_pct, s.row.excess_return) for s in base]
+    sue_rows = [s for s in base if s.row.sue_usable and s.row.sue_value is not None]
+    gaap = [(quarter_of(s.row.release_published_at), s.row.sue_value, s.row.excess_return) for s in sue_rows]
+    same = [(quarter_of(s.row.release_published_at), s.y.surprise_pct, s.row.excess_return) for s in sue_rows]
+    out = {"rows": len(base), "rows_with_gaap_sue": len(sue_rows)}
+    for key, pairs in (("street_surprise", street), ("street_surprise_on_the_gaap_rows", same), ("gaap_sue", gaap)):
+        rhos = _quarter_rhos(pairs)
+        out[key] = {**cluster_mean_ci({q: [v] for q, v in rhos.items()}), "quarters_with_a_cross_section": len(rhos)}
+    ci = out["street_surprise"]["ci95"]
+    out["passed"] = bool(ci is not None and ci[0] > 0)
+    return out
+
+
+def format_validity(label: str, v: dict) -> list[str]:
+    def one(name: str, d: dict) -> str:
+        if d["ci95"] is None:
+            return f"  {name}: not enough data"
+        lo, hi = d["ci95"]
+        return (
+            f"  {name}: mean quarterly rank correlation {d['value']:+.3f} (95% CI {lo:+.3f} to {hi:+.3f}; "
+            f"{d['quarters_with_a_cross_section']} quarters)"
+        )
+
+    return [
+        f"== validity check, {label}: {v['rows']} rows with a street surprise and a return ==",
+        one("street surprise vs 5-day excess return", v["street_surprise"]),
+        f"  on the {v['rows_with_gaap_sue']} rows that also have a GAAP SUE:",
+        one("street surprise", v["street_surprise_on_the_gaap_rows"]),
+        one("GAAP SUE", v["gaap_sue"]),
+        "  verdict: "
+        + ("PASSED (the whole 95% interval is above zero)" if v["passed"] else "NOT PASSED: data judged unusable"),
+    ]

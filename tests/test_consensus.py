@@ -311,3 +311,49 @@ class TestLogisticModel:
         ys = [i < 80 for i in range(100)]
         m = LogisticModel.fit(xs, ys, ("a",))
         assert m.predict_proba([{"a": 1.0}])[0] == pytest.approx(0.8, abs=0.02)
+
+
+class TestValidity:
+    def build(self, slope, names=8, quarters=12, seed=5):
+        """Rows whose return is ``slope`` times the surprise plus noise, so the check has a known answer."""
+        from equity_agents.consensus import validity
+
+        rng = random.Random(seed)
+        rows, yahoo = [], {}
+        for i in range(names):
+            t = f"T{i}"
+            ys, y, m = [], 2019, 1
+            for _ in range(quarters):
+                sur = rng.uniform(-20, 30)
+                ys.append(yrow(t, (y, m, 28), 1.00, 1.0 + sur / 100, sur))
+                rows.append(
+                    make_row(ticker=t, released=(y, m, 28), excess=slope * sur + rng.gauss(0, 0.5), flags=())
+                )
+                m += 3
+                if m > 12:
+                    m, y = m - 12, y + 1
+            yahoo[t] = ys
+        srows, _ = match_rows(rows, yahoo)
+        return validity(srows)
+
+    def test_passes_when_returns_follow_surprise(self):
+        v = self.build(slope=0.05)
+        assert v["passed"] and v["street_surprise"]["value"] > 0.3
+
+    def test_does_not_pass_when_returns_ignore_surprise(self):
+        v = self.build(slope=0.0)
+        assert not v["passed"]
+
+    def test_a_quarter_with_too_few_names_gives_no_correlation(self):
+        from equity_agents.consensus import validity
+
+        rows = [make_row(ticker=f"T{i}", released=(2020, 1, 28), excess=0.01 * i, flags=()) for i in range(3)]
+        yahoo = {f"T{i}": [yrow(f"T{i}", (2020, 1, 28), 1.0, 1.1, float(i))] for i in range(3)}
+        v = validity(match_rows(rows, yahoo)[0])
+        assert v["street_surprise"]["quarters_with_a_cross_section"] == 0 and not v["passed"]
+
+    def test_the_frozen_hash_is_enforced(self):
+        from equity_agents.consensus import require_frozen
+
+        with pytest.raises(ConsensusError, match="not the frozen pull"):
+            require_frozen({"sha256": "0" * 64})
