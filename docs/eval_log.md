@@ -1070,3 +1070,55 @@ cross-check, if a key exists. 4. The validity check. 5. The beat test, run once.
 
 **Count of tries if all run:** model-target pairs 10 -> 13 (logistic and forest on the primary set, logistic on the
 secondary), signal sets 3 -> 5. The validity check is descriptive and is not counted as a model.
+
+## 2026-12-27: street surprise, data fetched and frozen (single source)
+
+The consensus code was committed first (`fe5f8e7`: fetch-once pull, matching, signals through the guard, canary, audit
+command, a binary logistic model, 26 tests). Then one pull and one audit. No model has been fit, no return read.
+
+**Pull.** Yahoo earnings table via yfinance, once, for all 109 names: 9,689 rows with a reported figure; no name empty,
+none failed. File `data/consensus/yahoo_earnings.json` (local, not committed), retrieved 2026-12-27 00:38 UTC,
+**SHA-256 `1c4cd5f34d4173750a591cbee6003bfbe13e3c0fe50e8c0bf31295e8ca43dc31`.** From here, no refetch.
+
+**Single source.** The Alpha Vantage cross-check was not run (no key; the pre-registration allows this, labelled). Every
+street-surprise result below and after this entry is single-source and unverified against a second vendor.
+
+**Code details the pre-registration left open, decided before any result** (also in the module docstring):
+1. A dataset row flagged `multiple_releases` is excluded: its release time is the guard's reference and is ambiguous.
+2. `est_growth` = (estimate minus year-ago reported) / max(|year-ago reported|, 0.10), clipped to +-1; for positive
+   year-ago figures this is "estimate over year-ago, minus one". The year-ago quarter is the Yahoo row nearest 364 days
+   earlier, within 21 days.
+3. Probabilities are clipped to [0.001, 0.999] when scored, for the model and every baseline alike, as numerical safety.
+4. The logistic model is a new small binary class in `model.py` (same L2 and optimiser as the softmax); the forest will
+   use the existing forest settings on the binary label.
+
+**Audit, primary set (100 new names, 3,841 dataset rows).**
+
+| | rows |
+|---|---|
+| Matched to a usable Yahoo row | 3,574 (93.0%) |
+| Excluded: several releases in the quarter | 226 |
+| Excluded: both figures under $0.10 | 22 |
+| Excluded: no Yahoo row within 4 days | 17 |
+| Excluded: no estimate or no reported figure | 2 |
+| Scorable (at least 4 known earlier quarters) | 3,554 |
+| Secondary set (adds `est_growth`) complete | 3,523 |
+
+40 quarters matched, 39 walk-forward folds. Pooled with the nine: 3,874 matched of 4,190 (92.5%), 3,845 scorable.
+
+**What I have now seen of the labels.** The beat rate is **78.8%** on the matched primary rows (79.5% pooled), the same as
+the probe's 79%. So "always beat" scores about 79% accuracy, as assumed in the pre-registration.
+
+**Beat flag vs Yahoo's own Surprise(%).** They disagree on 122 primary rows (3.4%). All 122 are one case: the two
+figures are equal to the cent, so the pre-registered rule says "not a beat", while Yahoo's unrounded surprise is slightly
+positive (median 0.45%, largest 3.7%). These are sub-cent beats. The rule stands as written; none was moved.
+
+**Leakage canary: PASSED on both sets.** The guard accepted 0 of 3,574 planted leaks (0 of 3,874 pooled). With the guard
+bypassed, a model fed the planted signal scored 100.0% over 3,495 rows (3,789 pooled). The point-in-time guard rejected
+0 of the real signals. Unit tests also confirm a row's own quarter never feeds its own signals, and that changing a
+row's own figures changes none of its primary signals.
+
+**Not checked by hand.** Unlike the SUE labels, the street figures were not checked against filings: they are an adjusted
+number no filing prints in a uniform place, which is the reason a second source was preferred.
+
+Next, as ordered: the validity check (code committed first), then the beat test, run once.
