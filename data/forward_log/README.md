@@ -9,3 +9,6 @@ trail that the scores were not backfilled. See SPEC.md section 7.
 `street_log.jsonl` and `street_grades.jsonl` are a separate hash chain for the street-beat forward log (see
 `docs/eval_log.md`, 2026-12-27). `street_model.json` is the fixed model, fitted once and never refit. Entries hold a hash
 of the analyst estimate rather than the number. Same rules as above: append-only, graded only after the outcome exists.
+
+Only the `street-forward` GitHub workflow writes the street-beat chain. Run `streetforward` locally with `--dry-run` only:
+Yahoo returns slightly different figures to different clients, so pulls from two environments would mix.

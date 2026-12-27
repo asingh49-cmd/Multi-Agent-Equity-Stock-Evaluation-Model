@@ -1,0 +1,62 @@
+name: street-forward
+
+# The street-beat forward log (docs/eval_log.md, 2026-12-27). Grades what has been released, then logs the next releases.
+# It writes only when told to: a manual run with "dry run" unticked, or a scheduled run once the repository variable
+# STREET_FORWARD_LIVE is "true". Every other run is a dry run that prints what it would do and writes nothing.
+# This workflow is the only writer of the street-beat chain. Run the command locally only with --dry-run: Yahoo returns
+# slightly different figures to different clients, so mixing pull environments would make the log inconsistent.
+on:
+  schedule:
+    - cron: "17 12 * * 1" # Mondays, 12:17 UTC. Tighten to daily in earnings season if wanted.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: show what would be written and write nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: street-forward
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LIVE: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) || (github.event_name == 'schedule' && vars.STREET_FORWARD_LIVE == 'true') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - name: Mode
+        run: |
+          if [ "$LIVE" = "true" ]; then echo "FLAG=" >> "$GITHUB_ENV"; echo "LIVE run: will write and push"; else echo "FLAG=--dry-run" >> "$GITHUB_ENV"; echo "DRY run: nothing will be written"; fi
+      - name: Grade releases that have happened
+        run: uv run python -m equity_agents streetforward grade $FLAG
+      - name: Log the next releases
+        run: uv run python -m equity_agents streetforward log $FLAG
+      - name: Report
+        run: |
+          {
+            echo '### street-beat forward log'
+            echo '```'
+            uv run python -m equity_agents streetforward report
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit and push the log
+        if: env.LIVE == 'true'
+        run: |
+          if [ -n "$(git status --porcelain data/forward_log)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/forward_log
+            git commit -m "Street-beat forward log: scheduled run $(date -u +%F)"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          else
+            echo "nothing changed; nothing to commit"
+          fi

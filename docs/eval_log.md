@@ -1285,3 +1285,40 @@ each release is fresh; `streetforward grade` after releases; `streetforward repo
 after each release, and an entry only counts if it was logged before the release day began.
 
 Nothing has been added to the SUE and return log.
+
+## 2026-12-27: Yahoo returns different figures to different clients; the CI workflow
+
+Found while testing the GitHub workflow (`street-forward.yml`) with a dry run on a GitHub-hosted runner. The dry run itself
+worked: both pulls returned 395 of 395 names, the chain verified as intact, and the commit step was skipped.
+
+**The finding.** A runner and my Mac, pulling at the same time with the same `yfinance` version (1.9.0), got **different
+street figures for the same company-quarters**. Same earnings dates and times, different surprise percentages. Of 392
+scored names, 51 had a different signal on the runner than the one logged from my Mac (`mean_surprise_4` for 49 names,
+`beat_rate_8` for 13). Examples (surprise %, Mac vs runner): AEE 2026-02-11 1.44 vs 32.65; CF 2026-05-06 8.66 vs 45.68;
+AAPL 2026-01-29 6.25 vs 6.34. Each environment was stable over the hour I looked, so this is the client, not the clock.
+I did not find which field differs (estimate, reported figure, or both) or which client is closer to the truth.
+
+**What it means.**
+- It adds to the single-source caveat: the figures are not only unverified, they are **not reproducible across fetch
+  environments**. A lower bound on the damage: at least 13 of 392 names had a different beat flag somewhere in their last
+  8 quarters (at least 0.4% of those 3,136 quarter-labels), and at least 49 had a different surprise somewhere in their
+  last 4 (at least 3% of those 1,568 values). The true share is higher, because a name can differ in several quarters.
+- The backtest's frozen pull came from my Mac, and the model was fitted on it. Live signals from the runner will differ
+  slightly from the training data's version. The validity check (+0.25) and the beat test stand as computed on that
+  pull, with this caveat added.
+- A second vendor (Alpha Vantage) matters more now: it could say which Yahoo version is closer to a second record.
+- The per-release check "did the estimate change between logging and release" is only meaningful if every pull comes from
+  one environment; otherwise it measures client differences as well as drift.
+
+**Decision: one writer, one environment.** The workflow is the only writer of the street-beat chain; local runs use
+`--dry-run` only. The first live run will write about 51 new entries because the logged signals came from my Mac and the
+runner's differ; after that, entries change only when the data does.
+
+**Code changes made while testing** (all in this commit set): the universe comes from committed files (the nine are in
+`data/universe/studied_names.json`), a name whose pull failed or came back empty is left out rather than logged as a skip,
+the command refuses to run if more than 5% of names return nothing (Yahoo may answer a block with empty tables, which would
+write bogus skips and wrongly exclude releases at grading), and the run says which signals moved.
+
+**Workflow behaviour.** Weekly (Mondays 12:17 UTC) and on demand. It writes only on a manual run with "dry run" unticked, or
+on a scheduled run once the repository variable `STREET_FORWARD_LIVE` is `true`; otherwise it prints what it would do. It
+grades first, then logs, then prints the report to the job summary, then commits `data/forward_log` as `github-actions[bot]`.
