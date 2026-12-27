@@ -125,6 +125,7 @@ from equity_agents.streetforward import (
     blocked_pull,
     fit_model,
     format_street,
+    latest_entries,
     latest_fingerprints,
     live_pull,
     load_or_fit_model,
@@ -855,7 +856,9 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         return fit_model(pooled, frozen, datetime.fromisoformat(manifest["retrieved_at"]), manifest["sha256"])
 
     model, info = load_or_fit_model(directory, fit, write=not args.dry_run)
-    bodies, tally = make_bodies(now, live, model, info, pull, latest_fingerprints(entries), tickers)
+    bodies, tally = make_bodies(
+        now, live, model, info, pull, latest_fingerprints(entries), tickers, latest_entries(entries)
+    )
     out.write(f"model {info['id']} (fitted on {info['trained_on_rows']} rows, never refit)\n")
     out.write("; ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "nothing to log")
     out.write("\n")

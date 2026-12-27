@@ -186,6 +186,24 @@ def latest_fingerprints(entries: Sequence[dict]) -> dict[str, str]:
     return out
 
 
+def latest_entries(entries: Sequence[dict]) -> dict[str, dict]:
+    return {e["ticker"]: e for e in entries}
+
+
+def _why_changed(old: dict | None, expected_day: str, estimate_sha: str, signals: dict) -> list[str]:
+    """What differs from the name's previous scored entry, for the run's tally. Never affects what is written."""
+    if old is None or old.get("skipped"):
+        return ["previous entry was a skip or absent"]
+    out = []
+    if old.get("expected_day") != expected_day:
+        out.append("expected date")
+    if old.get("estimate_sha256") != estimate_sha:
+        out.append("estimate")
+    if old.get("signals") != signals:
+        out.append("signals")
+    return out or ["expected time of day"]
+
+
 def make_bodies(
     now: datetime,
     live: Mapping[str, Sequence[YRow]],
@@ -194,6 +212,7 @@ def make_bodies(
     pull: dict,
     previous: Mapping[str, str],
     tickers: Sequence[str],
+    last_entries: Mapping[str, dict] | None = None,
 ) -> tuple[list[dict], Counter]:
     """One entry body per name whose content changed since its previous entry. Also a count of what was left alone."""
     bodies: list[dict] = []
@@ -252,6 +271,9 @@ def make_bodies(
         if previous.get(t) == fp:
             tally["unchanged"] += 1
             continue
+        if previous.get(t) is not None and last_entries is not None:
+            for why in _why_changed((last_entries or {}).get(t), nxt.day.isoformat(), ehash, signals):
+                tally["changed: " + why] += 1
         bodies.append(
             {
                 **base,

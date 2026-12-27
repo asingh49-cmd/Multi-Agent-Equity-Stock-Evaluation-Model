@@ -364,3 +364,16 @@ def test_the_committed_studied_names_match_the_nine_in_the_dataset_when_it_is_pr
     ds = Path("data/datasets/earnings_events.json")
     if ds.is_file():
         assert committed == sorted({r["ticker"] for r in json.loads(ds.read_text())["rows"]})
+
+
+def test_the_run_says_why_a_name_changed(tmp_path):
+    from equity_agents.streetforward import latest_entries
+
+    model, info = fitted()
+    first = append_entries(
+        tmp_path, make_bodies(NOW, live_world(est=1.20), model, info, PULL, {}, ["T0"])[0], STREET_LOG
+    )
+    _, tally = make_bodies(
+        NOW, live_world(est=1.25), model, info, PULL, latest_fingerprints(first), ["T0"], latest_entries(first)
+    )
+    assert tally["changed: estimate"] == 1 and "changed: expected date" not in tally and tally["logged"] == 1
