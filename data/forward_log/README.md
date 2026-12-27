@@ -3,3 +3,9 @@
 Append-only record of (timestamp, stock, score, rank) written at the moment each score is produced. Rows are graded
 only after the outcome exists, and never edited. This directory is committed on purpose: its git history is the audit
 trail that the scores were not backfilled. See SPEC.md section 7.
+
+## Second chain: street beat
+
+`street_log.jsonl` and `street_grades.jsonl` are a separate hash chain for the street-beat forward log (see
+`docs/eval_log.md`, 2026-12-27). `street_model.json` is the fixed model, fitted once and never refit. Entries hold a hash
+of the analyst estimate rather than the number. Same rules as above: append-only, graded only after the outcome exists.

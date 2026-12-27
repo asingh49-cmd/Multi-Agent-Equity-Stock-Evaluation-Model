@@ -1253,3 +1253,35 @@ the forward claim; against B1-recent it may well be smaller or nil, and that is 
 **Limits stated up front.** Single source. Yahoo's expected dates can be projections. Names are today's index members
 (survivor bias is unchanged for the training set; the forward names are new but chosen the same way). A graded sample
 this size says nothing about trading. Nothing is added to the SUE and return log.
+
+## 2026-12-27: the street-beat forward log is started
+
+Code committed first (`f28aed0`, `c4b9f47`: fixed model, change-only entries, release-day rule, grading, report; 24 tests,
+587 in all). One correction to the code before the first run: the universe is the 386 drawn names plus the **nine in the
+original dataset** (395), as pre-registered; the first dry run had picked up two foreign filers that were never built (SKHY,
+SPOT), which would have broken the entry's "nine".
+
+**First logging, 2026-12-27 01:15 UTC.** Live Yahoo pull of 395 names, all returned; pull SHA-256
+`722e3a87568c4c19...e294d3`. Model `b8a68cf48403` fitted once on 3,845 rows (frozen pull `1c4cd5f3...43dc31`), saved to
+`data/forward_log/street_model.json`; its weights are the backtest's again: almost all on `beat_rate_8` (0.555, against
+0.062 and 0.017). **395 entries appended** to `street_log.jsonl`: 392 scored, 3 skipped with a reason (FDX and FDXF: Yahoo
+lists no upcoming row, reason not investigated; HONA: fewer than 4 known quarters). Last entry hash
+`b69aecb917bac34eebae327fef3db45b22a3cd2322c38b07d1b99a54c227200c`; chain intact.
+
+- P(beat) ranges 0.37 to 0.91, mean 0.82, close to the 79% base rate.
+- Expected release dates: earliest 2027-01-06; 99 names by 31 January, 355 by 28 February, the last on 30 March. Some of
+  these dates are Yahoo's projections and may move; a release outside 4 days of its logged date is excluded after 60 days.
+- A second run immediately afterwards wrote nothing ("unchanged 395"), so the command can be scheduled without bloating the
+  log. Entries are written only when a name's date, estimate or signals change.
+- The entries hold a hash of each estimate and none of the estimates themselves. No email, key or vendor figure is in the log.
+
+**Pace, corrected.** The pre-registration guessed 1 to 2 quarters. The reading rule needs 500 graded releases *and* two
+calendar quarters of release dates. Q1 releases (January to March) will give about 350 to 395; the second quarter starts
+with the April and May reports. **The earliest a reading can happen is about mid-May 2027.** Until then the report prints
+counts and numbers and says they support no conclusion.
+
+**To run, from now on** (not yet scheduled): `streetforward log` weekly, daily in earnings season, so the last entry before
+each release is fresh; `streetforward grade` after releases; `streetforward report` any time. Grading must see a pull taken
+after each release, and an entry only counts if it was logged before the release day began.
+
+Nothing has been added to the SUE and return log.
