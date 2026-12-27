@@ -72,11 +72,11 @@ def verify_chain(entries: Sequence[dict]) -> list[str]:
     return problems
 
 
-def append_entries(directory: Path | str, bodies: Sequence[dict]) -> list[dict]:
+def append_entries(directory: Path | str, bodies: Sequence[dict], log_name: str = LOG_NAME) -> list[dict]:
     """Add entries to the log. Refuses to write if the existing chain is broken."""
     d = Path(directory)
     d.mkdir(parents=True, exist_ok=True)
-    path = d / LOG_NAME
+    path = d / log_name
     existing = read_lines(path)
     problems = verify_chain(existing)
     if problems:
@@ -159,12 +159,12 @@ def grade_entries(
     return out
 
 
-def append_grades(directory: Path | str, grades: Sequence[dict]) -> None:
+def append_grades(directory: Path | str, grades: Sequence[dict], name: str = GRADES_NAME) -> None:
     if not grades:
         return
     d = Path(directory)
     d.mkdir(parents=True, exist_ok=True)
-    with (d / GRADES_NAME).open("a", encoding="utf-8") as fh:
+    with (d / name).open("a", encoding="utf-8") as fh:
         for g in grades:
             fh.write(canonical(g) + "\n")
 

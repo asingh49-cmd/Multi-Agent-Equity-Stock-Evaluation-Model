@@ -30,6 +30,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -76,6 +77,7 @@ from equity_agents.forward import (
     verify_chain,
 )
 from equity_agents.forward import load as load_forward
+from equity_agents.forward import read_lines as read_forward_lines
 from equity_agents.freeze import (
     AUDIT_ROWS,
     BIG_MOVE,
@@ -115,6 +117,18 @@ from equity_agents.scoring import ScoringError, score_universe
 from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
 from equity_agents.streetbeat import format_beat, run_beat
+from equity_agents.streetforward import (
+    STREET_GRADES,
+    STREET_LOG,
+    fit_model,
+    format_street,
+    latest_fingerprints,
+    live_pull,
+    load_or_fit_model,
+    make_bodies,
+    street_report,
+)
+from equity_agents.streetforward import grade_entries as grade_street
 from equity_agents.tracing import TracedClient, run_traced_brief
 from equity_agents.universe import EVALUATED, UNIVERSE
 
@@ -786,6 +800,67 @@ def cmd_consensus(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK if result["primary"]["canary_passed"] and result["pooled"]["canary_passed"] else EXIT_INCOMPLETE
 
 
+def _street_tickers(root: Path) -> list[str]:
+    order = load_order(root / "universe")["order"]
+    return sorted({e["ticker"] for e in order} | {n.ticker for n in UNIVERSE.values() if n.role == EVALUATED})
+
+
+def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """The street-beat forward log (docs/eval_log.md, 2026-12-27): log before a release, grade after it."""
+    root = Path(args.data_dir)
+    directory = root / "forward_log"
+    entries = read_forward_lines(directory / STREET_LOG)
+    grades = read_forward_lines(directory / STREET_GRADES)
+    problems = verify_chain(entries)
+    if args.action == "report":
+        out.write("\n".join(format_street(street_report(entries, grades), problems)) + "\n")
+        return EXIT_INCOMPLETE if problems else EXIT_OK
+    if problems:
+        raise CliError("the street-beat log's hash chain is broken, so nothing was written: " + "; ".join(problems[:2]))
+    clock = deps.now or (lambda: datetime.now(UTC))
+    tickers = _street_tickers(root)
+    pulled_at = clock()
+    fetch = deps.yahoo or partial(yahoo_earnings, include_future=True)
+    live, pull = live_pull(root / "consensus", tickers, fetch, pulled_at)
+    now = clock()
+    out.write(f"pulled {pull['names']} of {len(tickers)} names; pull sha256 {pull['pull_sha256'][:16]}...\n")
+    if pull["failed"]:
+        out.write(f"failed this time (left out of this run): {', '.join(sorted(pull['failed']))}\n")
+    if args.action == "grade":
+        new = grade_street(entries, live, {g["entry_hash"] for g in grades}, now)
+        if not args.dry_run:
+            append_grades(directory, new, STREET_GRADES)
+        out.write(f"graded or excluded {len(new)} entr{'y' if len(new) == 1 else 'ies'} this time\n")
+        out.write("\n".join(format_street(street_report(entries, [*grades, *new]), problems)) + "\n")
+        return EXIT_OK
+
+    def fit() -> dict:
+        sample_path = root / "datasets" / SAMPLE_DIR / DATASET_FILE
+        if sha256_file(sample_path) != FROZEN_DATASET_SHA256:
+            raise CliError(f"{sample_path} is not the frozen dataset; refusing to fit the model")
+        pooled = [*load_dataset(sample_path).rows, *load_dataset(root / "datasets").rows]
+        frozen, manifest = load_yahoo(root / CONSENSUS_DIR)
+        require_frozen(manifest)
+        return fit_model(pooled, frozen, datetime.fromisoformat(manifest["retrieved_at"]), manifest["sha256"])
+
+    model, info = load_or_fit_model(directory, fit, write=not args.dry_run)
+    bodies, tally = make_bodies(now, live, model, info, pull, latest_fingerprints(entries), tickers)
+    out.write(f"model {info['id']} (fitted on {info['trained_on_rows']} rows, never refit)\n")
+    out.write("; ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "nothing to log")
+    out.write("\n")
+    for b in [b for b in bodies if not b.get("skipped")][:8]:
+        out.write(
+            f"  {b['ticker']:6} expected {b['expected_day']}  P(beat) {b['p_beat']:.2f}  "
+            f"own rate last 8 {b['baselines']['own_rate_recent_8']:.2f}\n"
+        )
+    if args.dry_run:
+        out.write("dry run: nothing was written\n")
+        return EXIT_OK
+    written = append_entries(directory, bodies, STREET_LOG)
+    out.write(f"appended {len(written)} entries to {directory / STREET_LOG}\n")
+    return EXIT_OK
+
+
 def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     store = RawStore(Path(args.data_dir) / "raw")
     if args.action == "pull":
@@ -911,6 +986,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["draw"])
     p.add_argument("--data-dir", default="data", help="holds universe/ (default: data)")
 
+    p = sub.add_parser("streetforward", help="the street-beat forward log: P(beat) before a release, graded after")
+    p.add_argument("action", choices=["log", "grade", "report"])
+    p.add_argument("--dry-run", action="store_true", help="show what would be written without writing")
+    p.add_argument("--data-dir", default="data", help="holds forward_log/, consensus/ and datasets/ (default: data)")
+
     p = sub.add_parser("consensus", help="analyst consensus from Yahoo for the street-surprise experiment")
     p.add_argument("action", choices=["fetch", "audit", "validity", "beat"])
     p.add_argument("--data-dir", default="data", help="holds consensus/, datasets/ and raw/ (default: data)")
@@ -943,6 +1023,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "intraday": cmd_intraday,
         "universe": cmd_universe,
         "consensus": cmd_consensus,
+        "streetforward": cmd_streetforward,
     }
     try:
         return handlers[args.command](args, deps or Deps(), out)

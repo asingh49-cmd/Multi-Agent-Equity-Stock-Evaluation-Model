@@ -120,9 +120,10 @@ def _num(x) -> float | None:
     return None if v != v else v  # NaN is "missing"
 
 
-def yahoo_earnings(ticker: str) -> list[dict]:
+def yahoo_earnings(ticker: str, include_future: bool = False) -> list[dict]:
     """The real fetcher: yfinance's earnings table as plain dicts. Rows with no reported figure (future dates) are
-    dropped, as pre-registered."""
+    dropped, as pre-registered for the backtest; the forward log keeps them (``include_future``) because the next
+    release's date and estimate are what it records."""
     import warnings
 
     import yfinance as yf
@@ -135,7 +136,7 @@ def yahoo_earnings(ticker: str) -> list[dict]:
         return out
     for idx, r in df.iterrows():
         reported = _num(r.get("Reported EPS"))
-        if reported is None:
+        if reported is None and not include_future:
             continue
         out.append(
             {
@@ -281,6 +282,41 @@ def known_history(hist: Sequence[YRow], as_of: datetime) -> list[YRow]:
     return [y for y in sorted(hist, key=lambda y: y.at) if y.has_history_value and y.known_at <= as_of]
 
 
+def history_signals(
+    ticker: str,
+    hist: Sequence[YRow],
+    as_of: datetime,
+    *,
+    retrieved_at: datetime,
+    reconstructed: bool = True,
+) -> list[Feature]:
+    """The three primary signals for ``ticker`` as of ``as_of``, from earlier quarters only. Empty if fewer than
+    ``MIN_HISTORY`` quarters are known. Shared by the backtest and the forward log."""
+    known = known_history(hist, as_of)
+    if len(known) < MIN_HISTORY:
+        return []
+    last = known[-1]
+    src = f"yahoo:{ticker}:{last.day.isoformat()}"
+    values = {
+        "beat_rate_8": sum(y.beat for y in known[-BEAT_WINDOW:]) / len(known[-BEAT_WINDOW:]),
+        "last_surprise_pct": _clip(last.surprise_pct, SURPRISE_CLIP),
+        "mean_surprise_4": statistics.fmean(_clip(y.surprise_pct, SURPRISE_CLIP) for y in known[-SURPRISE_WINDOW:]),
+    }
+    return [
+        Feature(
+            ticker=ticker,
+            name=name,
+            value=value,
+            source_id=src,
+            available_at=last.known_at,
+            retrieved_at=retrieved_at,
+            llm_derived=False,
+            reconstructed=reconstructed,
+        )
+        for name, value in values.items()
+    ]
+
+
 def street_signals(
     sr: StreetRow,
     hist: Sequence[YRow],
@@ -289,36 +325,9 @@ def street_signals(
     with_estimate: bool = False,
 ) -> list[Feature]:
     """The pre-registered signals for one row, as of its prediction time. Missing ones are absent, never imputed."""
-    row, as_of = sr.row, sr.row.prediction_time
-    known = known_history(hist, as_of)
-    if len(known) < MIN_HISTORY:
-        return []
-    last = known[-1]
-    src = f"yahoo:{row.ticker}:{last.day.isoformat()}"
-    out: list[Feature] = []
-
-    def add(name: str, value: float, available: datetime, source: str = src) -> None:
-        out.append(
-            Feature(
-                ticker=row.ticker,
-                name=name,
-                value=value,
-                source_id=source,
-                available_at=available,
-                retrieved_at=retrieved_at,
-                llm_derived=False,
-                reconstructed=True,
-            )
-        )
-
-    add("beat_rate_8", sum(y.beat for y in known[-BEAT_WINDOW:]) / len(known[-BEAT_WINDOW:]), last.known_at)
-    add("last_surprise_pct", _clip(last.surprise_pct, SURPRISE_CLIP), last.known_at)
-    add(
-        "mean_surprise_4",
-        statistics.fmean(_clip(y.surprise_pct, SURPRISE_CLIP) for y in known[-SURPRISE_WINDOW:]),
-        last.known_at,
-    )
-    if with_estimate:
+    row = sr.row
+    out = history_signals(row.ticker, hist, row.prediction_time, retrieved_at=retrieved_at)
+    if out and with_estimate:
         target = sr.y.day - timedelta(days=YEAR_AGO_DAYS)
         near = sorted(
             (abs((y.day - target).days), y.at, y)
@@ -330,7 +339,18 @@ def street_signals(
             growth = (sr.y.estimate - ago.reported) / max(abs(ago.reported), FLOOR)
             # The estimate was public before the release, but nothing here can prove the pulled value is the one
             # published then. Stamped at the prediction time, so the guard passes it; this is an assertion, flagged.
-            add("est_growth", _clip(growth, GROWTH_CLIP), row.prediction_time, f"yahoo:{row.ticker}:estimate")
+            out.append(
+                Feature(
+                    ticker=row.ticker,
+                    name="est_growth",
+                    value=_clip(growth, GROWTH_CLIP),
+                    source_id=f"yahoo:{row.ticker}:estimate",
+                    available_at=row.prediction_time,
+                    retrieved_at=retrieved_at,
+                    llm_derived=False,
+                    reconstructed=True,
+                )
+            )
     return out
 
 
