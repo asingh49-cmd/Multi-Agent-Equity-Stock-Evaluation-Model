@@ -113,14 +113,13 @@ class TestLogging:
             "C": [],
             "D": [*history("D", 8), YRow("D", upcoming_row("D").at, None, None, None)],
         }
-        bodies, _ = make_bodies(NOW, live, model, info, PULL, {}, ["A", "B", "C", "D", "E"])
+        bodies, tally = make_bodies(NOW, live, model, info, PULL, {}, ["A", "B", "C", "D", "E"])
         reasons = {b["ticker"]: b["skipped"] for b in bodies}
+        assert tally["left out: Yahoo returned an empty table"] == 2  # C and E: an empty table is left out, not logged
         assert reasons == {
             "A": "fewer than 4 known quarters",
             "B": "no upcoming earnings row",
-            "C": "no Yahoo rows for the name",
             "D": "the upcoming row has no estimate",
-            "E": "no Yahoo rows for the name",
         }
         again, _ = make_bodies(
             NOW, live, model, info, PULL, {b["ticker"]: b["fingerprint"] for b in bodies}, ["A", "B", "C", "D", "E"]

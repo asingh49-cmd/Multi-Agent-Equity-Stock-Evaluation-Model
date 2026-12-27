@@ -862,6 +862,16 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     out.write(f"model {info['id']} (fitted on {info['trained_on_rows']} rows, never refit)\n")
     out.write("; ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "nothing to log")
     out.write("\n")
+    seen = latest_entries(entries)
+    moved = [
+        b
+        for b in bodies
+        if not b.get("skipped") and seen.get(b["ticker"]) and seen[b["ticker"]].get("signals") != b["signals"]
+    ]
+    for b in moved[:6]:
+        old = seen[b["ticker"]]["signals"]
+        diff = ", ".join(f"{k} {old.get(k)} -> {v}" for k, v in b["signals"].items() if old.get(k) != v)
+        out.write(f"  changed signals {b['ticker']:6} {diff}\n")
     for b in [b for b in bodies if not b.get("skipped")][:8]:
         out.write(
             f"  {b['ticker']:6} expected {b['expected_day']}  P(beat) {b['p_beat']:.2f}  "

@@ -200,7 +200,7 @@ def _why_changed(old: dict | None, expected_day: str, estimate_sha: str, signals
     if old.get("estimate_sha256") != estimate_sha:
         out.append("estimate")
     if old.get("signals") != signals:
-        out.append("signals")
+        out += [f"signal {k}" for k in signals if old.get("signals", {}).get(k) != signals[k]] or ["signals"]
     return out or ["expected time of day"]
 
 
@@ -235,7 +235,8 @@ def make_bodies(
                 tally["skipped: " + reason] += 1
 
         if not hist:
-            skip("no Yahoo rows for the name")
+            # An empty table is more often a hiccup than a real absence; never replace a good entry with a skip for it.
+            tally["left out: Yahoo returned an empty table"] += 1
             continue
         upcoming = sorted((y for y in hist if y.reported is None and y.at > now), key=lambda y: y.at)
         if not upcoming:
