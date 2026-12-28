@@ -1345,3 +1345,34 @@ run will write about 51 new entries". On the latest evidence it would write abou
 **Plan.** Leave the Monday schedule in dry-run mode for a few weeks. The "unchanged N" line each Monday then shows whether
 the runner and the logged entries keep agreeing. If differences come back, that points at Yahoo's data. Going live is a
 separate decision. No code changed.
+
+## 2026-12-27: keeping the street-beat log consistent (guards and raw-pull storage)
+
+Added after the Yahoo difference that did not reproduce (entry above). None of it changes the model, the signals, the
+grading rules or the reading rule; it changes how the log is written and what is kept.
+
+- **Revised-history guard.** A name's signals normally move only when it reports a new quarter. If a name's signals moved
+  and its count of known quarters did not, a past figure was revised: it is counted as "revised history" and the entry is
+  labelled `revised_history: true`. If more than **2%** of the names that have a scored entry are revised in one run, the
+  log step refuses to write and the job fails (a dry run fails too, so Monday dry runs show it). 2% is about 8 of 392
+  names. It was chosen before any live run and before seeing any revision rate; the one earlier episode (51 of 392) would
+  have tripped it. A manual run can pass `--accept-revisions` (workflow input `accept_revisions`) to write anyway, so a
+  real, large revision cannot block logging forever; those entries stay labelled. Labelled entries are not excluded from
+  any reading; the label lets a reading be repeated without them as a sensitivity check. Grading has no such guard.
+- **Same-run check.** The workflow pulls twice (grade, then log). The command now compares a pull with the previous one
+  taken under 2 hours earlier, and prints either "identical" or the names that differ and in which field (estimate,
+  reported, surprise_pct, row set). It warns and does not stop the run.
+- **Raw pulls kept.** Every run uploads its raw Yahoo pulls as a workflow artifact for 90 days, even when the run fails.
+  Artifacts expire; a permanent snapshot record is not built (open question: whether to publish third-party data).
+- **Pinned environment.** The workflow installs with `uv sync --locked`, so a stale lockfile fails the run instead of
+  changing the environment.
+- The log step's output is copied to the job summary.
+
+Tests: 602 pass (9 new: the guard and its threshold, labelling, the accept flag, the same-run check, the 2-hour window,
+field-level comparison, and a pull never being compared with itself). The last one is a bug the first real run exposed:
+the pull's file name drops fractions of a second, so the file looked earlier than its own run and was matched to itself.
+
+First real run of the new code (a local dry run, writes nothing): 395 of 395 names, "unchanged 395", the revised-history
+guard silent. Its pull had sha256 `07e9a8f7c670ca3b...`, the same as both pulls in the manual runner dry run, so my Mac and
+the runner received byte-identical Yahoo data a few hours apart (supporting the correction above, not proving the earlier
+difference was transient).

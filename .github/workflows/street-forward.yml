@@ -3,8 +3,11 @@ name: street-forward
 # The street-beat forward log (docs/eval_log.md, 2026-12-27). Grades what has been released, then logs the next releases.
 # It writes only when told to: a manual run with "dry run" unticked, or a scheduled run once the repository variable
 # STREET_FORWARD_LIVE is "true". Every other run is a dry run that prints what it would do and writes nothing.
-# This workflow is the only writer of the street-beat chain. Run the command locally only with --dry-run: Yahoo returns
-# slightly different figures to different clients, so mixing pull environments would make the log inconsistent.
+# This workflow is the only writer of the street-beat chain. Run the command locally only with --dry-run: one writer in
+# one environment keeps the pulls comparable (Yahoo's figures once differed between a runner and a Mac; see the
+# 2026-12-27 entries in docs/eval_log.md).
+# Every run keeps its raw Yahoo pulls as an artifact for 90 days, so a figure that moves can be traced to what Yahoo sent.
+# The log step refuses to write if more than 2% of names have revised history (past figures moved with no new quarter).
 on:
   schedule:
     - cron: "17 12 * * 1" # Mondays, 12:17 UTC. Tighten to daily in earnings season if wanted.
@@ -14,6 +17,10 @@ on:
         description: "Dry run: show what would be written and write nothing"
         type: boolean
         default: true
+      accept_revisions:
+        description: "Write even if more than 2% of names have revised history (entries are labelled)"
+        type: boolean
+        default: false
 
 concurrency:
   group: street-forward
@@ -28,17 +35,26 @@ jobs:
     timeout-minutes: 45
     env:
       LIVE: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) || (github.event_name == 'schedule' && vars.STREET_FORWARD_LIVE == 'true') }}
+      ACCEPT: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_revisions == true }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync
+      - run: uv sync --locked
       - name: Mode
         run: |
           if [ "$LIVE" = "true" ]; then echo "FLAG=" >> "$GITHUB_ENV"; echo "LIVE run: will write and push"; else echo "FLAG=--dry-run" >> "$GITHUB_ENV"; echo "DRY run: nothing will be written"; fi
+          if [ "$ACCEPT" = "true" ]; then echo "ACCEPT_FLAG=--accept-revisions" >> "$GITHUB_ENV"; echo "revised history will be accepted and labelled"; fi
       - name: Grade releases that have happened
         run: uv run python -m equity_agents streetforward grade $FLAG
       - name: Log the next releases
-        run: uv run python -m equity_agents streetforward log $FLAG
+        shell: bash
+        run: |
+          { echo '### log step'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          uv run python -m equity_agents streetforward log $FLAG $ACCEPT_FLAG 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          status=${PIPESTATUS[0]}
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - name: Report
         run: |
           {
@@ -47,6 +63,14 @@ jobs:
             uv run python -m equity_agents streetforward report
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the raw Yahoo pulls
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yahoo-raw-pulls-${{ github.run_id }}
+          path: data/consensus/live/
+          retention-days: 90
+          if-no-files-found: ignore
       - name: Commit and push the log
         if: env.LIVE == 'true'
         run: |

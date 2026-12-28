@@ -12,3 +12,7 @@ of the analyst estimate rather than the number. Same rules as above: append-only
 
 Only the `street-forward` GitHub workflow writes the street-beat chain. Run `streetforward` locally with `--dry-run` only:
 Yahoo's figures differed between a runner and a Mac once and agreed later (cause unknown, see the 2026-12-27 correction in `docs/eval_log.md`), so one writer keeps pulls comparable.
+
+Each workflow run keeps its raw Yahoo pulls as an artifact for 90 days. The log step refuses to write if more than 2% of
+names have revised history (signals moved with no new quarter); entries written after an accepted revision carry
+`revised_history: true`. See `docs/eval_log.md`, 2026-12-27, "keeping the street-beat log consistent".

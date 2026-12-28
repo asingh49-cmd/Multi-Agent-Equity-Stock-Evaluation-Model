@@ -376,3 +376,125 @@ def test_the_run_says_why_a_name_changed(tmp_path):
         NOW, live_world(est=1.25), model, info, PULL, latest_fingerprints(first), ["T0"], latest_entries(first)
     )
     assert tally["changed: estimate"] == 1 and "changed: expected date" not in tally and tally["logged"] == 1
+
+
+def revised_world(names=("T0", "T1"), n=10, new_surprise=40.0):
+    """The same history, but the most recent past quarter's surprise figure is different: a revision, no new quarter."""
+    from dataclasses import replace
+
+    out = {}
+    for t in names:
+        past = history(t, n)
+        past[-1] = replace(past[-1], surprise_pct=new_surprise)
+        out[t] = [*past, upcoming_row(t)]
+    return out
+
+
+class TestRevisedHistory:
+    def first_entries(self, tmp_path, names=("T0", "T1")):
+        model, info = fitted()
+        bodies, _ = make_bodies(NOW, live_world(names), model, info, PULL, {}, list(names))
+        return append_entries(tmp_path, bodies, STREET_LOG), model, info
+
+    def test_a_moved_past_figure_with_no_new_quarter_is_flagged_and_labelled(self, tmp_path):
+        from equity_agents.streetforward import REVISED_KEY, latest_entries
+
+        first, model, info = self.first_entries(tmp_path)
+        bodies, tally = make_bodies(
+            NOW, revised_world(), model, info, PULL, latest_fingerprints(first), ["T0", "T1"], latest_entries(first)
+        )
+        assert tally[REVISED_KEY] == 2 and all(b["revised_history"] is True for b in bodies)
+
+    def test_a_new_reported_quarter_is_not_a_revision(self, tmp_path):
+        from equity_agents.streetforward import REVISED_KEY, latest_entries
+
+        first, model, info = self.first_entries(tmp_path)
+        bodies, tally = make_bodies(
+            NOW,
+            live_world(n=11),
+            model,
+            info,
+            PULL,
+            latest_fingerprints(first),
+            ["T0", "T1"],
+            latest_entries(first),
+        )
+        assert REVISED_KEY not in tally and not any("revised_history" in b for b in bodies)
+
+    def test_a_few_revisions_are_allowed_and_many_are_not(self):
+        from equity_agents.streetforward import REVISED_KEY, revision_check
+
+        last = {f"N{i}": {"signals": {}} for i in range(50)}
+        names = list(last)
+        assert revision_check({REVISED_KEY: 1}, last, names) == (1, 50, False)
+        assert revision_check({REVISED_KEY: 2}, last, names) == (2, 50, True)
+        assert revision_check({}, {**last, "S": {"skipped": "x"}}, [*names, "S"])[1] == 50  # skips are not judged
+
+    def run_twice(self, tmp_path, flags=()):
+        t = TestCommandEndToEnd()
+        root = t.setup_root(tmp_path)
+        t.run(root, "log", t.good_fetch())
+        bad = revised_world(("T0", "T1", "T2"))
+        return t, root, t.run(root, "log", lambda n: as_dicts(bad[n]), NOW + timedelta(days=7), *flags)
+
+    def test_the_command_refuses_to_write_when_too_many_names_are_revised(self, tmp_path, capsys):
+        from equity_agents.forward import read_lines
+
+        t, root, (code, _) = self.run_twice(tmp_path)
+        assert code != 0 and "3 of 3 names have revised history" in capsys.readouterr().err
+        assert len(read_lines(root / "forward_log" / STREET_LOG)) == 3  # nothing was added
+        bad = revised_world(("T0", "T1", "T2"))
+        code, _ = t.run(root, "log", lambda n: as_dicts(bad[n]), NOW + timedelta(days=8), "--dry-run")
+        assert code != 0 and "revised history" in capsys.readouterr().err  # a dry run refuses too, so it fails visibly
+
+    def test_accepting_revisions_writes_and_labels_the_entries(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        _, root, (code, text) = self.run_twice(tmp_path, ("--accept-revisions",))
+        assert code == 0 and "appended 3 entries" in text and "[revised history]" in text
+        entries = read_lines(root / "forward_log" / STREET_LOG)
+        assert len(entries) == 6 and [e.get("revised_history") for e in entries[3:]] == [True] * 3
+        assert verify_chain(entries) == []
+
+
+class TestSameRunCheck:
+    def test_the_second_pull_in_a_run_is_compared_with_the_first(self, tmp_path):
+        t = TestCommandEndToEnd()
+        root = t.setup_root(tmp_path)
+        _, first = t.run(root, "grade", t.good_fetch(), NOW, "--dry-run")
+        assert "same-run check" not in first  # nothing earlier to compare with
+        _, same = t.run(root, "log", t.good_fetch(), NOW + timedelta(minutes=4), "--dry-run")
+        assert "same-run check: identical to the pull from 4 min earlier (3 names)" in same
+        moved = live_world(("T0", "T1", "T2"), est=1.25)
+        _, differs = t.run(root, "log", lambda n: as_dicts(moved[n]), NOW + timedelta(minutes=8), "--dry-run")
+        assert "WARNING, 3 of 3 names differ" in differs and "T0 (estimate)" in differs
+
+    def test_an_old_pull_is_not_a_same_run_pull(self, tmp_path):
+        from equity_agents.streetforward import previous_pull
+
+        t = TestCommandEndToEnd()
+        root = t.setup_root(tmp_path)
+        t.run(root, "grade", t.good_fetch(), NOW, "--dry-run")
+        assert previous_pull(root / "consensus", NOW + timedelta(hours=3)) is None
+        assert previous_pull(root / "consensus", NOW + timedelta(hours=1)) is not None
+
+    def test_compare_pulls_names_the_field_and_row_set_changes(self, tmp_path):
+        import json
+
+        from equity_agents.streetforward import compare_pulls
+
+        rows = as_dicts(history("T0", 3))
+        a = {"T0": rows, "T1": rows, "T2": rows}
+        b = {"T0": [{**rows[0], "surprise_pct": 99.0}, *rows[1:]], "T1": rows[:2], "T3": rows}
+        (tmp_path / "a.json").write_text(json.dumps(a))
+        (tmp_path / "b.json").write_text(json.dumps(b))
+        cmp = compare_pulls(tmp_path / "a.json", tmp_path / "b.json")
+        assert cmp["differ"] == {"T0": ["surprise_pct"], "T1": ["row set"]}
+        assert cmp["only_in_one"] == ["T2", "T3"] and cmp["compared"] == 2
+
+    def test_a_pull_is_never_compared_with_itself(self, tmp_path):
+        """Real clocks have fractions of a second; the file name drops them, so the file looks slightly earlier."""
+        t = TestCommandEndToEnd()
+        root = t.setup_root(tmp_path)
+        _, text = t.run(root, "log", t.good_fetch(), NOW + timedelta(microseconds=400_000), "--dry-run")
+        assert "same-run check" not in text

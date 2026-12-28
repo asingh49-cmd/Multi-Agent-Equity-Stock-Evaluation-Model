@@ -54,6 +54,9 @@ GIVE_UP_DAYS = 60
 MIN_GRADED_FOR_READING = 500
 MIN_QUARTERS_FOR_READING = 2
 MAX_EMPTY_SHARE = 0.05  # more names than this with no rows at all means the pull was blocked, not that data is missing
+MAX_REVISED_SHARE = 0.02  # more names than this with revised history means Yahoo's past figures moved, not new releases
+REVISED_KEY = "revised history: signals moved with no new quarter"
+SAME_RUN_WINDOW = timedelta(hours=2)  # an earlier pull this recent counts as "the same run" for the repeatability check
 
 __all__ = ["GENESIS", "canonical", "entry_hash", "read_lines", "verify_chain"]
 
@@ -107,6 +110,56 @@ def blocked_pull(live: Mapping[str, Sequence[YRow]], tickers: Sequence[str]) -> 
     blocked pull would log bogus skips and, in grading, exclude releases that simply were not fetched."""
     empty = [t for t in sorted({t.upper() for t in tickers}) if not live.get(t)]
     return empty if len(empty) > MAX_EMPTY_SHARE * len(set(tickers)) else []
+
+
+def previous_pull(
+    directory: Path | str, now: datetime, window: timedelta = SAME_RUN_WINDOW, *, exclude: Path | str | None = None
+) -> Path | None:
+    """The most recent saved pull taken before ``now`` but within ``window`` of it, if there is one. ``exclude`` is the
+    current pull's own file, which must never be compared with itself."""
+    best: tuple[datetime, Path] | None = None
+    skip = Path(exclude).resolve() if exclude else None
+    for p in (Path(directory) / LIVE_DIR).glob("pull_*.json"):
+        if skip is not None and p.resolve() == skip:
+            continue
+        try:
+            at = datetime.strptime(p.stem.removeprefix("pull_"), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if timedelta(0) < now - at <= window and (best is None or at > best[0]):
+            best = (at, p)
+    return best[1] if best else None
+
+
+def compare_pulls(older: Path | str, newer: Path | str) -> dict:
+    """Name by name, which saved rows differ between two pulls, and in which field. Rows match on their timestamp."""
+    a = json.loads(Path(older).read_text(encoding="utf-8"))
+    b = json.loads(Path(newer).read_text(encoding="utf-8"))
+    differ: dict[str, list[str]] = {}
+    for t in sorted(set(a) & set(b)):
+        if a[t] == b[t]:
+            continue
+        ra, rb = {r["at"]: r for r in a[t]}, {r["at"]: r for r in b[t]}
+        fields: set[str] = set()
+        for at in set(ra) | set(rb):
+            x, y = ra.get(at), rb.get(at)
+            if x is None or y is None:
+                fields.add("row set")
+            else:
+                fields |= {k for k in ("estimate", "reported", "surprise_pct") if x.get(k) != y.get(k)}
+        differ[t] = sorted(fields) or ["row order"]
+    return {"compared": len(set(a) & set(b)), "differ": differ, "only_in_one": sorted(set(a) ^ set(b))}
+
+
+def format_same_run(cmp: dict, minutes: float) -> str:
+    if not cmp["differ"] and not cmp["only_in_one"]:
+        return f"same-run check: identical to the pull from {minutes:.0f} min earlier ({cmp['compared']} names)"
+    shown = ", ".join(f"{t} ({'/'.join(f)})" for t, f in list(cmp["differ"].items())[:6])
+    return (
+        f"same-run check: WARNING, {len(cmp['differ'])} of {cmp['compared']} names differ from the pull "
+        f"{minutes:.0f} min "
+        f"earlier, and {len(cmp['only_in_one'])} appear in only one: {shown}. Yahoo's figures moved during this run."
+    )
 
 
 # --- the fixed model --------------------------------------------------------------------------------------------
@@ -204,6 +257,22 @@ def _why_changed(old: dict | None, expected_day: str, estimate_sha: str, signals
     return out or ["expected time of day"]
 
 
+def is_revised(old: dict | None, signals: dict, known_quarters: int) -> bool:
+    """True if the name's signals moved although it has no new reported quarter: a past figure was revised."""
+    if old is None or old.get("skipped") or old.get("signals") == signals:
+        return False
+    return old.get("baselines", {}).get("known_quarters") == known_quarters
+
+
+def revision_check(
+    tally: Mapping[str, int], last_entries: Mapping[str, dict], tickers: Sequence[str]
+) -> tuple[int, int, bool]:
+    """(names with revised history, names it could be judged for, whether that is more than the allowed share)."""
+    base = sum(1 for t in {t.upper() for t in tickers} if last_entries.get(t) and not last_entries[t].get("skipped"))
+    n = tally.get(REVISED_KEY, 0)
+    return n, base, n > MAX_REVISED_SHARE * base
+
+
 def make_bodies(
     now: datetime,
     live: Mapping[str, Sequence[YRow]],
@@ -272,9 +341,13 @@ def make_bodies(
         if previous.get(t) == fp:
             tally["unchanged"] += 1
             continue
+        revised = False
         if previous.get(t) is not None and last_entries is not None:
             for why in _why_changed((last_entries or {}).get(t), nxt.day.isoformat(), ehash, signals):
                 tally["changed: " + why] += 1
+            revised = is_revised(last_entries.get(t), signals, len(known))
+            if revised:
+                tally[REVISED_KEY] += 1
         bodies.append(
             {
                 **base,
@@ -287,6 +360,7 @@ def make_bodies(
                 "estimate_sha256": ehash,
                 "model": {"id": model_info["id"], "frozen_pull_sha256": model_info["frozen_pull_sha256"]},
                 "fingerprint": fp,
+                **({"revised_history": True} if revised else {}),
             }
         )
         tally["logged"] += 1

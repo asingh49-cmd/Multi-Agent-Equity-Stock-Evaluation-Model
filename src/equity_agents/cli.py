@@ -120,16 +120,21 @@ from equity_agents.store import RawStore
 from equity_agents.streetbeat import format_beat, run_beat
 from equity_agents.streetforward import (
     MAX_EMPTY_SHARE,
+    MAX_REVISED_SHARE,
     STREET_GRADES,
     STREET_LOG,
     blocked_pull,
+    compare_pulls,
     fit_model,
+    format_same_run,
     format_street,
     latest_entries,
     latest_fingerprints,
     live_pull,
     load_or_fit_model,
     make_bodies,
+    previous_pull,
+    revision_check,
     street_report,
 )
 from equity_agents.streetforward import grade_entries as grade_street
@@ -811,6 +816,10 @@ def _street_tickers(root: Path) -> list[str]:
     return sorted({e["ticker"] for e in order} | set(load_studied(root / "universe")))
 
 
+def _pull_time(path: Path) -> datetime:
+    return datetime.strptime(path.stem.removeprefix("pull_"), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+
+
 def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     """The street-beat forward log (docs/eval_log.md, 2026-12-27): log before a release, grade after it."""
     root = Path(args.data_dir)
@@ -830,6 +839,10 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     live, pull = live_pull(root / "consensus", tickers, fetch, pulled_at)
     now = clock()
     out.write(f"pulled {pull['names']} of {len(tickers)} names; pull sha256 {pull['pull_sha256'][:16]}...\n")
+    earlier = previous_pull(root / "consensus", datetime.fromisoformat(pull["pulled_at"]), exclude=pull["path"])
+    if earlier is not None:
+        minutes = (datetime.fromisoformat(pull["pulled_at"]) - _pull_time(earlier)).total_seconds() / 60
+        out.write(format_same_run(compare_pulls(earlier, pull["path"]), minutes) + "\n")
     empty = blocked_pull(live, tickers)
     if empty or len(pull["failed"]) > MAX_EMPTY_SHARE * len(tickers):
         raise CliError(
@@ -871,7 +884,18 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     for b in moved[:6]:
         old = seen[b["ticker"]]["signals"]
         diff = ", ".join(f"{k} {old.get(k)} -> {v}" for k, v in b["signals"].items() if old.get(k) != v)
-        out.write(f"  changed signals {b['ticker']:6} {diff}\n")
+        out.write(
+            f"  changed signals {b['ticker']:6} {diff}{'  [revised history]' if b.get('revised_history') else ''}\n"
+        )
+    n_rev, n_base, too_many = revision_check(tally, seen, tickers)
+    if n_rev:
+        out.write(f"revised history: {n_rev} of {n_base} names had their signals move with no new reported quarter\n")
+    if too_many and not args.accept_revisions:
+        raise CliError(
+            f"{n_rev} of {n_base} names have revised history, more than {MAX_REVISED_SHARE:.0%}: Yahoo's past figures "
+            "moved, so nothing was written. Look at the raw pulls, then rerun with --accept-revisions if it is "
+            "real (the entries will be labelled)"
+        )
     for b in [b for b in bodies if not b.get("skipped")][:8]:
         out.write(
             f"  {b['ticker']:6} expected {b['expected_day']}  P(beat) {b['p_beat']:.2f}  "
@@ -1013,6 +1037,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("streetforward", help="the street-beat forward log: P(beat) before a release, graded after")
     p.add_argument("action", choices=["log", "grade", "report"])
     p.add_argument("--dry-run", action="store_true", help="show what would be written without writing")
+    p.add_argument(
+        "--accept-revisions",
+        action="store_true",
+        help="log: write even if more than 2%% of names have revised history (the entries are labelled)",
+    )
     p.add_argument("--data-dir", default="data", help="holds forward_log/, consensus/ and datasets/ (default: data)")
 
     p = sub.add_parser("consensus", help="analyst consensus from Yahoo for the street-surprise experiment")
