@@ -7,7 +7,8 @@ name: street-forward
 # one environment keeps the pulls comparable (Yahoo's figures once differed between a runner and a Mac; see the
 # 2026-12-27 entries in docs/eval_log.md).
 # Every run keeps its raw Yahoo pulls as an artifact for 90 days, so a figure that moves can be traced to what Yahoo sent.
-# The log step refuses to write if more than 2% of names have revised history (past figures moved with no new quarter).
+# The log step refuses to write, and the grade step refuses to grade, if more than 2% of names have revised history
+# (past figures moved).
 on:
   schedule:
     - cron: "17 12 * * 1" # Mondays, 12:17 UTC. Tighten to daily in earnings season if wanted.
@@ -18,7 +19,7 @@ on:
         type: boolean
         default: true
       accept_revisions:
-        description: "Write even if more than 2% of names have revised history (entries are labelled)"
+        description: "Log and grade even if more than 2% of names have revised history (labelled in the record)"
         type: boolean
         default: false
 
@@ -45,7 +46,7 @@ jobs:
           if [ "$LIVE" = "true" ]; then echo "FLAG=" >> "$GITHUB_ENV"; echo "LIVE run: will write and push"; else echo "FLAG=--dry-run" >> "$GITHUB_ENV"; echo "DRY run: nothing will be written"; fi
           if [ "$ACCEPT" = "true" ]; then echo "ACCEPT_FLAG=--accept-revisions" >> "$GITHUB_ENV"; echo "revised history will be accepted and labelled"; fi
       - name: Grade releases that have happened
-        run: uv run python -m equity_agents streetforward grade $FLAG
+        run: uv run python -m equity_agents streetforward grade $FLAG $ACCEPT_FLAG
       - name: Log the next releases
         shell: bash
         run: |

@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -134,6 +135,7 @@ from equity_agents.streetforward import (
     load_or_fit_model,
     make_bodies,
     previous_pull,
+    replay_check,
     revision_check,
     street_report,
 )
@@ -327,10 +329,23 @@ def run_summary(report: dict) -> list[str]:
         f"features: {len(report['features'])} kept, "
         f"{len(report['feature_rejects'])} rejected by the point-in-time guard"
     )
-    lines.append(
-        f"score: {report['score']['status']}"
-        + (" (nothing is ranked)" if report["score"]["status"] == "not_built" else "")
-    )
+    sc = report["score"]
+    if sc["status"] == "ok":
+        counts = Counter(v["status"].split(":")[0] for v in sc["scores"].values())
+        lines.append(
+            "score: street-beat log, not ranked: "
+            + (", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "no names")
+            + f"; {sc['reading']}"
+        )
+    else:
+        lines.append(
+            f"score: {sc['status']}"
+            + (" (nothing is ranked)" if sc["status"] == "not_built" else f": {sc.get('note', '')}")
+        )
+    rec = report["reconcile"]
+    if rec["status"] == "ok":
+        lines.append(f"reconcile: {len(rec['conflicts'])} flagged of {len(rec['checks'])} checks, nothing combined")
+        lines += [f"  flagged: {c['ticker']}: {c['detail']}" for c in rec["conflicts"]]
     for prob in report["problems"]:
         lines.append(f"  problem: {prob}")
     return lines
@@ -464,6 +479,7 @@ def cmd_run(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
             n_runs=args.runs,
             include_diff=not args.no_diff,
             coverage_check=not args.no_coverage,
+            forward_dir=_forward_dir_if_logged(args.data_dir),
         )
         report = run_pipeline(rd, tickers)
     out.write("\n".join(run_summary(report)) + "\n")
@@ -816,6 +832,12 @@ def _street_tickers(root: Path) -> list[str]:
     return sorted({e["ticker"] for e in order} | set(load_studied(root / "universe")))
 
 
+def _forward_dir_if_logged(data_dir: str) -> Path | None:
+    """The forward-log folder if it holds a street-beat log, so the run graph's score reads it; else None (a stub)."""
+    d = Path(data_dir) / "forward_log"
+    return d if (d / STREET_LOG).is_file() else None
+
+
 def _pull_time(path: Path) -> datetime:
     return datetime.strptime(path.stem.removeprefix("pull_"), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
 
@@ -852,7 +874,23 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if pull["failed"]:
         out.write(f"failed this time (left out of this run): {', '.join(sorted(pull['failed']))}\n")
     if args.action == "grade":
-        new = grade_street(entries, live, {g["entry_hash"] for g in grades}, now)
+        already = {g["entry_hash"] for g in grades}
+        replay = replay_check(entries, live, already)
+        broken = sorted(h for h, ok in replay.items() if not ok)
+        if broken:
+            who = {e["hash"]: e["ticker"] for e in entries}
+            names = ", ".join(sorted({who[h] for h in broken})[:8])
+            out.write(f"history revised since logging: {len(broken)} of {len(replay)} entries ({names})\n")
+        if len(broken) > MAX_REVISED_SHARE * len(replay) and not args.accept_revisions:
+            raise CliError(
+                f"{len(broken)} of {len(replay)} logged entries cannot be reproduced from today's pull, more than "
+                f"{MAX_REVISED_SHARE:.0%}: Yahoo's past figures moved, so nothing was graded. Rerun with "
+                "--accept-revisions only if the revision is real (the grades will say the pull did not reproduce them)"
+            )
+        hold = set() if args.accept_revisions else set(broken)
+        if hold:
+            out.write(f"held, not graded this time: {len(hold)} entries whose history no longer reproduces\n")
+        new = grade_street(entries, live, already, now, hold=hold, pull_sha256=pull["pull_sha256"], replay=replay)
         if not args.dry_run:
             append_grades(directory, new, STREET_GRADES)
         out.write(f"graded or excluded {len(new)} entr{'y' if len(new) == 1 else 'ies'} this time\n")
@@ -1040,7 +1078,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--accept-revisions",
         action="store_true",
-        help="log: write even if more than 2%% of names have revised history (the entries are labelled)",
+        help="log and grade: go ahead even if more than 2%% of names have revised history (labelled in the record)",
     )
     p.add_argument("--data-dir", default="data", help="holds forward_log/, consensus/ and datasets/ (default: data)")
 

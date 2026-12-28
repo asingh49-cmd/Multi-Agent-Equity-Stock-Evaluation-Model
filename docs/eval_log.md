@@ -1432,3 +1432,36 @@ fits is that it depends on which server or address answers; I have not tested th
 **Checked and working on a real runner:** the raw pulls were kept as an artifact (840 KB, expiring 2027-03-28), the locked
 install worked, the same-run check printed "identical", the accept flag defaulted to false, and the grade step was clean
 (0 graded, chain intact). Nothing was written to the chain by any dry run.
+
+## 2026-12-28: grading guard, a data-version tag, and the graph's score and reconcile nodes
+
+Built after the Yahoo difference came back (entry above). No model, signal or reading rule changed.
+
+**Grading guard (the gap named above).** Before grading, the command replays each ungraded scored entry: it rebuilds that
+name's signals from today's pull *as of the moment the entry was logged* and compares them with the signals logged then.
+A new quarter reported since does not matter (it was not known at logging time); a past figure that has moved does.
+- If more than 2% of the replayed entries no longer reproduce (the same threshold and reasoning as the log step), nothing
+  is graded and the job fails. `--accept-revisions` (workflow input `accept_revisions`) goes ahead anyway.
+- Below the threshold, the individual entries that do not reproduce are **held**: neither graded nor excluded, so a later
+  pull can grade them and the 60-day give-up rule cannot exclude them for a release that was merely not fetched.
+- Every grade now records the hash of the pull it used (`pull_sha256`) and `replay_matches`.
+- Checked on the real log (392 scored entries): my Mac's pull reproduced all 392 (0.0% not reproduced); the alternate
+  runner pull of 2026-12-28 failed to reproduce 51 (13.0%) and would have been refused.
+
+**Data-version tag.** `Feature` has an optional `data_version`, the hash of the pull a value came from. The street signals
+set it; filings leave it empty because an accession number already identifies an immutable document. It identifies a
+version; it does not store one (the raw-pull artifact keeps the bytes for 90 days, and a permanent store is still
+undecided). It is not part of the entry fingerprint, so it creates no new log entries. Not checked: whether the price
+pulls behind the 20-day drift signal (adjusted prices) can be restated; they carry no version tag.
+
+**Run graph.** `score` and `reconcile` are real when the run is given a street-beat log, and stay stubs otherwise.
+- `score` reads the latest log entry for each name (never recomputes, never pulls Yahoo) and shows P(beat) beside the
+  baselines, the model id, the pull hash, and how much has been graded. It does **not rank**. Display-only names are not
+  scored.
+- `reconcile` is code only and combines nothing. It flags: an entry whose expected release has passed ungraded; a brief
+  whose filing was published after the prediction was logged; a prediction logged after a revision; one feature built
+  from more than one data version. The brief's model-derived features are shown beside the score and never feed it.
+- Not built: the alt-data agent, an LLM supervisor, and a plan step that calls a model.
+
+Tests: 620 pass (18 new).
+

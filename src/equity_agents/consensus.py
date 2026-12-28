@@ -289,6 +289,7 @@ def history_signals(
     *,
     retrieved_at: datetime,
     reconstructed: bool = True,
+    data_version: str | None = None,
 ) -> list[Feature]:
     """The three primary signals for ``ticker`` as of ``as_of``, from earlier quarters only. Empty if fewer than
     ``MIN_HISTORY`` quarters are known. Shared by the backtest and the forward log."""
@@ -312,6 +313,7 @@ def history_signals(
             retrieved_at=retrieved_at,
             llm_derived=False,
             reconstructed=reconstructed,
+            data_version=data_version,
         )
         for name, value in values.items()
     ]

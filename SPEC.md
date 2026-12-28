@@ -308,7 +308,7 @@ Step 3 is built (2026-12-23): `signals.py`, `model.py`, `backtest.py`, `forward.
 - **The forward log** is a hash-chained JSONL file, append-only in code and in git; grades live in a separate file; a
   release with two earnings filings is recorded as excluded rather than left waiting. For Progress this is stricter
   than section 3 (which allows its 5-day return): it excludes both targets for a quarter with a pre-announcement.
-- **Not wired into the run graph:** `score` there is still a stub, and the report says so.
+- **Run graph (updated 2026-12-28):** `score` and `reconcile` there are real when a street-beat forward log is present: `score` reads the log's latest entry for each name, never ranks and never recomputes; `reconcile` is code only and lists mechanical conflicts. Without a log both stay stubs and the report says so. The SUE score is still not wired in.
 - **Tree models were also tried** (a depth-3 tree and a 300-tree forest, fixed hyper-parameters, 99% intervals for the
   six comparisons). Neither beat its baseline; see `docs/eval_log.md`. The score remains the softmax model's.
 

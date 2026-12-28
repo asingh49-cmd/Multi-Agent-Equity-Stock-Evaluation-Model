@@ -15,6 +15,7 @@ import operator
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -27,6 +28,7 @@ from equity_agents.edgar import ALL_FORMS
 from equity_agents.features import Feature, brief_features, diff_features, point_in_time
 from equity_agents.filings import FilingText, load_filing_text
 from equity_agents.llm import BudgetedClient, JudgeModels, LLMClient, Models
+from equity_agents.logscore import reconcile_run, score_from_log
 from equity_agents.pricing import price_is_unverified
 from equity_agents.selection import SelectionError, filing_meta, pick_10k_pair, pick_brief_filing
 from equity_agents.store import RawStore
@@ -72,6 +74,9 @@ class RunDeps:
     n_runs: int = 2
     include_diff: bool = True
     coverage_check: bool = True
+    # The folder holding the street-beat forward log. When set, `score` reads it and `reconcile` runs its checks; when
+    # None both stay stubs, as before.
+    forward_dir: Path | None = None
 
     @property
     def guard(self):
@@ -228,10 +233,18 @@ def build_run_graph(deps: RunDeps):
     # --- score and reconcile (stubs) ---------------------------------------------------------------------------
 
     def score(state: RunState) -> dict:
-        return {"score": {"status": "not_built", "note": STUBS["score"], "scores": {}, "ranking": []}}
+        if deps.forward_dir is None:
+            return {"score": {"status": "not_built", "note": STUBS["score"], "scores": {}, "ranking": []}}
+        plan_ = state["plan"]
+        names = [t for t in plan_["accepted"] if t not in plan_["display_only"]]  # display-only names are never scored
+        return {"score": score_from_log(deps.forward_dir, names, state.get("feature_cutoff") or datetime.now(UTC))}
 
     def reconcile(state: RunState) -> dict:
-        return {"reconcile": {"status": "not_built", "note": STUBS["reconcile"], "conflicts": []}}
+        if deps.forward_dir is None:
+            return {"reconcile": {"status": "not_built", "note": STUBS["reconcile"], "conflicts": []}}
+        now = state.get("feature_cutoff") or datetime.now(UTC)
+        by_ticker, score_, feats = state.get("by_ticker", {}), state.get("score", {}), state.get("features", [])
+        return {"reconcile": reconcile_run(by_ticker, score_, feats, now)}
 
     # --- emit --------------------------------------------------------------------------------------------------
 
@@ -265,7 +278,7 @@ def build_run_graph(deps: RunDeps):
             "feature_rejects": state.get("feature_rejects", []),
             "score": state.get("score", {"status": "not_run"}),
             "reconcile": state.get("reconcile", {"status": "not_run"}),
-            "stubs": STUBS,
+            "stubs": {k: v for k, v in STUBS.items() if deps.forward_dir is None or k not in ("score", "reconcile")},
             "problems": problems,
             "cost": {
                 "spent_usd": deps.guard.spent_usd,

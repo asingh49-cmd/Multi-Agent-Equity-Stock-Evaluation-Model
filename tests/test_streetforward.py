@@ -498,3 +498,88 @@ class TestSameRunCheck:
         root = t.setup_root(tmp_path)
         _, text = t.run(root, "log", t.good_fetch(), NOW + timedelta(microseconds=400_000), "--dry-run")
         assert "same-run check" not in text
+
+
+def released_world(names=("T0", "T1", "T2"), revise=False):
+    """Each name's history plus its 2027-02-04 release; ``revise`` changes a past quarter's surprise figure."""
+    from dataclasses import replace
+
+    out = {}
+    for t in names:
+        past = history(t, 10)
+        if revise:
+            past[-1] = replace(past[-1], surprise_pct=40.0)
+        out[t] = [*past, yrow(t, (2027, 2, 4), 1.20, 1.31, 9.0)]
+    return out
+
+
+class TestGradingGuard:
+    def logged_root(self, tmp_path):
+        t = TestCommandEndToEnd()
+        root = t.setup_root(tmp_path)
+        t.run(root, "log", t.good_fetch())
+        return t, root
+
+    def test_a_new_release_is_not_a_revision_but_a_changed_past_quarter_is(self, tmp_path):
+        from equity_agents.forward import read_lines
+        from equity_agents.streetforward import replay_check
+
+        _, root = self.logged_root(tmp_path)
+        entries = read_lines(root / "forward_log" / STREET_LOG)
+        assert set(replay_check(entries, released_world(), set()).values()) == {True}
+        assert set(replay_check(entries, released_world(revise=True), set()).values()) == {False}
+        assert replay_check(entries, released_world(), {entries[0]["hash"]}).keys() == {e["hash"] for e in entries[1:]}
+
+    def test_grading_refuses_when_too_many_entries_no_longer_reproduce(self, tmp_path, capsys):
+        t, root = self.logged_root(tmp_path)
+        bad = released_world(revise=True)
+        later = datetime(2027, 2, 20, tzinfo=UTC)
+        code, _ = t.run(root, "grade", lambda n: as_dicts(bad[n]), later)
+        assert code != 0 and "cannot be reproduced from today's pull" in capsys.readouterr().err
+        assert not (root / "forward_log" / "street_grades.jsonl").exists()
+
+    def test_accepting_grades_the_entries_and_records_the_pull_and_the_mismatch(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        t, root = self.logged_root(tmp_path)
+        bad = released_world(revise=True)
+        later = datetime(2027, 2, 20, tzinfo=UTC)
+        code, text = t.run(root, "grade", lambda n: as_dicts(bad[n]), later, "--accept-revisions")
+        assert code == 0 and "graded or excluded 3 entries" in text
+        grades = read_lines(root / "forward_log" / "street_grades.jsonl")
+        assert all(g["replay_matches"] is False and len(g["pull_sha256"]) == 64 for g in grades)
+
+    def test_a_good_pull_grades_normally_and_marks_the_replay_as_matching(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        t, root = self.logged_root(tmp_path)
+        good = released_world()
+        code, _ = t.run(root, "grade", lambda n: as_dicts(good[n]), datetime(2027, 2, 20, tzinfo=UTC))
+        grades = read_lines(root / "forward_log" / "street_grades.jsonl")
+        assert code == 0 and len(grades) == 3 and all(g["replay_matches"] is True for g in grades)
+
+    def test_a_held_entry_is_neither_graded_nor_given_up_on(self):
+        model, info = fitted()
+        bodies, _ = make_bodies(NOW, live_world(("T0",)), model, info, PULL, {}, ["T0"])
+        e = [{**bodies[0], "hash": "h-held"}]
+        far = NOW + timedelta(days=400)  # past the give-up date with no release in the pull
+        assert grade_entries(e, {"T0": []}, set(), far) != []  # not held: it would be excluded as never released
+        assert grade_entries(e, {"T0": []}, set(), far, hold={"h-held"}) == []
+
+
+def test_the_forward_signals_are_stamped_with_the_pull_they_came_from():
+    from unittest.mock import patch
+
+    from equity_agents import streetforward
+
+    model, info = fitted()
+    seen = {}
+    real = streetforward.history_signals
+
+    def spy(*a, **kw):
+        seen["v"] = kw.get("data_version")
+        return real(*a, **kw)
+
+    with patch.object(streetforward, "history_signals", spy):
+        make_bodies(NOW, live_world(("T0",)), model, info, PULL, {}, ["T0"])
+    assert seen["v"] == PULL["pull_sha256"]

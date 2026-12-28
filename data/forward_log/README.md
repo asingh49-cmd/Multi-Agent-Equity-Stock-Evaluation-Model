@@ -17,3 +17,7 @@ Each workflow run keeps its raw Yahoo pulls as an artifact for 90 days. The log 
 names have revised history (signals moved with no new quarter); entries written after an accepted revision carry
 `revised_history: true`. The 2% is a judgment made without a measured base rate, to be reviewed after several weeks
 of runs; the reasoning is in `docs/eval_log.md`, 2026-12-27, "keeping the street-beat log consistent".
+
+Grading replays each ungraded entry against today's pull, as of the moment it was logged. If more than 2% of entries no
+longer reproduce, nothing is graded; below that, the entries that do not reproduce are held for a later pull. Each grade
+records `pull_sha256` and `replay_matches`.

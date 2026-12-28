@@ -29,6 +29,9 @@ class Feature:
     # prediction time by construction, so only ``available_at`` can be checked. A forward feature is never
     # reconstructed: it was fetched before the event, and both stamps count.
     reconstructed: bool = False
+    # Which exact version of a changeable source the value came from (for a vendor pull, the hash of the pull). None
+    # when the source cannot change under us (a filing is identified by its accession number) or is not tracked.
+    data_version: str | None = None
 
     def __post_init__(self):
         for stamp in (self.available_at, self.retrieved_at):

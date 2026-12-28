@@ -20,7 +20,7 @@ import hashlib
 import json
 import time as clock
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -315,7 +315,9 @@ def make_bodies(
         if nxt.estimate is None:
             skip("the upcoming row has no estimate")
             continue
-        feats = history_signals(t, hist, now, retrieved_at=pulled_at, reconstructed=False)
+        feats = history_signals(
+            t, hist, now, retrieved_at=pulled_at, reconstructed=False, data_version=pull["pull_sha256"]
+        )
         if not feats:
             skip(f"fewer than {MIN_QUARTERS} known quarters")
             continue
@@ -379,12 +381,23 @@ def _release_start(day: date) -> datetime:
 
 
 def grade_entries(
-    entries: Sequence[dict], live: Mapping[str, Sequence[YRow]], already: set[str], now: datetime
+    entries: Sequence[dict],
+    live: Mapping[str, Sequence[YRow]],
+    already: set[str],
+    now: datetime,
+    *,
+    hold: Collection[str] = (),
+    pull_sha256: str | None = None,
+    replay: Mapping[str, bool] | None = None,
 ) -> list[dict]:
-    """Grade every scored entry whose release has now happened (or is given up on). Graded ones are left alone."""
+    """Grade every scored entry whose release has now happened (or is given up on). Graded ones are left alone.
+
+    ``hold`` is a set of entry hashes to leave alone this time, neither graded nor excluded (the pull no longer
+    reproduces what was logged). ``pull_sha256`` and ``replay`` are written into each record so a grade can be traced to
+    the pull it used and whether that pull reproduced the entry."""
     out: list[dict] = []
     for e in entries:
-        if e.get("skipped") or e["hash"] in already:
+        if e.get("skipped") or e["hash"] in already or e["hash"] in hold:
             continue
         expected = date.fromisoformat(e["expected_day"])
         done = [y for y in live.get(e["ticker"], []) if y.reported is not None]
@@ -397,6 +410,8 @@ def grade_entries(
             "logged_at": e["logged_at"],
             "graded_at": now.isoformat(),
             "expected_day": e["expected_day"],
+            **({"pull_sha256": pull_sha256} if pull_sha256 else {}),
+            **({"replay_matches": replay[e["hash"]]} if replay and e["hash"] in replay else {}),
         }
         if not near:
             if now.date() > expected + timedelta(days=GIVE_UP_DAYS):
@@ -428,6 +443,20 @@ def grade_entries(
                 "estimate_unchanged": estimate_hash(e["ticker"], expected, y.estimate) == e["estimate_sha256"],
             }
         )
+    return out
+
+
+def replay_check(entries: Sequence[dict], live: Mapping[str, Sequence[YRow]], already: set[str]) -> dict[str, bool]:
+    """For each ungraded scored entry whose name is in the pull: does today's pull, read as of the moment the entry was
+    logged, give the signals that were logged? False means a past figure has changed since (the pull is not the data
+    the entry was built on), so grading against it would not be like for like. Entry hash -> reproduced."""
+    out: dict[str, bool] = {}
+    for e in entries:
+        if e.get("skipped") or e["hash"] in already or not live.get(e["ticker"]):
+            continue
+        at = datetime.fromisoformat(e["logged_at"])
+        feats = history_signals(e["ticker"], live[e["ticker"]], at, retrieved_at=at, reconstructed=True)
+        out[e["hash"]] = {f.name: round(float(f.value), 6) for f in feats} == e["signals"]
     return out
 
 
