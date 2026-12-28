@@ -1322,3 +1322,26 @@ write bogus skips and wrongly exclude releases at grading), and the run says whi
 **Workflow behaviour.** Weekly (Mondays 12:17 UTC) and on demand. It writes only on a manual run with "dry run" unticked, or
 on a scheduled run once the repository variable `STREET_FORWARD_LIVE` is `true`; otherwise it prints what it would do. It
 grades first, then logs, then prints the report to the job summary, then commits `data/forward_log` as `github-actions[bot]`.
+
+## 2026-12-27: correction, the Yahoo "client difference" did not reproduce
+
+A manual dry run from `main` (run 52068719014, about five hours after the runs above) pulled 395 of 395 names twice and
+reported **unchanged 395**: the runner's signals matched the entries logged from my Mac. The earlier dry runs had reported
+51 names changed against those same entries.
+
+**What this corrects.** The entry above says the figures differ "by client" and that "this is the client, not the clock".
+The second part was a conclusion from an hour of observation and is withdrawn. What is established: on one occasion a runner
+and my Mac received different surprise percentages for the same company-quarters (the examples above were real pulls), and
+a later runner pull agreed with the Mac. I do not know why they differed then. The cause could be Yahoo's data changing, a
+transient serving difference, or something about the client; I have not told these apart. Also withdrawn: "the first live
+run will write about 51 new entries". On the latest evidence it would write about none.
+
+**What stands.**
+- The figures are single-source and were once not reproducible across two fetches, so the caveats on the validity check and
+  the beat test stay.
+- One writer, one environment stays as a precaution: it keeps pulls comparable and costs nothing.
+- Nothing was written to the chain by any dry run. Chain intact; 0 releases graded.
+
+**Plan.** Leave the Monday schedule in dry-run mode for a few weeks. The "unchanged N" line each Monday then shows whether
+the runner and the logged entries keep agreeing. If differences come back, that points at Yahoo's data. Going live is a
+separate decision. No code changed.

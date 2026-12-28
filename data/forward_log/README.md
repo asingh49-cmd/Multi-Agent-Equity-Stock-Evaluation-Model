@@ -11,4 +11,4 @@ trail that the scores were not backfilled. See SPEC.md section 7.
 of the analyst estimate rather than the number. Same rules as above: append-only, graded only after the outcome exists.
 
 Only the `street-forward` GitHub workflow writes the street-beat chain. Run `streetforward` locally with `--dry-run` only:
-Yahoo returns slightly different figures to different clients, so pulls from two environments would mix.
+Yahoo's figures differed between a runner and a Mac once and agreed later (cause unknown, see the 2026-12-27 correction in `docs/eval_log.md`), so one writer keeps pulls comparable.
