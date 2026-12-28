@@ -15,4 +15,5 @@ Yahoo's figures differed between a runner and a Mac once and agreed later (cause
 
 Each workflow run keeps its raw Yahoo pulls as an artifact for 90 days. The log step refuses to write if more than 2% of
 names have revised history (signals moved with no new quarter); entries written after an accepted revision carry
-`revised_history: true`. See `docs/eval_log.md`, 2026-12-27, "keeping the street-beat log consistent".
+`revised_history: true`. The 2% is a judgment made without a measured base rate, to be reviewed after several weeks
+of runs; the reasoning is in `docs/eval_log.md`, 2026-12-27, "keeping the street-beat log consistent".

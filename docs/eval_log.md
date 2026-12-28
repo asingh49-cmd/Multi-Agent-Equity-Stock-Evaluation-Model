@@ -1355,10 +1355,26 @@ grading rules or the reading rule; it changes how the log is written and what is
   and its count of known quarters did not, a past figure was revised: it is counted as "revised history" and the entry is
   labelled `revised_history: true`. If more than **2%** of the names that have a scored entry are revised in one run, the
   log step refuses to write and the job fails (a dry run fails too, so Monday dry runs show it). 2% is about 8 of 392
-  names. It was chosen before any live run and before seeing any revision rate; the one earlier episode (51 of 392) would
-  have tripped it. A manual run can pass `--accept-revisions` (workflow input `accept_revisions`) to write anyway, so a
+  names. A manual run can pass `--accept-revisions` (workflow input `accept_revisions`) to write anyway, so a
   real, large revision cannot block logging forever; those entries stay labelled. Labelled entries are not excluded from
   any reading; the label lets a reading be repeated without them as a sensitivity check. Grading has no such guard.
+
+**Why 2%.** It is a judgment, not a measured number, and it was chosen knowing about the one episode so far (51 of 392
+names, 13%, in the first runner dry run), so it is not blind to that. The reasoning:
+- A real revision of a past figure is rare per name and can happen to a handful of names in any week (a vendor correcting
+  a reported or estimated figure). The guard should let those through, labelled. About 8 names out of 392 was judged a
+  handful.
+- A run where many names move at once is not a handful of corrections; it points at the pull itself (a different or
+  degraded response). That is the case the guard exists to stop. The 13% episode is more than six times the threshold, so
+  the guard is not close to the line on the only example there is.
+- The two ways to be wrong are unequal. A threshold too low stops logging for no good reason; that costs a missed week
+  at most, and `--accept-revisions` clears it. A threshold too high lets a bad pull write many wrong signals into an
+  append-only log that cannot be edited afterwards. So it leans low.
+- What is not known: the rate of legitimate revisions. There is one episode and no weeks of history. 2% may turn out too
+  strict (false stops) or too loose (a smaller bad pull passes, labelled). **Review:** after several weeks of Monday dry
+  runs, look at the distribution of "revised history" counts across runs and set the threshold with that evidence. Any
+  change is logged here with the old and new value, and applies only to later runs; entries already written keep their
+  labels.
 - **Same-run check.** The workflow pulls twice (grade, then log). The command now compares a pull with the previous one
   taken under 2 hours earlier, and prints either "identical" or the names that differ and in which field (estimate,
   reported, surprise_pct, row set). It warns and does not stop the run.
