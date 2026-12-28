@@ -1392,3 +1392,43 @@ First real run of the new code (a local dry run, writes nothing): 395 of 395 nam
 guard silent. Its pull had sha256 `07e9a8f7c670ca3b...`, the same as both pulls in the manual runner dry run, so my Mac and
 the runner received byte-identical Yahoo data a few hours apart (supporting the correction above, not proving the earlier
 difference was transient).
+
+## 2026-12-28: correction to the correction, the Yahoo difference came back (and the new guard stopped it)
+
+The first manual dry run of the new code (run 52216701319, 2026-12-28 03:25 UTC) failed at the log step, correctly. The
+runner's pull (sha256 `bab40906d251ea1c...`) had **51 names with changed signals against the log, 34 of them flagged as
+revised history, more than the 2% limit**, so the step refused to write and the job went red. The two pulls inside the run
+were identical to each other (the same-run check). The entry of 2026-12-27 that says the difference "did not reproduce" was
+wrong to read one good run as a resolution: it reproduced.
+
+**What the raw pulls show** (the run's artifact, compared field by field with my Mac's pull from 02:46 UTC, sha256
+`07e9a8f7c670ca3b...`, using `compare_pulls`):
+- It is the same alternate version as the first episode: the same names and the same values (AEE 2026-02-11 reported 0.78
+  vs 0.92 and surprise 1.44% vs 32.65%; AAPL, CF likewise).
+- 87 of 395 names differ somewhere in their saved rows; 60 of them in quarters since 2024-06 (257 rows). The differing
+  fields are the **estimate, the reported figure, or both** (not only the surprise percentage derived from them), and
+  `surprise_pct` follows. Older rows differ too (2,172, back to 2002; some are split-adjusted values at different
+  precision, e.g. AAPL 2005-10-11 reported 0.01 vs 0.02). So Yahoo is serving two different sets of EPS figures; I have not
+  found why (a different basis such as adjusted vs GAAP, or a revision, are guesses I have not tested).
+- Which set is closer to the truth is **not known**. No second source has been checked.
+
+**Who sees which version.** My Mac has received the same bytes (`07e9a8f7c670ca3b...`) on every pull since 2026-12-27
+03:17 UTC, the latest 46 minutes after the failing run. The runner received that same version once (the 2026-12-27 06:26
+run) and the alternate version on the other two runs, one of them 39 minutes after my Mac's pull. So the difference is not
+simply the clock (same hour, different version) and not simply "Mac vs runner" (the runner has had both). One reading that
+fits is that it depends on which server or address answers; I have not tested that.
+
+**Consequences.**
+- The guard did its job: nothing was written, and the failure was visible. While the runner can land on the alternate
+  version, some scheduled runs will fail this way. Re-running the workflow later may land on the normal version; that has
+  not been tried.
+- **Grading has no such guard.** A grading run on the alternate version would grade a release against the alternate
+  reported figure and estimate, which for some names flips the beat flag. Before the workflow is switched on, grading
+  needs the same protection. This is a known gap, not yet closed.
+- The backtest, the validity check and the beat test were computed on my Mac's version. The single-source caveat stands
+  and now carries a second statement: the figures come in at least two versions, and the second is unchecked.
+- The 2026-12-27 statement that the Mac and the runner "received byte-identical Yahoo data" is true of that one run only.
+
+**Checked and working on a real runner:** the raw pulls were kept as an artifact (840 KB, expiring 2027-03-28), the locked
+install worked, the same-run check printed "identical", the accept flag defaulted to false, and the grade step was clean
+(0 graded, chain intact). Nothing was written to the chain by any dry run.
