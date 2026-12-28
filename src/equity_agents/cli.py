@@ -877,6 +877,11 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         already = {g["entry_hash"] for g in grades}
         replay = replay_check(entries, live, already)
         broken = sorted(h for h, ok in replay.items() if not ok)
+        out.write(
+            f"replay check: {len(replay) - len(broken)} of {len(replay)} ungraded entries reproduce from this pull\n"
+            if replay
+            else "replay check: no ungraded scored entries to replay\n"
+        )
         if broken:
             who = {e["hash"]: e["ticker"] for e in entries}
             names = ", ".join(sorted({who[h] for h in broken})[:8])

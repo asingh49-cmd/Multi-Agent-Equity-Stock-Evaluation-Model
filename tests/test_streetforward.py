@@ -558,6 +558,27 @@ class TestGradingGuard:
         grades = read_lines(root / "forward_log" / "street_grades.jsonl")
         assert code == 0 and len(grades) == 3 and all(g["replay_matches"] is True for g in grades)
 
+    def test_the_replay_count_is_always_printed(self, tmp_path):
+        t, root = self.logged_root(tmp_path)
+        good = released_world()
+        _, text = t.run(root, "grade", lambda n: as_dicts(good[n]), datetime(2027, 2, 20, tzinfo=UTC), "--dry-run")
+        assert "replay check: 3 of 3 ungraded entries reproduce from this pull" in text
+
+    def test_the_replay_count_shows_the_entries_that_do_not_reproduce(self, tmp_path):
+        t, root = self.logged_root(tmp_path)
+        bad = released_world(revise=True)
+        later = datetime(2027, 2, 20, tzinfo=UTC)
+        _, text = t.run(root, "grade", lambda n: as_dicts(bad[n]), later, "--accept-revisions", "--dry-run")
+        assert "replay check: 0 of 3 ungraded entries reproduce from this pull" in text
+
+    def test_the_replay_count_says_so_when_there_is_nothing_to_replay(self, tmp_path):
+        t, root = self.logged_root(tmp_path)
+        good = released_world()
+        later = datetime(2027, 2, 20, tzinfo=UTC)
+        t.run(root, "grade", lambda n: as_dicts(good[n]), later)
+        _, text = t.run(root, "grade", lambda n: as_dicts(good[n]), later)
+        assert "replay check: no ungraded scored entries to replay" in text
+
     def test_a_held_entry_is_neither_graded_nor_given_up_on(self):
         model, info = fitted()
         bodies, _ = make_bodies(NOW, live_world(("T0",)), model, info, PULL, {}, ["T0"])
