@@ -301,8 +301,11 @@ class TestCommandEndToEnd:
 
     def run(self, root, action, fetch, now=NOW, *flags):
         out = io.StringIO()
+        slept = self.__dict__.setdefault("slept", [])  # pauses asked for between pull attempts; none are really waited
         code = main(
-            ["streetforward", action, "--data-dir", str(root), *flags], deps=Deps(yahoo=fetch, now=lambda: now), out=out
+            ["streetforward", action, "--data-dir", str(root), *flags],
+            deps=Deps(yahoo=fetch, now=lambda: now, sleep=slept.append),
+            out=out,
         )
         return code, out.getvalue()
 
@@ -604,3 +607,111 @@ def test_the_forward_signals_are_stamped_with_the_pull_they_came_from():
     with patch.object(streetforward, "history_signals", spy):
         make_bodies(NOW, live_world(("T0",)), model, info, PULL, {}, ["T0"])
     assert seen["v"] == PULL["pull_sha256"]
+
+
+class TestPullRetry:
+    """Yahoo sometimes serves an alternate version of past figures. A pull that no longer matches the log is pulled
+    again after a pause, and the report says how many attempts it took."""
+
+    NAMES = ("T0", "T1", "T2")
+
+    def logged_root(self, tmp_path):
+        t = TestCommandEndToEnd()
+        root = t.setup_root(tmp_path)
+        t.run(root, "log", t.good_fetch())
+        return root
+
+    def go(self, root, action, worlds, *flags, start=NOW + timedelta(days=7)):
+        """Run ``action`` with a fetch that serves ``worlds[k]`` on the k-th pull (the last one repeats)."""
+        from collections import Counter
+
+        calls: Counter = Counter()
+        slept: list[float] = []
+        ticks = iter(range(1, 1000))
+
+        def fetch(t):
+            w = worlds[min(calls[t], len(worlds) - 1)]
+            calls[t] += 1
+            return as_dicts(w[t])
+
+        def clock():
+            return start + timedelta(minutes=5 * next(ticks))  # each attempt gets its own pull file
+
+        out = io.StringIO()
+        code = main(
+            ["streetforward", action, "--data-dir", str(root), *flags],
+            deps=Deps(yahoo=fetch, now=clock, sleep=slept.append),
+            out=out,
+        )
+        return code, out.getvalue(), slept, calls
+
+    def test_a_pull_that_matches_the_log_is_not_retried(self, tmp_path):
+        root = self.logged_root(tmp_path)
+        code, text, slept, calls = self.go(root, "log", [live_world(self.NAMES)])
+        assert code == 0 and slept == [] and calls["T0"] == 1
+        assert "attempt 1" not in text and "pull attempts" not in text
+
+    def test_the_log_step_pulls_again_when_the_first_pull_has_revised_history(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        root = self.logged_root(tmp_path)
+        code, text, slept, calls = self.go(root, "log", [revised_world(self.NAMES), live_world(self.NAMES)])
+        assert code == 0 and slept == [120.0] and calls["T0"] == 2
+        assert "attempt 1 of 3: 3 of 3 names no longer match what was logged" in text
+        assert "looks like Yahoo's alternate version; waiting 120s" in text
+        assert "pull attempts: #1" in text and "#2" in text and "3 of 3 names not matching" in text
+        assert "0 of 3 names not matching" in text
+        entries = read_lines(root / "forward_log" / STREET_LOG)
+        assert len(entries) == 3 and not any(e.get("revised_history") for e in entries)  # nothing was labelled revised
+
+    def test_when_every_attempt_is_bad_nothing_is_written_and_the_message_says_so(self, tmp_path, capsys):
+        from equity_agents.forward import read_lines
+
+        root = self.logged_root(tmp_path)
+        before = len(read_lines(root / "forward_log" / STREET_LOG))
+        code, text, slept, calls = self.go(root, "log", [revised_world(self.NAMES)])
+        assert code != 0 and slept == [120.0, 120.0] and calls["T0"] == 3
+        assert "pull attempts: #1" in text and "#3" in text
+        err = capsys.readouterr().err
+        assert "all 3 pulls had revised history: 3 of 3, 3 of 3, 3 of 3" in err and "nothing was written" in err
+        assert len(read_lines(root / "forward_log" / STREET_LOG)) == before
+
+    def test_accepting_revisions_means_one_attempt(self, tmp_path):
+        root = self.logged_root(tmp_path)
+        code, text, slept, calls = self.go(root, "log", [revised_world(self.NAMES)], "--accept-revisions")
+        assert code == 0 and slept == [] and calls["T0"] == 1 and "[revised history]" in text
+
+    def test_the_number_of_attempts_and_the_wait_are_options(self, tmp_path, capsys):
+        root = self.logged_root(tmp_path)
+        code, _, slept, calls = self.go(
+            root, "log", [revised_world(self.NAMES)], "--pull-attempts", "2", "--pull-wait", "7"
+        )
+        assert code != 0 and slept == [7.0] and calls["T0"] == 2
+        code, _, slept, calls = self.go(root, "log", [revised_world(self.NAMES)], "--pull-attempts", "1")
+        assert code != 0 and slept == [] and calls["T0"] == 1
+
+    def test_the_grade_step_pulls_again_when_entries_no_longer_reproduce(self, tmp_path):
+        from equity_agents.forward import read_lines
+
+        root = self.logged_root(tmp_path)
+        later = datetime(2027, 2, 20, tzinfo=UTC)
+        code, text, slept, calls = self.go(root, "grade", [released_world(revise=True), released_world()], start=later)
+        assert code == 0 and slept == [120.0] and calls["T0"] == 2
+        assert "attempt 1 of 3: 3 of 3 entries no longer match what was logged" in text
+        assert "replay check: 3 of 3 ungraded entries reproduce from this pull" in text
+        grades = read_lines(root / "forward_log" / "street_grades.jsonl")
+        assert len(grades) == 3 and all(g["replay_matches"] is True for g in grades)
+
+    def test_the_grade_step_refuses_after_the_last_attempt_and_grades_nothing(self, tmp_path, capsys):
+        root = self.logged_root(tmp_path)
+        code, _, slept, _ = self.go(
+            root, "grade", [released_world(revise=True)], start=datetime(2027, 2, 20, tzinfo=UTC)
+        )
+        assert code != 0 and slept == [120.0, 120.0]
+        assert "all 3 pulls had revised history" in capsys.readouterr().err
+        assert not (root / "forward_log" / "street_grades.jsonl").exists()
+
+    def test_a_blocked_pull_is_not_retried(self, tmp_path):
+        root = self.logged_root(tmp_path)
+        code, _, slept, calls = self.go(root, "log", [{t: [] for t in self.NAMES}])
+        assert code != 0 and slept == [] and calls["T0"] == 1

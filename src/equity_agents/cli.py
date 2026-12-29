@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -185,6 +186,7 @@ class Deps:
     page: Callable[[str], bytes] | None = None  # None means a real HTTP GET (the constituent list)
     yahoo: Callable[[str], list[dict]] | None = None  # None means yfinance's earnings table (consensus)
     alphavantage: Callable[[str], Any] | None = None  # None means Alpha Vantage's EARNINGS endpoint with the key
+    sleep: Callable[[float], None] | None = None  # None means time.sleep (the pause between Yahoo pull attempts)
 
 
 def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
@@ -859,28 +861,86 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if problems:
         raise CliError("the street-beat log's hash chain is broken, so nothing was written: " + "; ".join(problems[:2]))
     clock = deps.now or (lambda: datetime.now(UTC))
+    sleep = deps.sleep or time.sleep
     tickers = _street_tickers(root)
-    pulled_at = clock()
     fetch = deps.yahoo or partial(yahoo_earnings, include_future=True)
-    live, pull = live_pull(root / "consensus", tickers, fetch, pulled_at)
-    now = clock()
-    out.write(f"pulled {pull['names']} of {len(tickers)} names; pull sha256 {pull['pull_sha256'][:16]}...\n")
-    earlier = previous_pull(root / "consensus", datetime.fromisoformat(pull["pulled_at"]), exclude=pull["path"])
-    if earlier is not None:
-        minutes = (datetime.fromisoformat(pull["pulled_at"]) - _pull_time(earlier)).total_seconds() / 60
-        out.write(format_same_run(compare_pulls(earlier, pull["path"]), minutes) + "\n")
-    empty = blocked_pull(live, tickers)
-    if empty or len(pull["failed"]) > MAX_EMPTY_SHARE * len(tickers):
-        raise CliError(
-            f"the pull looks blocked or broken ({len(empty)} names with no rows, {len(pull['failed'])} failed of "
-            f"{len(tickers)}), so nothing was written"
+    already = {g["entry_hash"] for g in grades}
+    seen = latest_entries(entries)
+    loaded: dict[str, Any] = {}
+
+    def fit() -> dict:
+        sample_path = root / "datasets" / SAMPLE_DIR / DATASET_FILE
+        if sha256_file(sample_path) != FROZEN_DATASET_SHA256:
+            raise CliError(f"{sample_path} is not the frozen dataset; refusing to fit the model")
+        pooled = [*load_dataset(sample_path).rows, *load_dataset(root / "datasets").rows]
+        frozen, manifest = load_yahoo(root / CONSENSUS_DIR)
+        require_frozen(manifest)
+        return fit_model(pooled, frozen, datetime.fromisoformat(manifest["retrieved_at"]), manifest["sha256"])
+
+    def judge(live: dict, pull: dict, now: datetime) -> dict:
+        """What the guard will see for this pull: how many entries (grade) or names (log) no longer match the log."""
+        if args.action == "grade":
+            replay = replay_check(entries, live, already)
+            broken = sorted(h for h, ok in replay.items() if not ok)
+            return {"replay": replay, "broken": broken, "bad": len(broken), "base": len(replay)}
+        if "model" not in loaded:
+            loaded["model"], loaded["info"] = load_or_fit_model(directory, fit, write=not args.dry_run)
+        bodies, tally = make_bodies(
+            now, live, loaded["model"], loaded["info"], pull, latest_fingerprints(entries), tickers, seen
         )
-    if pull["failed"]:
-        out.write(f"failed this time (left out of this run): {', '.join(sorted(pull['failed']))}\n")
+        n_rev, n_base, _ = revision_check(tally, seen, tickers)
+        return {"bodies": bodies, "tally": tally, "bad": n_rev, "base": n_base}
+
+    # Yahoo sometimes serves an alternate version of past figures. A pull whose history no longer matches the log by
+    # more than the guard's share is pulled again after a pause, up to ``--pull-attempts`` times; accepting revisions
+    # means the operator has already judged the pull, so there is one attempt then.
+    attempts = 1 if args.accept_revisions else max(1, args.pull_attempts)
+    unit = "entries" if args.action == "grade" else "names"
+    tried: list[tuple[str, int, int]] = []
+    for attempt in range(1, attempts + 1):
+        live, pull = live_pull(root / "consensus", tickers, fetch, clock())
+        now = clock()
+        out.write(f"pulled {pull['names']} of {len(tickers)} names; pull sha256 {pull['pull_sha256'][:16]}...\n")
+        earlier = previous_pull(root / "consensus", datetime.fromisoformat(pull["pulled_at"]), exclude=pull["path"])
+        if earlier is not None:
+            minutes = (datetime.fromisoformat(pull["pulled_at"]) - _pull_time(earlier)).total_seconds() / 60
+            out.write(format_same_run(compare_pulls(earlier, pull["path"]), minutes) + "\n")
+        empty = blocked_pull(live, tickers)
+        if empty or len(pull["failed"]) > MAX_EMPTY_SHARE * len(tickers):
+            raise CliError(
+                f"the pull looks blocked or broken ({len(empty)} names with no rows, {len(pull['failed'])} failed of "
+                f"{len(tickers)}), so nothing was written"
+            )
+        if pull["failed"]:
+            out.write(f"failed this time (left out of this run): {', '.join(sorted(pull['failed']))}\n")
+        verdict = judge(live, pull, now)
+        tried.append((pull["pull_sha256"][:12], verdict["bad"], verdict["base"]))
+        if verdict["bad"] <= MAX_REVISED_SHARE * verdict["base"]:
+            break
+        if attempt < attempts:
+            out.write(
+                f"attempt {attempt} of {attempts}: {verdict['bad']} of {verdict['base']} {unit} no longer match "
+                f"what was logged (more than {MAX_REVISED_SHARE:.0%}), which looks like Yahoo's alternate version; "
+                f"waiting {args.pull_wait:.0f}s and pulling again\n"
+            )
+            sleep(args.pull_wait)
+    if len(tried) > 1:
+        out.write(
+            "pull attempts: "
+            + "; ".join(
+                f"#{k} {sha} {bad} of {base} {unit} not matching" for k, (sha, bad, base) in enumerate(tried, 1)
+            )
+            + "\n"
+        )
+    tried_note = (
+        f" (all {len(tried)} pulls had revised history: "
+        + ", ".join(f"{bad} of {base}" for _, bad, base in tried)
+        + ")"
+        if len(tried) > 1
+        else ""
+    )
     if args.action == "grade":
-        already = {g["entry_hash"] for g in grades}
-        replay = replay_check(entries, live, already)
-        broken = sorted(h for h, ok in replay.items() if not ok)
+        replay, broken = verdict["replay"], verdict["broken"]
         out.write(
             f"replay check: {len(replay) - len(broken)} of {len(replay)} ungraded entries reproduce from this pull\n"
             if replay
@@ -893,7 +953,7 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         if len(broken) > MAX_REVISED_SHARE * len(replay) and not args.accept_revisions:
             raise CliError(
                 f"{len(broken)} of {len(replay)} logged entries cannot be reproduced from today's pull, more than "
-                f"{MAX_REVISED_SHARE:.0%}: Yahoo's past figures moved, so nothing was graded. Rerun with "
+                f"{MAX_REVISED_SHARE:.0%}: Yahoo's past figures moved, so nothing was graded{tried_note}. Rerun with "
                 "--accept-revisions only if the revision is real (the grades will say the pull did not reproduce them)"
             )
         hold = set() if args.accept_revisions else set(broken)
@@ -906,23 +966,10 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         out.write("\n".join(format_street(street_report(entries, [*grades, *new]), problems)) + "\n")
         return EXIT_OK
 
-    def fit() -> dict:
-        sample_path = root / "datasets" / SAMPLE_DIR / DATASET_FILE
-        if sha256_file(sample_path) != FROZEN_DATASET_SHA256:
-            raise CliError(f"{sample_path} is not the frozen dataset; refusing to fit the model")
-        pooled = [*load_dataset(sample_path).rows, *load_dataset(root / "datasets").rows]
-        frozen, manifest = load_yahoo(root / CONSENSUS_DIR)
-        require_frozen(manifest)
-        return fit_model(pooled, frozen, datetime.fromisoformat(manifest["retrieved_at"]), manifest["sha256"])
-
-    model, info = load_or_fit_model(directory, fit, write=not args.dry_run)
-    bodies, tally = make_bodies(
-        now, live, model, info, pull, latest_fingerprints(entries), tickers, latest_entries(entries)
-    )
+    info, bodies, tally = loaded["info"], verdict["bodies"], verdict["tally"]
     out.write(f"model {info['id']} (fitted on {info['trained_on_rows']} rows, never refit)\n")
     out.write("; ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "nothing to log")
     out.write("\n")
-    seen = latest_entries(entries)
     moved = [
         b
         for b in bodies
@@ -934,14 +981,15 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         out.write(
             f"  changed signals {b['ticker']:6} {diff}{'  [revised history]' if b.get('revised_history') else ''}\n"
         )
-    n_rev, n_base, too_many = revision_check(tally, seen, tickers)
+    n_rev, n_base = verdict["bad"], verdict["base"]
+    too_many = n_rev > MAX_REVISED_SHARE * n_base
     if n_rev:
         out.write(f"revised history: {n_rev} of {n_base} names had their signals move with no new reported quarter\n")
     if too_many and not args.accept_revisions:
         raise CliError(
             f"{n_rev} of {n_base} names have revised history, more than {MAX_REVISED_SHARE:.0%}: Yahoo's past figures "
-            "moved, so nothing was written. Look at the raw pulls, then rerun with --accept-revisions if it is "
-            "real (the entries will be labelled)"
+            f"moved, so nothing was written{tried_note}. Look at the raw pulls, then rerun with --accept-revisions if "
+            "it is real (the entries will be labelled)"
         )
     for b in [b for b in bodies if not b.get("skipped")][:8]:
         out.write(
@@ -967,7 +1015,8 @@ def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     if len(set(labels)) != len(labels):
         raise CliError("two of the pulls have the same file name; give each pull a different file")
     pulls = {lab: xc.load_pull(p) for lab, p in zip(labels, paths, strict=True)}
-    now = deps.now() if deps.now else datetime.now(UTC)
+    clock = deps.now or (lambda: datetime.now(UTC))
+    now = clock()
     try:
         since = date.fromisoformat(args.since)
     except ValueError:
@@ -985,15 +1034,18 @@ def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         f"names: {', '.join(sample['names'])}\n"
     )
     ledger_dir = root / "crosscheck"
-    used = xc.ledger_used(ledger_dir, now.date())
-    out.write(f"requests this command has made today (UTC): {used} of {xc.DAILY_QUOTA} (the free daily quota)\n")
+    used = xc.ledger_used(ledger_dir, now)
+    out.write(
+        f"requests this command has made in the last 24 hours: {used} of {xc.DAILY_QUOTA} (the free daily quota)\n"
+    )
     if args.dry_run:
         out.write("dry run: no request was made\n")
         return EXIT_OK
     if used + len(sample["names"]) > xc.DAILY_QUOTA:
         raise CliError(
             f"{len(sample['names'])} more requests would pass the {xc.DAILY_QUOTA} a day this command has counted "
-            f"({used} used today, UTC; calls made by hand are not counted). Use a smaller --n, or wait"
+            f"({used} in the last 24 hours; calls made by hand are not counted unless added to the ledger). "
+            "Use a smaller --n, or wait"
         )
     if deps.alphavantage is not None:
         fetch = deps.alphavantage
@@ -1013,7 +1065,7 @@ def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
 
     def counted() -> None:
         calls[0] += 1
-        xc.ledger_add(ledger_dir, now.date(), 1)
+        xc.ledger_add(ledger_dir, clock(), 1)
 
     pause = 0.0 if deps.alphavantage is not None else xc.PAUSE_SECONDS
     rep = xc.run_crosscheck(pulls, sample, recording, since, pause=pause, on_request=counted)
@@ -1157,6 +1209,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="log and grade: go ahead even if more than 2%% of names have revised history (labelled in the record)",
     )
+    p.add_argument(
+        "--pull-attempts",
+        type=int,
+        default=3,
+        help="log and grade: pull again, up to this many times, when the pull's past figures no longer match the log",
+    )
+    p.add_argument("--pull-wait", type=float, default=120.0, help="seconds to wait between pull attempts")
     p.add_argument("--data-dir", default="data", help="holds forward_log/, consensus/ and datasets/ (default: data)")
 
     p = sub.add_parser("consensus", help="analyst consensus from Yahoo for the street-surprise experiment")

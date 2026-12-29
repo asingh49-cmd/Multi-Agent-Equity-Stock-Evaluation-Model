@@ -1527,3 +1527,32 @@ chosen. That number is the one to set against the 90% gate, labelled as not the 
 
 Spent: 22 of the day's 25 Alpha Vantage requests (2 by hand, 20 by the command). Nothing was written to the forward log.
 
+
+## 2026-12-29: retry when Yahoo serves the alternate version, and a rolling quota ledger
+
+**Retry.** The log and grade steps now pull again, after a 120-second pause and up to 3 pulls in all, when a pull's past
+figures no longer match the log by more than the guard's 2%. It is the same measure the guard already used (names
+with revised history for the log step, entries that do not replay for the grade step), so "looks like the alternate
+version" needs no new judgment. A pull that matches goes through as before. If every pull trips the guard the step
+fails, nothing is written, and the message gives the mismatch count for each pull. `--accept-revisions` means one
+attempt (the operator has already judged the pull); a blocked pull is not retried. Each attempt is saved and uploaded
+with the raw-pull artifact, and the existing same-run check compares each attempt with the one before, so a flip
+within minutes would be visible in the job summary. 8 new tests (a pull that matches is not retried; recovery on
+the second pull; failure after the third; the options; the grade step; blocked pulls).
+
+**What this does not do.** It is not a fix for the cause, which is still unknown. If Yahoo's choice depends on the
+server or address a runner is given, three pulls from one runner may all be alternate; then the step fails exactly as it
+did before, with more evidence saved. It has not been seen working on a real runner. The pause and the count of 3 are
+judgments, not measurements, to be reviewed against the attempt counts the job summaries now show.
+
+**Cost.** A pull of 395 names takes about 4 minutes, so a run that needs all 3 pulls takes about 12 minutes more
+than a clean one. Each pull is a fresh request to Yahoo; there is no key and no charge.
+
+**Alpha Vantage quota ledger.** `crosscheck` now counts requests over a rolling 24 hours instead of a UTC calendar day,
+because Alpha Vantage does not say when its daily quota resets (one secondary source suggests a rolling window). The
+ledger was backfilled with the 22 requests made on 2026-12-29 UTC (2 by hand at 00:42, 20 by the command at about
+01:06), so the quota is treated as free again after 01:07 UTC on 2026-12-30. Calls made by hand are not counted unless
+added to the ledger.
+
+Tests: 664 pass.
+

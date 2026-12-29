@@ -24,7 +24,7 @@ import random
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 AV_URL = "https://www.alphavantage.co/query"
@@ -270,20 +270,30 @@ def discriminate(pulls: Mapping[str, Mapping], av: Mapping[str, list[dict]], sin
 # --- the ledger ------------------------------------------------------------------------------------------------
 
 
-def ledger_used(directory: Path | str, today: date) -> int:
+WINDOW = timedelta(hours=24)
+
+
+def _stamps(directory: Path | str) -> list[datetime]:
     p = Path(directory) / LEDGER_FILE
     if not p.is_file():
-        return 0
-    return int(json.loads(p.read_text(encoding="utf-8")).get(today.isoformat(), 0))
+        return []
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    return [datetime.fromisoformat(x) for x in raw] if isinstance(raw, list) else []
 
 
-def ledger_add(directory: Path | str, today: date, n: int) -> None:
+def ledger_used(directory: Path | str, now: datetime) -> int:
+    """Requests made in the last 24 hours. Alpha Vantage does not publish when its daily quota resets (one secondary
+    source suggests a rolling window), so the count is rolling: the safe reading, never more optimistic than a fixed
+    midnight in any time zone."""
+    return sum(1 for t in _stamps(directory) if now - WINDOW < t <= now)
+
+
+def ledger_add(directory: Path | str, when: datetime, n: int = 1) -> None:
     d = Path(directory)
     d.mkdir(parents=True, exist_ok=True)
-    p = d / LEDGER_FILE
-    data = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-    data[today.isoformat()] = int(data.get(today.isoformat(), 0)) + n
-    p.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    stamps = [*_stamps(d), *([when] * n)]
+    keep = [t for t in stamps if when - 7 * WINDOW < t]  # a week of history is plenty
+    (d / LEDGER_FILE).write_text(json.dumps(sorted(t.isoformat() for t in keep), indent=1) + "\n", encoding="utf-8")
 
 
 # --- the run ---------------------------------------------------------------------------------------------------

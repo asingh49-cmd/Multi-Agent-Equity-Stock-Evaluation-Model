@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -218,12 +218,19 @@ class TestKeySafety:
 
 
 class TestLedger:
-    def test_it_counts_per_day(self, tmp_path):
-        assert xc.ledger_used(tmp_path, date(2026, 12, 28)) == 0
-        xc.ledger_add(tmp_path, date(2026, 12, 28), 3)
-        xc.ledger_add(tmp_path, date(2026, 12, 28), 2)
-        assert xc.ledger_used(tmp_path, date(2026, 12, 28)) == 5
-        assert xc.ledger_used(tmp_path, date(2026, 12, 29)) == 0
+    def test_it_counts_the_last_24_hours_not_a_calendar_day(self, tmp_path):
+        t0 = datetime(2026, 12, 28, 23, 50, tzinfo=UTC)
+        assert xc.ledger_used(tmp_path, t0) == 0
+        xc.ledger_add(tmp_path, t0, 3)
+        xc.ledger_add(tmp_path, t0 + timedelta(minutes=5), 2)
+        assert xc.ledger_used(tmp_path, t0 + timedelta(minutes=20)) == 5  # past UTC midnight, still the same window
+        assert xc.ledger_used(tmp_path, t0 + timedelta(hours=23, minutes=55)) == 5
+        assert xc.ledger_used(tmp_path, t0 + timedelta(hours=24, minutes=2)) == 2  # the first three have aged out
+        assert xc.ledger_used(tmp_path, t0 + timedelta(hours=24, minutes=10)) == 0
+
+    def test_an_old_format_file_is_read_as_empty_rather_than_crashing(self, tmp_path):
+        (tmp_path / "ledger.json").write_text('{"2026-12-29": 20}')
+        assert xc.ledger_used(tmp_path, NOW) == 0
 
 
 def write_pull(root, name, data):
@@ -253,7 +260,7 @@ class TestCommand:
         code, text = self.run(tmp_path, *self.pulls(tmp_path), "--n", "2", "--dry-run", fetch=calls.append)
         assert code == 0 and calls == [] and "dry run: no request was made" in text
         assert "names: " in text and "1 of them drawn" in text
-        assert xc.ledger_used(tmp_path / "crosscheck", NOW.date()) == 0
+        assert xc.ledger_used(tmp_path / "crosscheck", NOW) == 0
 
     def test_a_real_run_reports_saves_locally_and_counts_the_requests(self, tmp_path):
         def fetch(sym):
@@ -263,12 +270,12 @@ class TestCommand:
         assert code == 0
         assert "crosscheck: Alpha Vantage spot check of 3 of 3 sampled names" in text
         assert "pull_20261228T033200Z" in text and "nothing in the forward log was changed" in text
-        assert xc.ledger_used(tmp_path / "crosscheck", NOW.date()) == 3
+        assert xc.ledger_used(tmp_path / "crosscheck", NOW) == 3
         saved = list((tmp_path / "crosscheck").glob("crosscheck_*.json"))
         assert len(saved) == 1 and len(list((tmp_path / "crosscheck" / "raw").glob("*/*.json"))) == 3
 
     def test_the_ledger_refuses_a_run_that_would_pass_the_daily_quota(self, tmp_path, capsys):
-        xc.ledger_add(tmp_path / "crosscheck", NOW.date(), 23)
+        xc.ledger_add(tmp_path / "crosscheck", NOW - timedelta(hours=3), 23)
         code, _ = self.run(tmp_path, *self.pulls(tmp_path), "--n", "3", fetch=lambda s: {})
         assert code != 0 and "would pass the 25 a day" in capsys.readouterr().err
 

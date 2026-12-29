@@ -21,3 +21,9 @@ of runs; the reasoning is in `docs/eval_log.md`, 2026-12-27, "keeping the street
 Grading replays each ungraded entry against today's pull, as of the moment it was logged. If more than 2% of entries no
 longer reproduce, nothing is graded; below that, the entries that do not reproduce are held for a later pull. Each grade
 records `pull_sha256` and `replay_matches`.
+
+When a pull trips either guard (more than 2% of names or entries no longer match the log), the command waits 120 seconds
+and pulls again, up to 3 pulls in all (`--pull-attempts`, `--pull-wait`). Only if every pull trips the guard does the
+step fail, and its message lists how many names or entries mismatched on each. Every attempt's raw pull is saved and
+uploaded with the artifact. A blocked pull (empty tables) is not retried, and `--accept-revisions` means one attempt.
+The grade step prints a `replay check: N of M ungraded entries reproduce` line on every run.
