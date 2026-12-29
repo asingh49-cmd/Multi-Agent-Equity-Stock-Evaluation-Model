@@ -18,11 +18,15 @@ from equity_agents.dashboard_data import (
     earlier_log_rows,
     evidence_progress,
     in_window,
+    load_news,
     load_street,
+    md_escape,
     name_history,
     name_rows,
+    news_for,
     next_release,
     release_calendar,
+    safe_link,
     spotlight,
 )
 from equity_agents.forward import GRADES_NAME, LOG_NAME, append_entries
@@ -443,3 +447,78 @@ class TestSpotlight:
         for c in spotlight(rows)["cards"]:
             for word in ("buy", "sell", "likely", "expect", "will ", "upside", "downside", "pick", "should", "predict"):
                 assert word not in c["why"].lower(), (word, c["why"])
+
+
+def news_doc(generated=NOW - timedelta(days=1), **entries):
+    return {"generated_at": generated.isoformat(), "entries": entries}
+
+
+def news_entry(searched=True, **claim_kw):
+    claim = {
+        "claim": "Alpha opened a plant.",
+        "quote": "Alpha opened a plant",
+        "url": "https://news.example.com/a",
+        "domain": "news.example.com",
+        "title": "Alpha news",
+        "published_at": "2027-01-08T10:00:00+00:00",
+        "needs_review": False,
+        **claim_kw,
+    }
+    return {"searched": searched, "claims": [claim]}
+
+
+class TestNews:
+    def test_a_missing_or_garbled_file_is_none_not_an_error(self, tmp_path):
+        assert load_news(tmp_path / "news.json") is None
+        (tmp_path / "news.json").write_text("{not json")
+        assert load_news(tmp_path / "news.json") is None
+        (tmp_path / "news.json").write_text("[1, 2]")
+        assert load_news(tmp_path / "news.json") is None
+
+    def test_a_good_file_loads(self, tmp_path):
+        (tmp_path / "news.json").write_text(json.dumps(news_doc(AAA=news_entry())))
+        assert load_news(tmp_path / "news.json")["entries"]["AAA"]["claims"]
+
+    def test_fresh_claims_come_back_with_the_day_they_were_gathered(self):
+        got = news_for(news_doc(AAA=news_entry()), "AAA", NOW)
+        assert got["gathered"] == "2027-01-09" and len(got["claims"]) == 1
+
+    def test_nothing_comes_back_for_an_old_file_an_unlooked_up_name_or_a_failed_search(self):
+        assert news_for(news_doc(generated=NOW - timedelta(days=15), AAA=news_entry()), "AAA", NOW) is None
+        assert news_for(news_doc(AAA=news_entry()), "BBB", NOW) is None
+        assert news_for(news_doc(AAA=news_entry(searched=False)), "AAA", NOW) is None
+        assert news_for(None, "AAA", NOW) is None
+        assert news_for({"entries": {"AAA": news_entry()}}, "AAA", NOW) is None  # no generated_at
+
+    def test_a_claim_without_a_secure_link_or_a_quote_is_not_shown(self):
+        doc = news_doc(AAA=news_entry(url="http://insecure.example.com/a"))
+        assert news_for(doc, "AAA", NOW)["claims"] == []
+        doc = news_doc(AAA=news_entry(quote=""))
+        assert news_for(doc, "AAA", NOW)["claims"] == []
+        doc = news_doc(AAA=news_entry(url="javascript:alert(1)"))
+        assert news_for(doc, "AAA", NOW)["claims"] == []
+
+
+class TestMarkdownSafety:
+    def test_dollar_amounts_do_not_become_a_formula(self):
+        assert md_escape("revenue of $17.6 billion and EPS of $1.72") == r"revenue of \$17.6 billion and EPS of \$1.72"
+
+    def test_a_link_html_or_directive_in_third_party_text_is_inert(self):
+        for text in (
+            "[click](http://evil.example.com)",
+            "<script>alert(1)</script>",
+            ":red[alarm]",
+            "**bold** _it_ `code`",
+        ):
+            out = md_escape(text)
+            for ch in "[]()<>*_`:":
+                if ch in text:
+                    assert out.count(ch) == out.count("\\" + ch), (text, out)
+
+    def test_whitespace_and_newlines_collapse_to_single_spaces(self):
+        assert md_escape("a\n\n  b\tc") == "a b c"
+
+    def test_a_url_cannot_close_a_markdown_link_early(self):
+        u = safe_link("https://example.com/a_(b)/c d[1]")
+        assert "(" not in u and ")" not in u and "[" not in u and " " not in u
+        assert u.startswith("https://example.com/a_")

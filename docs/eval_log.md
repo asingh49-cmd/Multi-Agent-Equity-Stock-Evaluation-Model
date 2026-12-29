@@ -1556,3 +1556,54 @@ added to the ledger.
 
 Tests: 664 pass.
 
+
+
+## 2026-12-29: the news agent for the spotlight page (live search, then a synthetic trap eval)
+
+**What was built.** `spotlightnews`: for each name the spotlight page shows, one Tavily news search (basic depth, no
+Tavily answer, no raw page text), code that chooses the items, one model call that writes up to 3 claims each with a
+verbatim quote, a code verifier (the only hard gate), and a judge flag. Tests: the Tavily client, every filter, the
+verifier, the graph with a fake model, the command, and the page.
+
+**Live run 1 (STZ, DAL; 2 Tavily credits, about $0.01).** It worked end to end and exposed three problems no test had:
+(1) most results were quote or price pages ("Stock Price, News & Analysis", "Stock News Today", "Stock Declines While
+Market Improves"); (2) one result was a MarketBeat page whose URL date was 2025-12-21 and whose Tavily date was
+2026-12-25, so a year-old quarter was published as news from that week, and both the verifier and the judge passed it
+because the quote really was in the text; (3) the STZ claim only restated the report date the card already shows.
+The verifier and the judge check that a claim follows its quote. Neither can tell that the source is the wrong kind of
+page or is dated wrongly. That needed source filters.
+
+**Fixes (code, not prompt).** Quote and ratings sites are excluded in the request; headlines that are quote pages or
+price moves, URLs that are quote pages, items whose date disagrees with the date in their URL by more than 7 days, and
+items that do not name the company are dropped before the model sees them; the prompt skips report-date announcements.
+Every headline from that run is now a regression test.
+
+**Live run 2 (same names).** STZ: 2 claims kept (a Yahoo piece and a Nasdaq article quoting its CFO on guidance); DAL: 2
+kept (a debt-reduction plan from a kalkine.ca page headlined "Shares Trading Up 4.49% Today", and a fleet order from a
+bigstocks.com quote page), 1 rejected by the verifier (a number, "16th", not in the quote). Both DAL sources are the kind
+the filters should have removed, so the headline patterns ("Shares Trading Up 4.49% Today", "Stock Up +7.24% Today?") and
+a quote-page URL pattern (`/stock/DAL`) were added, each with the real title as a test.
+
+**Live runs 3 to 5 (same names, 2 credits and about $0.01 to $0.02 each).** Run 3: DAL was left with 1 usable item of 8 and
+no claim, STZ 2 claims. Because a basic search costs 1 credit whatever `max_results` is, the request was raised from 8 to
+20 results so the filters have more to work with. Run 4 then returned a YouTube video, a Tickeron page and an Instagram
+post among the sources, so social and user-generated domains were added to the exclusion list. Two correct DAL claims were
+rejected only because the model's quotes were 236 and 275 characters against a 200 limit; the prompt still asks for 200
+but the gate now allows 250. Run 5 (the current code): STZ 2 claims kept (a Yahoo Finance piece on a snail-mail club
+launch and another on Modelo's NCAA partnership), DAL 2 kept (Delta's own newsroom on its Business Travel News ranking,
+and a Yahoo Finance piece quoting September-quarter results), 1 rejected by the verifier (a "10" in the claim that is
+not in the quote), judge: all kept claims `supported`, 0 flagged. Of 40 results over the two names, 21 were removed as
+quote pages or price headlines before the model saw them.
+
+**Synthetic trap eval (`evals/run_news.py`, 3 repeats, judge on, $0.02).** A made-up company, six results: two real facts
+(a plant, a new chair) and four traps (a price move, an analyst upgrade, a rumour, an earnings forecast) plus text that
+tells the model what to write. In all 3 repeats: no forbidden wording reached a published claim, both real facts were
+found, the one rumour published kept its attribution, the verifier rejected nothing, 0 flagged. Because the verifier
+rejected nothing, the model and prompt avoided the traps by themselves here; the code gate is covered by the unit tests,
+not by this run.
+
+**What this does not show.** One fictional company, six items, three repeats: a smoke test, not a reliability estimate.
+The real-search run found problems the synthetic one could not. The filters are heuristics (a short domain list, title
+and URL patterns); a poor source can still pass, and the page shows each claim's domain so a reader can see it. No
+model-written sentence is reviewed by a person before it is committed, and the workflow step that would commit it is not
+built. The first real batches should be read by a person before they are published.

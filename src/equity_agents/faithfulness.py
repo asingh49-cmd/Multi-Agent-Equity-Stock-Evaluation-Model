@@ -17,6 +17,7 @@ from equity_agents.citations import SOURCED, Claim
 from equity_agents.llm import LLMClient
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "faithfulness_judge.md"
+NEWS_PROMPT_PATH = Path(__file__).parent / "prompts" / "news_judge.md"
 VERDICTS = ["supported", "partial", "unsupported"]
 CONTEXT_RADIUS = 700  # characters of filing text kept on each side of the quote
 MAX_OUTPUT_TOKENS = 16_384  # judge replies include thinking tokens; the limit must leave room for both
@@ -64,10 +65,10 @@ def build_items(claims: list[tuple[int, Claim]], text: str) -> list[dict]:
     ]
 
 
-def _judge_items(client: LLMClient, model: str, items: list[dict]) -> dict[int, dict]:
+def _judge_items(client: LLMClient, model: str, items: list[dict], system: str | None = None) -> dict[int, dict]:
     """Run the judge over items in chunks. A claim the judge skips is simply absent from the result."""
     results: dict[int, dict] = {}
-    system = prompt_text()
+    system = system if system is not None else prompt_text()
     for start in range(0, len(items), CHUNK):
         chunk = items[start : start + CHUNK]
         prompt = "ITEMS TO JUDGE:\n" + json.dumps(chunk, indent=1, ensure_ascii=False)
@@ -113,6 +114,25 @@ def judge_diff_claims(
     client: LLMClient, model: str, entries: list[tuple[int, dict]], new_text: str, old_text: str
 ) -> dict[int, dict]:
     return _judge_items(client, model, build_diff_items(entries, new_text, old_text))
+
+
+def news_prompt_text() -> str:
+    return NEWS_PROMPT_PATH.read_text(encoding="utf-8")
+
+
+def judge_news_claims(client: LLMClient, model: str, entries: list[tuple[int, dict]]) -> dict[int, dict]:
+    """Verdict per news claim. ``entries`` are (index, record) with the claim, its quote and the stored source text."""
+    items = [
+        {
+            "index": i,
+            "kind": "news snippet",
+            "claim": r["claim"],
+            "quote": r["quote"],
+            "context": excerpt(r["source_text"], r["quote"], radius=CONTEXT_RADIUS) or r["source_text"],
+        }
+        for i, r in entries
+    ]
+    return _judge_items(client, model, items, news_prompt_text())
 
 
 def summarize(results: dict[int, dict], n_judged_claims: int) -> dict:

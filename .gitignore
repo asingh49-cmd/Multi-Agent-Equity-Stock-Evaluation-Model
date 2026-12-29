@@ -21,6 +21,8 @@ data/*
 !data/forward_log/**
 !data/universe/
 !data/universe/**
+!data/spotlight/
+!data/spotlight/**
 data/universe/raw/
 
 # Notebooks and OS noise

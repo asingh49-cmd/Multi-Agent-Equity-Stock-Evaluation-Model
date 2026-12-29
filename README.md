@@ -59,7 +59,7 @@ by name only; it never prints a value.
 | `LLM_COST_CAP_USD` | no | Hard cap on spend per run in US dollars (default 5). `--cap` overrides it for one run. |
 | `TRACE_CONTENT` | no | `0` records trace metadata only, without prompts and outputs. |
 | `PHOENIX_TRACES_ENDPOINT` | no | Where `--trace` sends spans (default `http://localhost:6006/v1/traces`). |
-| `TAVILY_API_KEY` | no | For the planned live news agent. Nothing reads it yet. |
+| `TAVILY_API_KEY` | no | Used only by `spotlightnews`: one news search per spotlight name (1 credit each; the free plan is 1,000 a month). |
 | `DATABENTO_API_KEY` | no | Used only by `intraday pull` (Databento minute bars). Pulls are priced first and capped at $10 by default. |
 | `ALPHA_VANTAGE_API_KEY` | no | Used only by `crosscheck`, a seeded spot check of saved Yahoo pulls against Alpha Vantage (free tier: 25 requests a day). See `docs/data_sources.md`. |
 
@@ -88,11 +88,16 @@ python -m equity_agents forward report              # graded results so far; che
 python -m equity_agents intraday pull [--dry-run] [--cap 10]   # Databento minute bars; prices each request first
 python -m equity_agents intraday backtest           # the pre-registered intraday experiment (null result)
 python -m equity_agents crosscheck [--dry-run] [--pull FILE ...] [--n 20]   # spot-check saved Yahoo pulls against Alpha Vantage
+python -m equity_agents spotlightnews [--dry-run] [--judge]   # news notes for the spotlight page (Tavily + one model call per name)
 uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads the committed forward log, never writes
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
   `--accession`. Two runs are merged by default, and a claim seen in only one is marked as such.
+- `spotlightnews` looks up news for the names the spotlight page shows and writes `data/spotlight/news.json`. Code picks
+  the sources and checks every claim (quote found in the stored snippet, numbers match, no price-move or rating wording);
+  the model only writes the sentences. Live-only: it is a search result of the day, never evidence for the model. Read
+  the output before committing it; `docs/eval_log.md` (2026-12-29) says what was checked and what was not.
 - `diff` compares the risk factors of the two latest 10-Ks. Code finds every changed paragraph; the model describes them.
   A 10-Q is not used because it points back to the 10-K.
 - `run` is the whole LangGraph pipeline (SPEC.md section 4) over several tickers at once, in parallel, under one cost cap.

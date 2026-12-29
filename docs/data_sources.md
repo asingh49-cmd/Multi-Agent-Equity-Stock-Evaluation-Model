@@ -11,7 +11,7 @@ The yfinance pulls that feed the street-beat forward log need no key and are not
 |---|---|---|---|
 | Databento | `DATABENTO_API_KEY` | Used once, for the reaction-size experiment. Null result; not pursued further. | $6.72 (that run's cap was $10; the account cap is $50) |
 | Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | Used by `crosscheck`, a spot check of saved Yahoo pulls on a seeded sample. Run once on 2026-12-28. | 22 of that day's 25 free requests |
-| Tavily | `TAVILY_API_KEY` | Key is set. Planned for the live news agent. **Nothing reads it yet.** | $0 |
+| Tavily | `TAVILY_API_KEY` | Key is set. Read by `spotlightnews` only (news notes for the dashboard's spotlight page). | 1 credit per name per run, inside the free 1,000 a month |
 
 ## What "live" means in this document
 
@@ -192,12 +192,24 @@ page extraction, site crawling and mapping, and cited research, returned as clea
   $100, Startup 38,000 for $220, Growth 100,000 for $500, pay as you go $0.008 per credit.
 - **Rate limits.** 100 requests a minute on the free plan, 1,000 on most paid plans, 1,500 on Growth; `/crawl` and `/map`
   are capped at 100 and `/research` at 20 on every plan.
-- **Storage and reuse terms.** **Not stated** on any page read. The Terms, Privacy Policy and Trust Center were not
-  read. Tavily serves cached copies of pages (`max_age_hours` controls how old), so a result may not be live.
+- **Storage and reuse terms.** The Platform Terms of Service (last updated May 4, 2026) were read on 2026-12-29 (by a
+  subagent; verify the wording at tavily.com/terms). They **do not say** whether a customer may store results or show
+  them publicly: there is no storage rule, no deletion duty, no attribution rule and no restriction on feeding results to
+  an LLM. Clause 1.7 says "Services" does not include "Output", so the clause limiting use of the Services to internal
+  business purposes may not reach results; clause 6.6 limits using AI Functionality output in a way that breaks the
+  agreement "and/or any third-party agreement or policies", and the Terms do not say whether plain search results are AI
+  Functionality output. The Acceptable Use Policy (incorporated by clause 3.8) was **not read**. The project owner
+  decided on 2026-12-29 to proceed on the reading that this is allowed; that is a decision, not a finding, and this is
+  not legal advice. The design stays conservative on purpose: a short snippet, a short quote and a link per claim, no
+  raw page text, no Tavily-written `answer`. Tavily serves cached copies of pages (`max_age_hours` controls how old), so
+  a result may not be live.
 
 **What this project would use it for**
-- The live **news agent** (a node in the run graph, `SPEC.md` section 4), which is a stub today. The graph's
-  `alt-data` node has no code.
+- **Built 2026-12-29:** `python -m equity_agents spotlightnews`, which looks up news for the names on the dashboard's
+  spotlight page and writes `data/spotlight/news.json` (SPEC section 8). One `topic=news`, basic-depth search per name
+  with `include_answer` and `include_raw_content` off; the Tavily `exclude_domains` list carries a short set of quote and
+  analyst-rating sites. It is **live-only**: what a search returned that day, never point-in-time and never evidence for
+  the model. The run graph's `alt-data` node is still a stub; this command is separate from it.
 - Contribution: dashboard evidence panels (headlines with their sources), shown beside a name's brief and prediction.
 - **Not** an input to the P(beat) model, and not backtest evidence: news text comes with no history that can be
   reconstructed as of a past date, and any LLM reading of it is live-only by the project's rules.
@@ -230,7 +242,7 @@ when something happened.
 
 1. Whether Alpha Vantage's history is revised over time (field names are now verified; revision needs repeated calls
    on different days to see).
-2. Alpha Vantage's and Tavily's storage and redistribution terms (their Terms of Service pages were not read).
+2. Alpha Vantage's storage and redistribution terms (not read). Tavily's Terms were read and are silent on both; its Acceptable Use Policy was not read (see the Tavily section).
 3. Databento per-GB rates (not on the pages read) and which plan's licence would cover any public redistribution.
 4. Sample size and draw rule for the Alpha Vantage spot check (at most 25 names per run; decided as a spot check, so
    the paid plan is not needed unless the check shows the vendors disagree).

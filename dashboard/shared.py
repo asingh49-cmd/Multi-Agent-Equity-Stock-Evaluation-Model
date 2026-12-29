@@ -24,6 +24,11 @@ def log_dir() -> Path:
     return Path(os.environ.get("EQUITY_FORWARD_LOG_DIR") or ROOT / "data" / "forward_log")
 
 
+def spotlight_dir() -> Path:
+    """The folder holding the spotlight news file. EQUITY_SPOTLIGHT_DIR exists so tests can use a scratch copy."""
+    return Path(os.environ.get("EQUITY_SPOTLIGHT_DIR") or ROOT / "data" / "spotlight")
+
+
 def title_row(title: str, icon: str, view: StreetView | None, now: datetime) -> None:
     """The page title with the chain badge and the age of the newest entry beside it."""
     with st.container(horizontal=True, vertical_alignment="center"):

@@ -65,6 +65,7 @@ from equity_agents.consensus import (
 )
 from equity_agents.consensus import audit as consensus_audit
 from equity_agents.consensus import fetch_and_save as consensus_fetch
+from equity_agents.dashboard_data import load_street, name_rows, spotlight
 from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, save_dataset, share_count_splits
 from equity_agents.diffbrief import build_diff_graph
 from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
@@ -100,6 +101,7 @@ from equity_agents.llm import (
     Models,
     ModelUnavailable,
 )
+from equity_agents.newsbrief import WINDOW_DAYS, build_news_graph, company_names
 from equity_agents.prices import Fetcher, PricePull, load_pull, register_etfs, sector_etf
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
@@ -143,6 +145,7 @@ from equity_agents.streetforward import (
     street_report,
 )
 from equity_agents.streetforward import grade_entries as grade_street
+from equity_agents.tavily import TavilyError, real_post, search_news
 from equity_agents.tracing import TracedClient, run_traced_brief
 from equity_agents.universe import EVALUATED, UNIVERSE
 
@@ -163,7 +166,7 @@ OPTIONAL_ENV = {
     "LLM_COST_CAP_USD": "hard cap on spend per run in US dollars (default 5)",
     "TRACE_CONTENT": "set to 0 to record trace metadata only",
     "PHOENIX_TRACES_ENDPOINT": "where --trace sends spans (default http://localhost:6006/v1/traces)",
-    "TAVILY_API_KEY": "Tavily news search; set for the planned live news agent, which is not built yet",
+    "TAVILY_API_KEY": "Tavily news search; used only by `spotlightnews` (1 credit per company, 1,000 free a month)",
     "DATABENTO_API_KEY": "Databento minute bars; used only by `intraday pull`, which prices every request first",
     "ALPHA_VANTAGE_API_KEY": "Alpha Vantage second source; used only by `crosscheck` (25 requests a day free)",
 }
@@ -187,6 +190,7 @@ class Deps:
     yahoo: Callable[[str], list[dict]] | None = None  # None means yfinance's earnings table (consensus)
     alphavantage: Callable[[str], Any] | None = None  # None means Alpha Vantage's EARNINGS endpoint with the key
     sleep: Callable[[float], None] | None = None  # None means time.sleep (the pause between Yahoo pull attempts)
+    tavily: Callable[[Any], Any] | None = None  # request body -> reply; None means Tavily's search, with the key
 
 
 def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
@@ -1076,6 +1080,86 @@ def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK if rep["complete"] else EXIT_INCOMPLETE
 
 
+def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """News notes for the names on the spotlight page. Live-only: nothing here is evidence for the model."""
+    now = (deps.now or (lambda: datetime.now(UTC)))()
+    view = load_street(Path(args.log_dir))
+    if not view.entries:
+        raise CliError(f"nothing is logged in {args.log_dir}")
+    if view.problems:
+        raise CliError("the forward log's hash chain is broken; not choosing names from it: " + view.problems[0])
+    if args.tickers:
+        tickers = [t.strip().upper() for t in args.tickers.split(",") if t.strip()]
+    else:
+        spot = spotlight(name_rows(view.entries, view.grades, now))
+        tickers = [c["ticker"] for c in spot["cards"]] if spot else []
+    if not tickers:
+        out.write("no release is ahead of the log, so there is nothing to look up\n")
+        return EXIT_OK
+    names = company_names(Path(args.data_dir) / "universe" / "sp500_constituents.csv")
+    unknown = [t for t in tickers if t not in names]
+    if unknown:
+        raise CliError(f"no company name on file for {', '.join(unknown)} (data/universe/sp500_constituents.csv)")
+    out.write(f"names: {', '.join(tickers)}\nTavily requests this run: {len(tickers)} (1 credit each, basic depth)\n")
+    if args.dry_run:
+        out.write("dry run: no search and no model call was made\n")
+        return EXIT_OK
+    if deps.tavily is not None:
+        post = deps.tavily
+    else:
+        if not _env_has("TAVILY_API_KEY"):
+            raise CliError("set TAVILY_API_KEY in .env (see .env.example)")
+        post = real_post(os.environ["TAVILY_API_KEY"].strip())
+    cap = _cap(args.cap)
+    models, judge = _models(args.judge or args.judge_bulk)
+    client, budgeted, guard = _build_client(deps, models, judge, cap, args.trace)
+    graph = build_news_graph(
+        client,
+        models,
+        partial(_search, post, args.days),
+        judge=judge,
+        judge_bulk=args.judge_bulk,
+        window_days=args.days,
+    )
+    entries: dict[str, dict] = {}
+    requests = 0
+    for t in tickers:
+        rec = graph.invoke({"ticker": t, "company": names[t], "now": now})["record"]
+        requests += 1 if rec["searched"] or rec["errors"] else 0
+        entries[t] = rec
+        out.write(
+            f"{t}: {rec['items_found']} found, {len(rec['items_shown_to_model'])} shown to the model, "
+            f"{len(rec['claims'])} kept, {len(rec['rejected'])} rejected, "
+            f"{sum(1 for c in rec['claims'] if c['needs_review'])} flagged"
+            + (f"; errors: {'; '.join(rec['errors'])}" if rec["errors"] else "")
+            + "\n"
+        )
+        if rec["stopped_on_budget"]:
+            out.write("stopping: a quota, rate or cost limit was hit\n")
+            break
+    result = {
+        "kind": "spotlight_news",
+        "generated_at": now.isoformat(),
+        "live_only": True,
+        "note": (
+            "What a news search returned on the day it ran, written up under the citation contract. Not point-in-time "
+            "data and never evidence for the model or the backtest."
+        ),
+        "window_days": args.days,
+        "tavily": {"requests": requests, "topic": "news", "search_depth": "basic", "include_answer": False},
+        "entries": entries,
+    }
+    path = args.out or str(Path(args.data_dir) / "spotlight" / "news.json")
+    _write_json(path, result)
+    out.write(f"written to {path}\n")
+    out.write("\n".join(cost_report(guard, budgeted, [models.subagent, *(judge.ids() if judge else [])])) + "\n")
+    return EXIT_INCOMPLETE if any(_incomplete(r) for r in entries.values()) else EXIT_OK
+
+
+def _search(post: Callable[[Any], Any], days: int, query: str):
+    return search_news(post, query, days=days)
+
+
 def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     store = RawStore(Path(args.data_dir) / "raw")
     if args.action == "pull":
@@ -1235,6 +1319,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="show the draw and make no request")
     p.add_argument("--data-dir", default="data", help="holds consensus/ and crosscheck/ (default: data)")
 
+    p = sub.add_parser(
+        "spotlightnews", help="news notes for the spotlight page: Tavily search, cited claims, one JSON file"
+    )
+    _add_run_flags(p, single=False)
+    p.add_argument("--log-dir", default="data/forward_log", help="the forward log the spotlight picks come from")
+    p.add_argument("--tickers", help="comma-separated; default: the names the spotlight page shows")
+    p.add_argument("--days", type=int, default=WINDOW_DAYS, help=f"how far back news may be (default {WINDOW_DAYS})")
+    p.add_argument("--dry-run", action="store_true", help="show the names and the request count; call nothing")
+
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
@@ -1265,6 +1358,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "consensus": cmd_consensus,
         "streetforward": cmd_streetforward,
         "crosscheck": cmd_crosscheck,
+        "spotlightnews": cmd_spotlightnews,
     }
     try:
         return handlers[args.command](args, deps or Deps(), out)
@@ -1278,6 +1372,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         SampleError,
         ConsensusError,
         xc.CrosscheckError,
+        TavilyError,
     ) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE

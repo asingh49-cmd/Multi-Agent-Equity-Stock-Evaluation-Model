@@ -13,9 +13,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import streamlit as st  # noqa: E402
-from shared import log_dir, title_row  # noqa: E402
+from shared import log_dir, spotlight_dir, title_row  # noqa: E402
 
-from equity_agents.dashboard_data import SPOTLIGHT_DAYS, load_street, name_rows, spotlight  # noqa: E402
+from equity_agents.dashboard_data import (  # noqa: E402
+    NEWS_FILE,
+    SPOTLIGHT_DAYS,
+    load_news,
+    load_street,
+    md_escape,
+    name_rows,
+    news_for,
+    safe_link,
+    spotlight,
+)
 from equity_agents.forward import ForwardLogError  # noqa: E402
 
 ICON = ":material/flare:"
@@ -25,7 +35,26 @@ def _names(n: int) -> str:
     return f"{n} name" if n == 1 else f"{n} names"
 
 
-def _card(c: dict) -> None:
+def _news(note: dict | None) -> None:
+    """The verified news claims for one card, each with its link, date and quote. Nothing is drawn without any."""
+    if not note or not note["claims"]:
+        return
+    st.markdown("**In the news**")
+    for c in note["claims"]:
+        day = c["published_at"][:10]
+        flag = " :orange-badge[:material/flag: Flagged]" if c.get("needs_review") else ""
+        st.markdown(f"{md_escape(c['claim'])} [{md_escape(c['domain'])}]({safe_link(c['url'])}), {day}.{flag}")
+        with st.expander("Source quote", icon=":material/format_quote:"):
+            st.caption(f"\u201c{md_escape(c['quote'])}\u201d")
+            if c.get("needs_review"):
+                st.caption(
+                    "A second check thought this sentence may say more than the quote. "
+                    + md_escape((c.get("faithfulness") or {}).get("reason", ""))
+                )
+            st.caption(f"{md_escape(c['title'])}. Gathered {note['gathered']}.")
+
+
+def _card(c: dict, note: dict | None = None) -> None:
     when = "today" if c["days_to_release"] == 0 else f"in {c['days_to_release']} days"
     with st.card(c["ticker"], icon=":material/trending_up:", caption=f"Reports {c['expected_day']}, {when}"):
         with st.container(horizontal=True):
@@ -47,6 +76,7 @@ def _card(c: dict) -> None:
             delta_arrow="off",
         )
         st.markdown(c["why"])
+        _news(note)
         st.caption(f"Source: forward-log entry `{c['entry']}`. {c['known_quarters']} quarters of history.")
 
 
@@ -92,11 +122,12 @@ def spotlight_page() -> None:
             if spot["candidates"] > n
             else f"{_names(spot['candidates'])} expected to report in the next {SPOTLIGHT_DAYS} days."
         )
+    news = load_news(spotlight_dir() / NEWS_FILE)
     per_row = 3
     for i in range(0, n, per_row):
         for col, card in zip(st.columns(per_row), spot["cards"][i : i + per_row], strict=False):
             with col:
-                _card(card)
+                _card(card, news_for(news, card["ticker"], now))
     st.caption(
         "Surprise is the percentage Yahoo reports for each quarter, capped at 50% in the log so a tiny estimate cannot "
         "dominate. Release dates are expected dates and can move. Every figure is read from the log entry named on "

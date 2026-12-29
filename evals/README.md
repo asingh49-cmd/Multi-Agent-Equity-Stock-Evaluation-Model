@@ -11,6 +11,7 @@ uv run python evals/run_brief.py    [--repeats 3] [--cap 1.5]    # gold-fact rec
 uv run python evals/run_headline.py [--repeats 3] [--cap 2]      # do headline table figures reach a claim (SK hynix, Progress)
 uv run python evals/run_judge.py    [--models a,b] [--cap 1]     # does the faithfulness judge catch flawed claims
 uv run python evals/run_diff.py     [--repeats 3] [--judge] [--cap 1]   # Netflix risk-factor changes described
+uv run python evals/run_news.py     [--repeats 3] [--judge] [--cap 0.5] # news agent on synthetic results with traps
 ```
 
 Raw output of each run goes to `data/evals/` (gitignored). Dated results and what they do and do not show are in

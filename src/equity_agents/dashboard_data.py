@@ -10,6 +10,8 @@ sorts or numbers names by P(beat). The upcoming analyst estimate is never shown 
 
 from __future__ import annotations
 
+import json
+import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -343,3 +345,55 @@ def spotlight(rows: Sequence[dict], days: int = SPOTLIGHT_DAYS, limit: int = SPO
         "last_day": max(r["expected_day"] for r in inside),
         "days": days,
     }
+
+
+NEWS_FILE = "news.json"
+NEWS_MAX_AGE_DAYS = 14  # older notes are not shown: a week-old search says little about a release that is near
+
+
+def load_news(path: Path | str) -> dict | None:
+    """The spotlight news file, or None if it is missing or unreadable. The page shows nothing rather than guess."""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) and isinstance(doc.get("entries"), dict) else None
+
+
+def news_for(news: dict | None, ticker: str, now: datetime, max_age_days: int = NEWS_MAX_AGE_DAYS) -> dict | None:
+    """The verified news claims for one name, or None when there is nothing fresh to show.
+
+    Returns the claims (each with its link, date and verbatim quote), the day they were gathered, and whether the
+    search itself ran. An old file, a name that was not looked up, or a search that failed gives None."""
+    if not news:
+        return None
+    entry = news["entries"].get(ticker)
+    try:
+        gathered = _parse(news["generated_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not entry or not entry.get("searched") or (now - gathered) > timedelta(days=max_age_days):
+        return None
+    claims = [
+        c
+        for c in entry.get("claims", [])
+        if c.get("claim") and c.get("url", "").startswith("https://") and c.get("quote")
+    ]
+    return {"claims": claims, "gathered": gathered.date().isoformat()}
+
+
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#+!|~$:@])")
+
+
+def md_escape(text: str) -> str:
+    """Third-party or model-written text made safe to put inside Streamlit markdown: no links, no HTML, no colour or
+    emoji directives, and no `$...$` formulas (a pair of dollar amounts would otherwise render as maths)."""
+    return _MD_SPECIAL.sub(r"\\\1", " ".join(str(text).split()))
+
+
+def safe_link(url: str) -> str:
+    """A URL that cannot close a markdown link early."""
+    return url.replace(" ", "%20").replace("(", "%28").replace(")", "%29").replace("[", "%5B").replace("]", "%5D")

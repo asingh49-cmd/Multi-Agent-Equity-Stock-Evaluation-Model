@@ -278,10 +278,14 @@ reason. It is deliberately a different thing from the table, so it has its own r
 - Every figure is read from the committed log entry (the log's per-quarter surprise is capped at 50%). Code chooses the
   names and writes the sentences; no model and no vendor is called.
 - No per-card disclaimer. The not-advice line is the page footer, once.
-- Stage 2: a news blurb per card from Tavily or alt-data, under the citation contract (each claim has a link and a verbatim
-  quote that code finds in the fetched text; a verifier failure means the blurb is not published; the judge only flags).
-  Generated offline by the workflow and committed; the page only reads it. Needs the Tavily and Alpha Vantage storage and
-  redistribution terms read first. Stage 3: a "just reported" section, which needs the grade record to store the size
+- Stage 2 (built 2026-12-29, not yet scheduled): a news note per card from Tavily, under the citation contract (each
+  claim has a link and a verbatim quote that code finds in the stored snippet; a verifier failure means the claim is not
+  published; the judge only flags). `python -m equity_agents spotlightnews` writes `data/spotlight/news.json`; the page
+  only reads it, shows nothing for a name with no verified claim, and hides a file older than 14 days. A flagged claim
+  stays visible with a marker. Code removes quote and rating pages, price-move headlines, off-topic and undated items,
+  and items whose date disagrees with the date in their URL, before the model sees anything, and rejects any claim whose
+  quote or sentence carries price-move, rating or advice wording. Live-only. Alpha Vantage is not used for blurbs (its terms are
+  unread and news sentiment is a premium feature). Stage 3: a "just reported" section, which needs the grade record to store the size
   of the surprise.
 
 Forward-log page (built first):
