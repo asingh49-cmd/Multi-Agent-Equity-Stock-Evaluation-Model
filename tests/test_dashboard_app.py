@@ -155,6 +155,32 @@ def test_the_real_committed_log_renders():
     assert at.title[0].value == "Forward log"
 
 
+def test_every_column_in_every_table_explains_itself_on_hover(monkeypatch, tmp_path):
+    write_street(tmp_path, [street("AAA"), street("AAA", est="e2"), skipped("CCC")])
+    (tmp_path / "log.jsonl").write_text("")  # an empty earlier log is fine; its table is just empty
+    at = run_forward(monkeypatch, tmp_path)
+    at.selectbox[0].select("AAA").run()
+    assert not at.exception
+    checked = 0
+    for df in at.dataframe:
+        cfg = json.loads(df.proto.columns) if df.proto.columns else {}
+        shown = list(df.value.columns)
+        for col in shown:
+            assert cfg.get(col, {}).get("help"), f"column {col!r} has no hover explanation"
+            checked += 1
+    assert checked >= 15
+
+
+def test_the_probability_help_says_what_it_is_and_what_it_is_not():
+    from equity_agents.dashboard_data import COLUMN_HELP
+
+    text = COLUMN_HELP["p_beat"].lower()
+    assert "probability" in text and "consensus" in text
+    assert "not a forecast of the stock price" in text
+    for word in ("buy", "sell", "top pick", "will rise", "will fall"):
+        assert word not in text
+
+
 def soon(days: int) -> str:
     return (date.today() + timedelta(days=days)).isoformat()
 

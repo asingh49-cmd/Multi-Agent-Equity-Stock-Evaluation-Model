@@ -39,6 +39,53 @@ BEAT_DEFINITION = (
 )
 NOT_ADVICE = "Research prioritization, not investment advice. Nothing on this page is a recommendation or a forecast."
 
+# What each table column means, shown when a reader hovers over its header. Plain words, no forecast language.
+COLUMN_HELP = {
+    "ticker": "The company's stock ticker.",
+    "expected_day": (
+        "The day the company is expected to report earnings, from Yahoo's calendar. Companies can move it, and the log "
+        "records the new date the next time it is updated."
+    ),
+    "days_to_release": "Calendar days from today to the expected release. Negative means the date has passed.",
+    "state": (
+        "Where the name is: upcoming (not reported yet); released, not yet graded (reported, the next grading run will "
+        "score it); graded (compared with the actual result); excluded from grading (no clean result could be matched "
+        "to it); not scored (the model could not score it)."
+    ),
+    "p_beat": (
+        "The fixed model's probability that the company's reported EPS comes in above the analyst consensus Yahoo "
+        "showed before the release. It is not a forecast of the stock price and not advice. It only means something if "
+        "it beats the beat-rate columns beside it once releases are graded; 'Evidence so far' says how many are."
+    ),
+    "own_rate_recent_8": (
+        "How often this company beat the analyst estimate over its last 8 quarters, nudged toward 50% so a short "
+        "streak is not read as certainty: (beats + 1) / (quarters + 2). This is the bar the model has to beat."
+    ),
+    "own_rate_all": "The same beat rate over every earlier quarter the log knows for this company.",
+    "pooled_rate": "How often all companies in the universe beat the estimate in earlier quarters. Same for all names.",
+    "last_quarter_beat": "Whether the company beat the analyst estimate in its most recent report.",
+    "known_quarters": "Quarters of earnings history the log had for this company when the entry was written.",
+    "data_age_days": "Days since this entry was written. An older entry reflects older data.",
+    "revised_history": (
+        "Yes if Yahoo had changed this company's past EPS figures since the previous entry and that change was "
+        "accepted. The company's signals may have moved for that reason alone."
+    ),
+    "skipped_reason": "Why the model could not score this name.",
+    # one name's history
+    "logged_at": "When the entry was written, in UTC.",
+    "entry": "The first 12 characters of the entry's hash. The log file holds the full hash.",
+    "changed": "What differs from the entry before it. The analyst estimate is not stored, only its fingerprint.",
+    "model": "The id of the frozen model that produced the score.",
+    # earlier SUE-class log
+    "graded": "Whether the release this entry was written for has been graded.",
+    "predicted_class": "The class the earlier model found most likely: up, flat or down.",
+    "p_up": "The earlier model's probability for the 'up' class.",
+    "p_flat": "The earlier model's probability for the 'flat' class.",
+    "p_down": "The earlier model's probability for the 'down' class.",
+    "baseline_last_class": "Baseline: guess the same class as the company's previous quarter.",
+    "baseline_majority": "Baseline: always guess the most common class.",
+}
+
 
 @dataclass(frozen=True)
 class StreetView:

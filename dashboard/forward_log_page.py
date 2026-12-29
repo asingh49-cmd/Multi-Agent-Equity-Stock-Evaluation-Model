@@ -19,6 +19,7 @@ from shared import REPO_URL, log_dir, title_row  # noqa: E402
 
 from equity_agents.dashboard_data import (  # noqa: E402
     BEAT_DEFINITION,
+    COLUMN_HELP,
     STATE_AWAITING,
     STATE_GRADED,
     STATE_SKIPPED,
@@ -36,8 +37,23 @@ from equity_agents.dashboard_data import (  # noqa: E402
 from equity_agents.forward import ForwardLogError  # noqa: E402
 
 
-def _pct(label: str, help: str | None = None):
-    return st.column_config.NumberColumn(label, format="%.1f%%", help=help)
+def _columns(labels: dict[str, str], pct: tuple = (), number: tuple = (), flag: tuple = (), when: tuple = ()) -> dict:
+    """Column config for a table: every column gets its label and a hover explanation from COLUMN_HELP."""
+    cc = st.column_config
+    out = {}
+    for key, label in labels.items():
+        help_ = COLUMN_HELP[key]
+        if key in pct:
+            out[key] = cc.NumberColumn(label, format="%.1f%%", help=help_)
+        elif key in number:
+            out[key] = cc.NumberColumn(label, help=help_)
+        elif key in flag:
+            out[key] = cc.CheckboxColumn(label, help=help_)
+        elif key in when:
+            out[key] = cc.DatetimeColumn(label, help=help_)
+        else:
+            out[key] = cc.TextColumn(label, help=help_)
+    return out
 
 
 def _how_to_read(n_names: int) -> None:
@@ -216,21 +232,26 @@ def forward_log_page() -> None:
             width="stretch",
             height=460,
             alt=f"{len(table)} companies by expected earnings date, model P(beat) beside their own beat rates",
-            column_config={
-                "ticker": "Ticker",
-                "expected_day": "Expected release",
-                "days_to_release": "Days to release",
-                "state": "State",
-                "p_beat": _pct("Model P(beat)", "Fixed model. Read 'Evidence so far' for how much is behind it."),
-                "own_rate_recent_8": _pct("Own beat rate, last 8", "The bar the model has to beat."),
-                "own_rate_all": _pct("Own beat rate, all"),
-                "pooled_rate": _pct("Pooled beat rate"),
-                "last_quarter_beat": "Beat last quarter",
-                "known_quarters": "Quarters known",
-                "data_age_days": "Data age (days)",
-                "revised_history": "After a history revision",
-                "skipped_reason": "Why not scored",
-            },
+            column_config=_columns(
+                {
+                    "ticker": "Ticker",
+                    "expected_day": "Expected release",
+                    "days_to_release": "Days to release",
+                    "state": "State",
+                    "p_beat": "Model P(beat)",
+                    "own_rate_recent_8": "Own beat rate, last 8",
+                    "own_rate_all": "Own beat rate, all",
+                    "pooled_rate": "Pooled beat rate",
+                    "last_quarter_beat": "Beat last quarter",
+                    "known_quarters": "Quarters known",
+                    "data_age_days": "Data age (days)",
+                    "revised_history": "After a history revision",
+                    "skipped_reason": "Why not scored",
+                },
+                pct=("p_beat", "own_rate_recent_8", "own_rate_all", "pooled_rate"),
+                number=("days_to_release", "known_quarters", "data_age_days"),
+                flag=("last_quarter_beat", "revised_history"),
+            ),
         )
         shown = f"Showing {len(table)} of {len(df)} names."
         n_skipped = int((df["state"] == STATE_SKIPPED).sum())
@@ -258,17 +279,22 @@ def forward_log_page() -> None:
                 hide_index=True,
                 width="stretch",
                 alt=f"Entries logged for {pick} and what changed between them",
-                column_config={
-                    "logged_at": "Logged (UTC)",
-                    "entry": "Entry hash",
-                    "changed": "What moved since the entry before",
-                    "revised_history": "After a history revision",
-                    "skipped_reason": "Why not scored",
-                    "expected_day": "Expected release",
-                    "p_beat": _pct("Model P(beat)"),
-                    "own_rate_recent_8": _pct("Own beat rate, last 8"),
-                    "model": "Model id",
-                },
+                column_config=_columns(
+                    {
+                        "logged_at": "Logged (UTC)",
+                        "entry": "Entry hash",
+                        "changed": "What moved since the entry before",
+                        "revised_history": "After a history revision",
+                        "skipped_reason": "Why not scored",
+                        "expected_day": "Expected release",
+                        "p_beat": "Model P(beat)",
+                        "own_rate_recent_8": "Own beat rate, last 8",
+                        "model": "Model id",
+                    },
+                    pct=("p_beat", "own_rate_recent_8"),
+                    flag=("revised_history",),
+                    when=("logged_at",),
+                ),
             )
             row = df[df["ticker"] == pick].iloc[0]
             if row["state"] != STATE_SKIPPED:
@@ -302,11 +328,23 @@ def forward_log_page() -> None:
                 hide_index=True,
                 width="stretch",
                 alt=f"Latest entry for each of {len(early)} names in the earlier SUE-class log",
-                column_config={
-                    "p_up": _pct("P(up)"),
-                    "p_flat": _pct("P(flat)"),
-                    "p_down": _pct("P(down)"),
-                },
+                column_config=_columns(
+                    {
+                        "ticker": "Ticker",
+                        "logged_at": "Logged (UTC)",
+                        "graded": "Graded",
+                        "predicted_class": "Predicted class",
+                        "p_up": "P(up)",
+                        "p_flat": "P(flat)",
+                        "p_down": "P(down)",
+                        "baseline_last_class": "Baseline: last class",
+                        "baseline_majority": "Baseline: majority",
+                        "skipped_reason": "Why not scored",
+                    },
+                    pct=("p_up", "p_flat", "p_down"),
+                    flag=("graded",),
+                    when=("logged_at",),
+                ),
             )
 
 
