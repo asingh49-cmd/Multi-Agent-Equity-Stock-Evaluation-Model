@@ -253,13 +253,31 @@ Anything with no history is evaluated only through the forward test, and the REA
 
 ## 8. Dashboard
 
-Streamlit, refreshed on a schedule as new data lands.
+Streamlit, refreshed on a schedule as new data lands. Built in stages (decided 2026-12-29): the forward-log page
+first, because it needs no model change; the evidence and performance pages after.
 
-- Ranked table: score, rank, change since last refresh, data age.
-- Drill-down per stock: the filing brief with numbered citations, each linking to the source with the quote
+**Unranked, beside baselines (decided 2026-12-29).** The table does not rank. It lists each name by its expected release
+date, shows P(beat) next to the baselines it has to beat (own beat rate over the last 8 quarters, all quarters, the pooled
+rate, last quarter's outcome), and shows no upcoming estimate (the log holds only its hash). Sorting is the reader's
+click, not a default. No ranking column, no "top picks", no buy or sell wording. A number with no graded releases behind
+it is labelled as such on the page, in words, above the table.
+
+Forward-log page (built first):
+
+- Header: chain status (intact or broken, from the same hash check the CLI uses), entries, names, skipped names with
+  reasons, releases graded, the reading text from `street_report` (it says when n is too small to support a conclusion).
+- Table: one row per name, latest entry, with data age and days to the expected release.
+- Drill-down per name: every entry logged for it, what changed between entries, and a flag on entries written after an
+  accepted revision of Yahoo's history.
+- The earlier SUE-class log shown as a secondary table, without its rank column.
+- Reads the committed files only; it never calls a vendor or a model and never writes.
+
+Later stages:
+
+- Drill-down per stock (filings): the filing brief with numbered citations, each linking to the source with the quote
   expandable; the "what changed" diff against the same company's previous filing; alt-data panels with their sources.
 - Performance page: backtest and forward-test results with n, baseline and interval.
-- Footer on every page: research prioritization, not investment advice.
+- Footer on every page, including the first: research prioritization, not investment advice.
 
 ## 9. Build order
 

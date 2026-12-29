@@ -15,8 +15,8 @@ model has performed.
 > (Yahoo, single source) found that the street surprise tracks the 5-day reaction about three times as closely as the GAAP
 > SUE does (rank correlation +0.25 against +0.09), and that recent beat history predicts whether a company beats
 > consensus with slightly better probabilities than its own long-run beat rate (a 3% log-loss gain, no accuracy gain,
-> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. Not built: the
-> alt-data agent, the dashboard, and scoring inside the run graph. What has been measured, and its limits, is in
+> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. The dashboard has one page so far (the forward log, unranked). Not built: the
+> alt-data agent, the dashboard's evidence and performance pages, and scoring inside the run graph. What has been measured, and its limits, is in
 > [docs/eval_log.md](docs/eval_log.md).
 
 **This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
@@ -87,6 +87,7 @@ python -m equity_agents forward report              # graded results so far; che
 python -m equity_agents intraday pull [--dry-run] [--cap 10]   # Databento minute bars; prices each request first
 python -m equity_agents intraday backtest           # the pre-registered intraday experiment (null result)
 python -m equity_agents crosscheck [--dry-run] [--pull FILE ...] [--n 20]   # spot-check saved Yahoo pulls against Alpha Vantage
+uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads the committed forward log, never writes
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
@@ -118,6 +119,10 @@ python -m equity_agents crosscheck [--dry-run] [--pull FILE ...] [--n 20]   # sp
   writes are refused. `forward grade` adds outcomes to a separate file once a release has resolved, and `forward report`
   says how many releases are graded and whether that is enough to read anything (below 30, it says it is not). Run
   `forward log --dry-run` first to look. Logging is not scheduled: run it before each release, ideally weekly.
+- The dashboard (`dashboard/app.py`, SPEC.md section 8) shows the street-beat forward log: chain status, one row per name
+  ordered by expected release date (not ranked), P(beat) beside the baselines it has to beat, and each name's history.
+  It reads the committed files only, shows no analyst estimates, and says in words when too few releases are graded to
+  read anything. Install with `uv sync --group dashboard`.
 - `--judge` adds the faithfulness flag: a second model checks each claim against its quote and marks doubtful ones
   `REVIEW`. It is a flag, never a gate. The code verifier (the quote exists, its numbers match) is the only hard gate.
 - Every run prints its cost against the cap, notes any model whose price is not confirmed, and notes any call the API

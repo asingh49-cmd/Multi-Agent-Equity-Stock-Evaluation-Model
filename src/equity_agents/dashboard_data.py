@@ -1,0 +1,176 @@
+"""What the dashboard shows, as plain data (SPEC.md section 8).
+
+Pure functions over the committed forward-log files. Nothing here calls a vendor or a model, and nothing writes. The
+Streamlit page in ``dashboard/app.py`` only lays these results out, so everything that decides what a number means is
+tested here without Streamlit.
+
+The street-beat table is deliberately not ranked: rows are ordered by expected release date, and no function here
+sorts or numbers names by P(beat). The upcoming analyst estimate is never shown (the log holds only its hash).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from equity_agents.forward import GRADES_NAME, LOG_NAME, read_lines, verify_chain
+from equity_agents.streetforward import STREET_GRADES, STREET_LOG, latest_entries, street_report
+
+STATE_UPCOMING = "upcoming"
+STATE_AWAITING = "released, not yet graded"
+STATE_GRADED = "graded"
+STATE_EXCLUDED = "excluded from grading"
+STATE_SKIPPED = "not scored"
+STATES = (STATE_UPCOMING, STATE_AWAITING, STATE_GRADED, STATE_EXCLUDED, STATE_SKIPPED)
+
+BEAT_DEFINITION = (
+    "A beat means the reported EPS came in above the consensus estimate Yahoo showed before the release. "
+    "P(beat) is the fixed model's probability of that."
+)
+NOT_ADVICE = "Research prioritization, not investment advice. Nothing on this page is a recommendation or a forecast."
+
+
+@dataclass(frozen=True)
+class StreetView:
+    entries: list[dict]
+    grades: list[dict]
+    problems: list[str]
+    report: dict
+    last_logged_at: datetime | None
+    skipped_reasons: dict[str, int] = field(default_factory=dict)
+
+
+def _parse(ts: str) -> datetime:
+    d = datetime.fromisoformat(ts)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def load_street(directory: Path | str) -> StreetView:
+    """Read the street-beat chain and its grades. Raises ForwardLogError if a file is not valid JSON."""
+    d = Path(directory)
+    entries = read_lines(d / STREET_LOG)
+    grades = read_lines(d / STREET_GRADES)
+    problems = verify_chain(entries)
+    last = max((_parse(e["logged_at"]) for e in entries), default=None)
+    latest = latest_entries(entries).values()
+    reasons = Counter(e["skipped"] for e in latest if e.get("skipped"))
+    return StreetView(entries, grades, problems, street_report(entries, grades), last, dict(reasons))
+
+
+def _grade_state(entry: dict, grades_by_entry: dict[str, dict], today: date) -> str:
+    if entry.get("skipped"):
+        return STATE_SKIPPED
+    g = grades_by_entry.get(entry["hash"])
+    if g is not None:
+        return STATE_GRADED if g["status"] == "graded" else STATE_EXCLUDED
+    return STATE_AWAITING if date.fromisoformat(entry["expected_day"]) < today else STATE_UPCOMING
+
+
+def name_rows(entries: Sequence[dict], grades: Sequence[dict], now: datetime) -> list[dict]:
+    """One row per company: its latest entry. Ordered by expected release date, then ticker; never by P(beat)."""
+    by_entry = {g["entry_hash"]: g for g in grades}
+    count = Counter(e["ticker"] for e in entries)
+    revised = {e["ticker"] for e in entries if e.get("revised_history")}
+    rows = []
+    for t, e in latest_entries(entries).items():
+        logged = _parse(e["logged_at"])
+        row = {
+            "ticker": t,
+            "state": _grade_state(e, by_entry, now.date()),
+            "skipped_reason": e.get("skipped"),
+            "entries_logged": count[t],
+            "logged_at": logged,
+            "data_age_days": round((now - logged).total_seconds() / 86400, 1),
+            "revised_history": t in revised,
+        }
+        if not e.get("skipped"):
+            b, s = e["baselines"], e["signals"]
+            row |= {
+                "expected_day": e["expected_day"],
+                "days_to_release": (date.fromisoformat(e["expected_day"]) - now.date()).days,
+                "p_beat": e["p_beat"],
+                "own_rate_recent_8": b["own_rate_recent_8"],
+                "own_rate_all": b["own_rate_all"],
+                "pooled_rate": b["pooled_rate"],
+                "last_quarter_beat": b["last_quarter_beat"],
+                "known_quarters": b["known_quarters"],
+                "beat_rate_8": s["beat_rate_8"],
+                "last_surprise_pct": s["last_surprise_pct"],
+                "mean_surprise_4": s["mean_surprise_4"],
+            }
+        rows.append(row)
+    rows.sort(key=lambda r: (r["state"] == STATE_SKIPPED, r.get("expected_day", ""), r["ticker"]))
+    return rows
+
+
+def _what_changed(old: dict | None, new: dict) -> list[str]:
+    if old is None:
+        return ["first entry"]
+    if old.get("skipped") or new.get("skipped"):
+        return ["scored status changed"] if bool(old.get("skipped")) != bool(new.get("skipped")) else []
+    out = []
+    if old["expected_day"] != new["expected_day"]:
+        out.append("expected date")
+    if old["estimate_sha256"] != new["estimate_sha256"]:
+        out.append("estimate (value not stored)")
+    out += [f"signal {k}" for k in new["signals"] if old["signals"].get(k) != new["signals"][k]]
+    return out
+
+
+def name_history(entries: Sequence[dict], ticker: str) -> list[dict]:
+    """Every entry logged for one company, oldest first, with what moved since the one before it."""
+    rows, prev = [], None
+    for e in (e for e in entries if e["ticker"] == ticker):
+        row = {
+            "logged_at": _parse(e["logged_at"]),
+            "entry": e["hash"][:12],
+            "changed": ", ".join(_what_changed(prev, e)) or "nothing that is scored",
+            "revised_history": bool(e.get("revised_history")),
+        }
+        if e.get("skipped"):
+            row["skipped_reason"] = e["skipped"]
+        else:
+            row |= {
+                "expected_day": e["expected_day"],
+                "p_beat": e["p_beat"],
+                "own_rate_recent_8": e["baselines"]["own_rate_recent_8"],
+                "model": e["model"]["id"],
+            }
+        rows.append(row)
+        prev = e
+    return rows
+
+
+def earlier_log_rows(directory: Path | str) -> tuple[list[dict], list[str]]:
+    """The first, SUE-class log (`log.jsonl`), latest entry per name, with no rank. Returns rows and chain problems."""
+    d = Path(directory)
+    entries = read_lines(d / LOG_NAME)
+    graded = {g["entry_hash"] for g in read_lines(d / GRADES_NAME)}
+    rows = []
+    for t, e in latest_entries(entries).items():
+        row = {"ticker": t, "logged_at": _parse(e["logged_at"]), "graded": e["hash"] in graded}
+        if e.get("skipped"):
+            row["skipped_reason"] = e["skipped"]
+        else:
+            p = e["proba"]
+            row |= {
+                "predicted_class": e["pred_class"],
+                "p_up": p["up"],
+                "p_flat": p["flat"],
+                "p_down": p["down"],
+                "baseline_last_class": e["baselines"]["last_class"],
+                "baseline_majority": e["baselines"]["majority"],
+            }
+        rows.append(row)
+    rows.sort(key=lambda r: r["ticker"])
+    return rows, verify_chain(entries)
+
+
+def data_age_text(last: datetime | None, now: datetime) -> str:
+    if last is None:
+        return "nothing logged yet"
+    hours = (now - last).total_seconds() / 3600
+    return f"{hours:.0f} hours ago" if hours < 48 else f"{hours / 24:.0f} days ago"

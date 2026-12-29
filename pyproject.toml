@@ -17,6 +17,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+dashboard = [
+    "streamlit>=1.69.0",
+]
 dev = [
     "opentelemetry-sdk>=1.46.2",
     "pytest>=8",
