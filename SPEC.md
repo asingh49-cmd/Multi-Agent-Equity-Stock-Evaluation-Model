@@ -264,6 +264,14 @@ it is labelled as such on the page, in words, above the table.
 
 Forward-log page (built first):
 
+- Top section: title with a chain badge (green and "intact", or red and "broken") and the log's age; a one-line
+  statement of what the page is; a "how to read this page" panel (what a beat is, what each baseline is, why nothing is
+  ranked, the known limits including the single data source); four counts (names scored, next release, releases graded,
+  names awaiting a grade); an evidence-progress card that shows how far graded releases and quarters are from the
+  thresholds a first reading needs; and a chart of expected releases per week, so a reader can see when evidence arrives.
+- Look: colours, font sizes and chart palettes live in `.streamlit/config.toml` (light and dark), with no custom CSS and
+  no web fonts, so a visitor's browser calls no third party. Built from native Streamlit elements only.
+- Filters above the table: release window, state, and a ticker search.
 - Header: chain status (intact or broken, from the same hash check the CLI uses), entries, names, skipped names with
   reasons, releases graded, the reading text from `street_report` (it says when n is too small to support a conclusion).
 - Table: one row per name, latest entry, with data age and days to the expected release.

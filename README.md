@@ -123,6 +123,7 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
   ordered by expected release date (not ranked), P(beat) beside the baselines it has to beat, and each name's history.
   It reads the committed files only, shows no analyst estimates, and says in words when too few releases are graded to
   read anything. Install with `uv sync --group dashboard`.
+  Colours are set in `.streamlit/config.toml`. Hosting it on Streamlit Community Cloud: `docs/dashboard_hosting.md`.
 - `--judge` adds the faithfulness flag: a second model checks each claim against its quote and marks doubtful ones
   `REVIEW`. It is a flag, never a gate. The code verifier (the quote exists, its numbers match) is the only hard gate.
 - Every run prints its cost against the cap, notes any model whose price is not confirmed, and notes any call the API

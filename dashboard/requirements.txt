@@ -1,0 +1,12 @@
+# Dependencies for the hosted dashboard only (Streamlit Community Cloud reads the requirements file that sits next to
+# the entrypoint before it looks at the repository root, so this file keeps uv.lock's full install out of the hosted app).
+# The page imports equity_agents from src/ directly (see the path fallback at the top of dashboard/app.py), so the
+# project itself is not installed. Versions are the ones in uv.lock; keep them in step when that file changes.
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+httpx==0.29.0
+beautifulsoup4==4.15.0
+lxml==6.2.1

@@ -16,9 +16,13 @@ from equity_agents.dashboard_data import (
     STATE_UPCOMING,
     data_age_text,
     earlier_log_rows,
+    evidence_progress,
+    in_window,
     load_street,
     name_history,
     name_rows,
+    next_release,
+    release_calendar,
 )
 from equity_agents.forward import GRADES_NAME, LOG_NAME, append_entries
 from equity_agents.streetforward import STREET_GRADES, STREET_LOG
@@ -259,3 +263,62 @@ class TestText:
 
 def test_grades_file_name_is_the_one_the_workflow_writes():
     assert STREET_GRADES == "street_grades.jsonl"
+
+
+class TestTopSection:
+    def rows(self, tmp_path, *bodies, grades=()):
+        return name_rows(write_street(tmp_path, list(bodies)), list(grades), NOW)
+
+    def test_progress_toward_a_first_reading(self):
+        p = evidence_progress({"releases_comparable": 125, "quarters_spanned": 1})
+        assert p["graded_needed"] == 500 and p["quarters_needed"] == 2
+        assert p["graded_share"] == 0.25 and p["quarters_share"] == 0.5 and p["ready"] is False
+
+    def test_progress_is_capped_and_ready_needs_both(self):
+        assert evidence_progress({"releases_comparable": 900, "quarters_spanned": 1})["ready"] is False
+        done = evidence_progress({"releases_comparable": 900, "quarters_spanned": 3})
+        assert done["ready"] is True and done["graded_share"] == 1.0 and done["quarters_share"] == 1.0
+
+    def test_progress_with_nothing_graded(self):
+        assert evidence_progress({})["graded_share"] == 0.0
+
+    def test_calendar_counts_upcoming_names_per_monday_week(self, tmp_path):
+        rows = self.rows(
+            tmp_path,
+            street("A", day="2027-01-12"),  # a Tuesday: week of Mon 2027-01-11
+            street("B", day="2027-01-15"),  # same week
+            street("C", day="2027-01-18"),  # next Monday
+            skipped("D"),
+            street("PAST", day="2027-01-05"),  # released: not counted
+        )
+        assert release_calendar(rows) == [
+            {"week_starting": "2027-01-11", "releases": 2},
+            {"week_starting": "2027-01-18", "releases": 1},
+        ]
+
+    def test_calendar_is_empty_with_nothing_ahead(self, tmp_path):
+        assert release_calendar(self.rows(tmp_path, street("PAST", day="2027-01-05"))) == []
+
+    def test_next_release_lists_every_name_that_day(self, tmp_path):
+        rows = self.rows(
+            tmp_path, street("B", day="2027-01-20"), street("A", day="2027-01-20"), street("Z", day="2027-02-01")
+        )
+        assert next_release(rows) == {"day": "2027-01-20", "days_to_release": 10, "tickers": ["A", "B"]}
+
+    def test_next_release_ignores_released_and_skipped(self, tmp_path):
+        rows = self.rows(tmp_path, street("PAST", day="2027-01-05"), skipped("X"))
+        assert next_release(rows) is None
+
+    def test_windows(self, tmp_path):
+        rows = self.rows(
+            tmp_path,
+            street("NEAR", day="2027-01-14"),
+            street("MID", day="2027-02-05"),
+            street("FAR", day="2027-04-01"),
+            skipped("NS"),
+        )
+        names = lambda w: [r["ticker"] for r in in_window(rows, w)]  # noqa: E731
+        assert names("Next 7 days") == ["NEAR"]  # 4 days ahead
+        assert names("Next 30 days") == ["NEAR", "MID"]
+        assert names("Next 60 days") == ["NEAR", "MID"]
+        assert names("All") == ["NEAR", "MID", "FAR", "NS"]

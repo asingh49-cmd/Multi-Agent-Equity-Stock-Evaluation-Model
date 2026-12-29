@@ -13,11 +13,18 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from equity_agents.forward import GRADES_NAME, LOG_NAME, read_lines, verify_chain
-from equity_agents.streetforward import STREET_GRADES, STREET_LOG, latest_entries, street_report
+from equity_agents.streetforward import (
+    MIN_GRADED_FOR_READING,
+    MIN_QUARTERS_FOR_READING,
+    STREET_GRADES,
+    STREET_LOG,
+    latest_entries,
+    street_report,
+)
 
 STATE_UPCOMING = "upcoming"
 STATE_AWAITING = "released, not yet graded"
@@ -174,3 +181,53 @@ def data_age_text(last: datetime | None, now: datetime) -> str:
         return "nothing logged yet"
     hours = (now - last).total_seconds() / 3600
     return f"{hours:.0f} hours ago" if hours < 48 else f"{hours / 24:.0f} days ago"
+
+
+def evidence_progress(report: dict) -> dict:
+    """How far the forward test is from a first reading, with the same thresholds the report itself applies."""
+    graded = report.get("releases_comparable", 0)
+    quarters = report.get("quarters_spanned", 0)
+    return {
+        "graded": graded,
+        "graded_needed": MIN_GRADED_FOR_READING,
+        "graded_share": min(graded / MIN_GRADED_FOR_READING, 1.0),
+        "quarters": quarters,
+        "quarters_needed": MIN_QUARTERS_FOR_READING,
+        "quarters_share": min(quarters / MIN_QUARTERS_FOR_READING, 1.0),
+        "ready": graded >= MIN_GRADED_FOR_READING and quarters >= MIN_QUARTERS_FOR_READING,
+    }
+
+
+def release_calendar(rows: Sequence[dict]) -> list[dict]:
+    """Scored names whose release is still ahead, counted per week (the Monday that starts it), oldest week first."""
+    weeks: Counter[date] = Counter()
+    for r in rows:
+        if r["state"] == STATE_UPCOMING:
+            d = date.fromisoformat(r["expected_day"])
+            weeks[d - timedelta(days=d.weekday())] += 1
+    return [{"week_starting": w.isoformat(), "releases": n} for w, n in sorted(weeks.items())]
+
+
+def next_release(rows: Sequence[dict]) -> dict | None:
+    """The earliest upcoming release day and every name expected that day."""
+    ahead = [r for r in rows if r["state"] == STATE_UPCOMING]
+    if not ahead:
+        return None
+    first = min(r["expected_day"] for r in ahead)
+    on_day = sorted(r["ticker"] for r in ahead if r["expected_day"] == first)
+    return {
+        "day": first,
+        "days_to_release": next(r["days_to_release"] for r in ahead if r["expected_day"] == first),
+        "tickers": on_day,
+    }
+
+
+WINDOWS = {"Next 7 days": 7, "Next 30 days": 30, "Next 60 days": 60, "All": None}
+
+
+def in_window(rows: Sequence[dict], window: str) -> list[dict]:
+    """Rows whose release is within the window. 'All' keeps every row, including names with no release date."""
+    days = WINDOWS[window]
+    if days is None:
+        return list(rows)
+    return [r for r in rows if r.get("days_to_release") is not None and r["days_to_release"] <= days]
