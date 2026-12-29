@@ -34,7 +34,7 @@ from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "news_blurb.md"
 WINDOW_DAYS = 30  # how far back a news item may be
-MAX_ITEMS = 6  # items shown to the model
+MAX_ITEMS = 10  # items shown to the model (6 let three uninformative primary copies crowd out the real stories)
 MAX_CLAIMS = 3  # claims kept per company
 MAX_QUOTE_CHARS = 250  # the prompt asks for 200; the headroom keeps a good claim from failing on a few characters
 MAX_CLAIM_CHARS = 300
@@ -84,7 +84,7 @@ _PRICE_WORDS = re.compile(
 # happened, so it is dropped before the model sees it.
 _HUB_TITLE = re.compile(
     r"\b(?:stock|share)\s+(?:price|quote|forecast|prediction|analysis)|\b(?:latest\s+)?(?:stock\s+)?news\s+(?:today|&\s+(?:headlines|analysis|updates))"
-    r"|\bstock\s+news\b|\bprice\s+prediction\b|\bstock\s+sentiment\b|\bhealth\s+check\b|\bnews,\s+filings\b|\bnews\s+and\s+press\s+releases\b",
+    r"|\bstock\s+news\b|\bprice\s+prediction\b|\bstock\s+sentiment\b|\bhealth\s+check\b|\bnews,\s+filings\b|\bnews\s+and\s+press\s+releases\b|\bcompany\s+profile\b|\blatest\s+press\s+releases\b|\bcorporate\s+news\b",
     re.IGNORECASE,
 )
 # Headlines that report the share price moving ("Shares Trading Up 4.49% Today", "Stock Up +7.24% Today?"). Used on
@@ -202,6 +202,11 @@ def source_rank(url: str) -> int:
     return 1 if host == "reuters.com" or host.endswith(".reuters.com") else 2
 
 
+def _content_fingerprint(item: NewsItem) -> str:
+    """The start of the snippet with punctuation and case removed, so two copies of one release match."""
+    return re.sub(r"[^a-z0-9]+", " ", item.snippet.lower()).strip()[:160]
+
+
 def choose_items(
     found: list[NewsItem], ticker: str, company: str, now: datetime, *, window_days: int = WINDOW_DAYS
 ) -> tuple[list[NewsItem], dict[str, int]]:
@@ -236,6 +241,17 @@ def choose_items(
             seen_titles.add(normalize_whitespace(it.title).lower())
             kept.append(it)
     kept.sort(key=lambda i: (source_rank(i.url), -i.published_at.timestamp()))  # type: ignore[union-attr]
+    # The same release often arrives twice (the company's own site and a wire copy). Keep the first, which is the
+    # higher-ranked copy, so duplicates do not use up the limit.
+    unique, prints = [], set()
+    for it in kept:
+        fp = _content_fingerprint(it)
+        if fp in prints:
+            dropped["duplicate"] += 1
+        else:
+            prints.add(fp)
+            unique.append(it)
+    kept = unique
     if len(kept) > MAX_ITEMS:
         dropped["beyond the item limit"] += len(kept) - MAX_ITEMS
     return kept[:MAX_ITEMS], dict(dropped)

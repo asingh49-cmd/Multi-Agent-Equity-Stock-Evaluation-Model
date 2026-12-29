@@ -10,6 +10,7 @@ from fakes import FakeClient
 from equity_agents.llm import JudgeModels, LLMOutputError, LLMUnavailable, Models
 from equity_agents.newsbrief import (
     MAX_CLAIMS,
+    MAX_ITEMS,
     NEWS_SCHEMA,
     build_news_graph,
     choose_items,
@@ -34,12 +35,15 @@ JUDGE = JudgeModels("judge-model", "judge-bulk")
 def item(
     n=1,
     title="Delta Air Lines opens a new hub",
-    snippet="Delta Air Lines said it will open a hub in Austin in 2027, adding 40 daily flights.",
+    snippet=None,
     days=2,
     url=None,
     domain="www.reuters.com",
 ):
     url = url or f"https://{domain}/story-{n}"
+    snippet = (
+        snippet or f"Delta Air Lines said it will open a hub in Austin in 2027, adding 40 daily flights. Story {n}."
+    )
     return NewsItem(f"id{n:02d}", url, title, snippet, NOW - timedelta(days=days), domain)
 
 
@@ -108,9 +112,9 @@ def test_choose_drops_undated_future_old_offtopic_and_duplicate_items_and_counts
 
 
 def test_choose_orders_newest_first_and_caps_the_count():
-    found = [item(i, days=i, title=f"Delta Air Lines story {i}") for i in range(1, 10)]
+    found = [item(i, days=i, title=f"Delta Air Lines story {i}") for i in range(1, MAX_ITEMS + 4)]
     kept, dropped = choose_items(found, "DAL", "Delta Air Lines", NOW)
-    assert [i.source_id for i in kept] == ["id01", "id02", "id03", "id04", "id05", "id06"]
+    assert [i.source_id for i in kept] == [f"id{n:02d}" for n in range(1, MAX_ITEMS + 1)]
     assert dropped["beyond the item limit"] == 3
 
 
@@ -524,7 +528,7 @@ def test_a_refusal_on_the_first_search_stops_before_the_second():
 
 def test_the_companys_own_words_come_before_newer_commentary_and_the_cap_cuts_commentary_first():
     commentary = [
-        item(n, title=f"Delta Air Lines commentary {n}", days=n, domain="finance.yahoo.com") for n in range(1, 8)
+        item(n, title=f"Delta Air Lines commentary {n}", days=n, domain="finance.yahoo.com") for n in range(1, 13)
     ]
     own_words = [
         item(20, title="Delta Air Lines declares dividend", days=10, domain="ir.delta.com"),
@@ -533,8 +537,8 @@ def test_the_companys_own_words_come_before_newer_commentary_and_the_cap_cuts_co
     reuters = [item(22, title="Delta Air Lines names a CFO", days=8, domain="www.reuters.com")]
     kept, dropped = choose_items(commentary + own_words + reuters, "DAL", "Delta Air Lines", NOW)
     assert [i.domain for i in kept[:3]] == ["ir.delta.com", "www.prnewswire.com", "www.reuters.com"]
-    assert [i.source_id for i in kept[3:]] == ["id01", "id02", "id03"]  # the newest three of seven commentary pieces
-    assert dropped == {"beyond the item limit": 4}
+    assert [i.source_id for i in kept[3:]] == [f"id{n:02d}" for n in range(1, MAX_ITEMS - 2)]  # newest commentary
+    assert dropped == {"beyond the item limit": 15 - MAX_ITEMS}
 
 
 def test_within_a_rank_the_newest_item_comes_first():
@@ -562,3 +566,46 @@ def test_a_wire_copy_on_morningstar_ranks_with_the_company_s_own_words_not_with_
     kept, _ = choose_items(commentary + [wire, other], "DAL", "Delta Air Lines", NOW)
     # the wire copy first although it is the oldest; then the rest newest first, the Dow Jones copy among them
     assert [i.source_id for i in kept] == ["id30", "id01", "id02", "id31"]
+
+
+def test_three_copies_of_one_release_count_once_and_a_primary_copy_is_kept():
+    same = "Constellation Brands to Report Third Quarter Fiscal 2027 Financial Results on January 6, 2027. " * 2
+    ir = item(1, title="Delta Air Lines to report results", snippet="# " + same, domain="ir.delta.com")
+    wire = item(
+        2,
+        title="Delta Air Lines to Report Results",
+        snippet=same,
+        domain="www.morningstar.com",
+        url="https://www.morningstar.com/news/business-wire/20261210/x",
+    )
+    yahoo = item(3, title="Delta Air Lines (DAL) reports results", snippet=same.upper(), domain="finance.yahoo.com")
+    kept, dropped = choose_items([yahoo, wire, ir], "DAL", "Delta Air Lines", NOW)
+    assert len(kept) == 1 and kept[0].domain in {"ir.delta.com", "www.morningstar.com"}  # a primary copy, never Yahoo
+    assert dropped == {"duplicate": 2}
+
+
+def test_distinct_stories_with_a_similar_opening_are_not_merged():
+    a = item(
+        1,
+        title="Delta Air Lines orders jets",
+        snippet="Delta Air Lines said on Monday it ordered 31 Airbus jets with deliveries from 2029.",
+    )
+    b = item(
+        2,
+        title="Delta Air Lines names a CFO",
+        snippet="Delta Air Lines said on Monday it named a new chief financial officer effective in March.",
+    )
+    assert len(choose_items([a, b], "DAL", "Delta Air Lines", NOW)[0]) == 2
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Constellation Brands, Inc. (STZ) Company Profile & Facts - Yahoo Finance",
+        "Constellation Brands, Inc. (STZ) Latest Press Releases & Corporate News - Yahoo Finance",
+    ],
+)
+def test_yahoo_profile_and_news_index_pages_are_hubs(title):
+    it = item(title=title, snippet="Constellation Brands list of items.", domain="finance.yahoo.com")
+    kept, dropped = choose_items([it], "STZ", "Constellation Brands, Inc.", NOW)
+    assert kept == [] and dropped == {"quote page or price headline": 1}
