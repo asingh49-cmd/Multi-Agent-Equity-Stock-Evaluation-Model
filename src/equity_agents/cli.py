@@ -101,7 +101,7 @@ from equity_agents.llm import (
     Models,
     ModelUnavailable,
 )
-from equity_agents.newsbrief import WINDOW_DAYS, build_news_graph, company_names
+from equity_agents.newsbrief import WINDOW_DAYS, build_news_graph, company_names, review_markdown
 from equity_agents.prices import Fetcher, PricePull, load_pull, register_etfs, sector_etf
 from equity_agents.pricing import BudgetGuard, cap_from_env, price_is_unverified
 from equity_agents.runner import RunDeps, run_pipeline
@@ -1155,6 +1155,10 @@ def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     path = args.out or str(Path(args.data_dir) / "spotlight" / "news.json")
     _write_json(path, result)
     out.write(f"written to {path}\n")
+    if args.review_md:
+        Path(args.review_md).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.review_md).write_text(review_markdown(result), encoding="utf-8")
+        out.write(f"review sheet written to {args.review_md}\n")
     out.write("\n".join(cost_report(guard, budgeted, [models.subagent, *(judge.ids() if judge else [])])) + "\n")
     return EXIT_INCOMPLETE if any(_incomplete(r) for r in entries.values()) else EXIT_OK
 
@@ -1330,6 +1334,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tickers", help="comma-separated; default: the names the spotlight page shows")
     p.add_argument("--days", type=int, default=WINDOW_DAYS, help=f"how far back news may be (default {WINDOW_DAYS})")
     p.add_argument("--dry-run", action="store_true", help="show the names and the request count; call nothing")
+    p.add_argument("--review-md", metavar="PATH", help="also write a sheet for the person approving the notes")
 
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])

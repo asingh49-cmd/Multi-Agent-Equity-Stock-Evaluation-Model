@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 from langgraph.graph import END, START, StateGraph
 
 from equity_agents.citations import SOURCED, Claim, normalize_whitespace, verify_claim
+from equity_agents.dashboard_data import md_escape, safe_link
 from equity_agents.faithfulness import judge_news_claims, needs_review
 from equity_agents.faithfulness import summarize as summarize_verdicts
 from equity_agents.llm import JudgeModels, LLMClient, LLMOutputError, LLMUnavailable, Models
@@ -520,3 +521,51 @@ def build_news_graph(
 
 def now_utc() -> datetime:
     return datetime.now(UTC)
+
+
+def review_markdown(doc: dict) -> str:
+    """A sheet for the person who approves the notes: every claim with its quote and link, the judge's flags, and what
+    code dropped. Third-party text is escaped (no links, no @mentions, no issue references) because it ends up in a
+    pull request body."""
+    entries = doc.get("entries", {})
+    kept = sum(len(r.get("claims", [])) for r in entries.values())
+    lines = [
+        f"## Spotlight news for review ({doc.get('generated_at', '')[:10]})",
+        "",
+        "**Merging this pull request publishes these notes on the public dashboard.** Read each claim against "
+        "its quote and its link. The quote check and the number check are done by code. Whether a sentence says "
+        "more than its quote is judged by a second model and shown as flagged, which can be wrong either way. "
+        "Close the pull request to publish nothing, or edit `data/spotlight/news.json` on the branch to remove "
+        "a claim.",
+        "",
+        f"{kept} claim(s) for {len(entries)} name(s). Live-only: a search result of the day, not evidence for the "
+        f"model. Tavily requests: {doc.get('tavily', {}).get('requests', 0)}.",
+        "",
+    ]
+    for ticker, r in entries.items():
+        claims = r.get("claims", [])
+        lines.append(f"### {md_escape(ticker)}: {md_escape(r.get('company', ''))} ({len(claims)} claim(s))")
+        if not claims:
+            lines.append("No claim passed the checks, so the dashboard shows no news for this name.")
+        for i, c in enumerate(claims, 1):
+            flag = ""
+            if c.get("needs_review"):
+                reason = (c.get("faithfulness") or {}).get("reason", "")
+                flag = f" **FLAGGED by the second check:** {md_escape(reason)}"
+            lines.append(
+                f"{i}. {md_escape(c['claim'])} ([{md_escape(c['domain'])}]({safe_link(c['url'])}), "
+                f"{c['published_at'][:10]}).{flag}"
+            )
+            lines.append(f"   > \u201c{md_escape(c['quote'])}\u201d")
+        shown = len(r.get("items_shown_to_model", []))
+        rejected = len(r.get("rejected", []))
+        counts = sorted(r.get("dropped_items", {}).items())
+        dropped = ", ".join(f"{md_escape(k)} {v}" for k, v in counts) or "none"
+        lines.append(
+            f"- {r.get('items_found', 0)} results found, {shown} shown to the model, {rejected} claim(s) rejected "
+            f"by the code check. Dropped before the model: {dropped}."
+        )
+        for e in r.get("errors", []):
+            lines.append(f"- **Problem:** {md_escape(e)}")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"

@@ -285,7 +285,9 @@ reason. It is deliberately a different thing from the table, so it has its own r
   stays visible with a marker. Sources are an allowlist (Yahoo Finance, Reuters, Finviz /news/, PR Newswire, Business Wire,
   Morningstar /news/ and investor-relations hosts), enforced in code. Code removes quote and rating pages, price-move headlines, off-topic and undated items,
   and items whose date disagrees with the date in their URL, before the model sees anything, and rejects any claim whose
-  quote or sentence carries price-move, rating or advice wording. Live-only. Alpha Vantage is not used for blurbs (its terms are
+  quote or sentence carries price-move, rating or advice wording. Live-only. The weekly `spotlight-news` workflow
+  (docs/spotlight_news.md) pushes the file to a review branch and opens a pull request with a review sheet; merging it
+  is the publication step, and the workflow never commits to `main`. Alpha Vantage is not used for blurbs (its terms are
   unread and news sentiment is a premium feature). Stage 3: a "just reported" section, which needs the grade record to store the size
   of the surprise.
 

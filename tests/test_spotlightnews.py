@@ -171,3 +171,16 @@ def test_nothing_ahead_means_nothing_to_look_up(setup, tmp_path):
         out=out,
     )
     assert code == cli.EXIT_OK and "nothing to look up" in out.getvalue()
+
+
+def test_a_review_sheet_is_written_when_asked(setup):
+    sheet = setup / "out" / "review.md"
+    out, _, _ = run(setup, "--review-md", str(sheet), responses=[{"claims": [GOOD]}, {"claims": []}])
+    text = sheet.read_text()
+    assert f"review sheet written to {sheet}" in out
+    assert "Merging this pull request publishes" in text and "### AAA" in text and "### BBB" in text
+
+
+def test_no_review_sheet_is_written_unless_asked(setup):
+    run(setup, responses=[{"claims": [GOOD]}, {"claims": []}])
+    assert not list(setup.rglob("review.md"))

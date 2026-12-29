@@ -1,0 +1,134 @@
+name: spotlight-news
+
+# News notes for the dashboard's spotlight page (SPEC.md section 8, docs/spotlight_news.md).
+#
+# What it does: looks up news for the names the spotlight page is showing (Tavily, an allowlist of sources), has a model
+# write up to three cited claims per name, checks every claim in code, and writes data/spotlight/news.json.
+#
+# Review gate: it never commits to main. A live run pushes the file to the branch "spotlight-news" and opens (or
+# updates) a pull request whose body is a review sheet: every claim with its quote and link, and the second-check flags.
+# Merging the pull request is what publishes the notes on the public app. Closing it publishes nothing.
+#
+# It only does anything live when told to: a manual run with "dry run" unticked, or a scheduled run once the repository
+# variable SPOTLIGHT_NEWS_LIVE is "true". Every other run is a dry run that prints the names and the request count and
+# calls nothing. A live run needs two repository secrets (TAVILY_API_KEY, GEMINI_API_KEY) and the model ids as repository
+# variables (MODEL_ORCHESTRATOR, MODEL_SUBAGENT, MODEL_ROUTER, MODEL_JUDGE, MODEL_JUDGE_BULK); it stops and names what is
+# missing. A run costs about 2 Tavily credits per name (up to 12 a week of the free 1,000 a month) and a few cents of
+# model calls, capped at $1.
+on:
+  schedule:
+    - cron: "47 14 * * 1" # Mondays, 14:47 UTC: after street-forward (12:17) has had time to commit its log
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: show the names and the request count; call nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: spotlight-news
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIVE: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) || (github.event_name == 'schedule' && vars.SPOTLIGHT_NEWS_LIVE == 'true') }}
+      BRANCH: spotlight-news
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - name: Dry run
+        if: env.LIVE != 'true'
+        shell: bash
+        run: |
+          { echo '### spotlight news: dry run'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          uv run python -m equity_agents spotlightnews --dry-run 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the settings a live run needs
+        if: env.LIVE == 'true'
+        shell: bash
+        env:
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL_ORCHESTRATOR: ${{ vars.MODEL_ORCHESTRATOR }}
+          MODEL_SUBAGENT: ${{ vars.MODEL_SUBAGENT }}
+          MODEL_ROUTER: ${{ vars.MODEL_ROUTER }}
+          MODEL_JUDGE: ${{ vars.MODEL_JUDGE }}
+          MODEL_JUDGE_BULK: ${{ vars.MODEL_JUDGE_BULK }}
+        run: |
+          missing=""
+          for n in TAVILY_API_KEY GEMINI_API_KEY MODEL_ORCHESTRATOR MODEL_SUBAGENT MODEL_ROUTER MODEL_JUDGE MODEL_JUDGE_BULK; do
+            if [ -z "${!n}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing. Add TAVILY_API_KEY and GEMINI_API_KEY as repository secrets and the MODEL_* ids as repository variables (docs/spotlight_news.md)."
+            exit 1
+          fi
+          echo "all settings present"
+      - name: Look up the news
+        if: env.LIVE == 'true'
+        shell: bash
+        env:
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL_ORCHESTRATOR: ${{ vars.MODEL_ORCHESTRATOR }}
+          MODEL_SUBAGENT: ${{ vars.MODEL_SUBAGENT }}
+          MODEL_ROUTER: ${{ vars.MODEL_ROUTER }}
+          MODEL_JUDGE: ${{ vars.MODEL_JUDGE }}
+          MODEL_JUDGE_BULK: ${{ vars.MODEL_JUDGE_BULK }}
+        run: |
+          { echo '### spotlight news'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          uv run python -m equity_agents spotlightnews --judge --cap 1.00 --review-md "$RUNNER_TEMP/review.md" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          status=${PIPESTATUS[0]}
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          # 1 is a setup problem: stop. 3 means the run finished but was cut short or had a problem; the file and the
+          # review sheet list it, so carry on and let the reviewer see it.
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then exit "$status"; fi
+          if [ "$status" -eq 3 ]; then echo "::warning::The run was cut short or had a problem; see the review sheet."; fi
+          [ -f "$RUNNER_TEMP/review.md" ] && cat "$RUNNER_TEMP/review.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: Keep the file and the review sheet
+        if: env.LIVE == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotlight-news-${{ github.run_id }}
+          path: |
+            data/spotlight/news.json
+            ${{ runner.temp }}/review.md
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Open a pull request for review
+        if: env.LIVE == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain data/spotlight)" ]; then
+            echo "nothing changed since main; no pull request needed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add data/spotlight/news.json
+          git commit -m "Spotlight news for review: $(date -u +%F)"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --body-file "$RUNNER_TEMP/review.md"
+            echo "updated pull request #$number"
+          elif gh pr create --base main --head "$BRANCH" --title "Spotlight news for review $(date -u +%F)" --body-file "$RUNNER_TEMP/review.md"; then
+            echo "opened a pull request"
+          else
+            url="https://github.com/${GITHUB_REPOSITORY}/compare/main...${BRANCH}?expand=1"
+            echo "::warning::Could not open a pull request. The repository setting 'Allow GitHub Actions to create and approve pull requests' is probably off. The branch is pushed; open the pull request here: $url"
+            echo "Branch pushed. Open the pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          fi

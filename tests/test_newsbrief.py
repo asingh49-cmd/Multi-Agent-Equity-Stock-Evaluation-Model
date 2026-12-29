@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -609,3 +610,67 @@ def test_yahoo_profile_and_news_index_pages_are_hubs(title):
     it = item(title=title, snippet="Constellation Brands list of items.", domain="finance.yahoo.com")
     kept, dropped = choose_items([it], "STZ", "Constellation Brands, Inc.", NOW)
     assert kept == [] and dropped == {"quote page or price headline": 1}
+
+
+# --- the review sheet -----------------------------------------------------------------------------------------------
+
+
+def review_doc(**entry):
+    base = {
+        "ticker": "DAL",
+        "company": "Delta Air Lines",
+        "claims": [
+            {
+                "claim": "Delta reported $1.72 per share. [Click](http://evil.example.com) @someone #123",
+                "quote": "reported $1.72 EPS",
+                "url": "https://ir.delta.com/news(1)",
+                "domain": "ir.delta.com",
+                "published_at": "2026-12-05T00:00:00+00:00",
+                "needs_review": True,
+                "faithfulness": {"verdict": "partial", "reason": "States a guess as fact."},
+            }
+        ],
+        "rejected": [{"claim": "x", "quote": "y", "problems": ["quote is not in the source"]}],
+        "items_found": 40,
+        "items_shown_to_model": [{}] * 10,
+        "dropped_items": {"source not on the allowlist": 17},
+        "errors": [],
+        **entry,
+    }
+    return {"generated_at": "2026-12-29T14:47:00+00:00", "tavily": {"requests": 2}, "entries": {"DAL": base}}
+
+
+def test_the_review_sheet_tells_the_reader_that_merging_publishes():
+    from equity_agents.newsbrief import review_markdown
+
+    md = review_markdown(review_doc())
+    assert "Merging this pull request publishes these notes on the public dashboard" in md
+    assert "1 claim(s) for 1 name(s)" in md and "Tavily requests: 2" in md
+
+
+def test_the_review_sheet_shows_claim_quote_source_flag_and_what_was_dropped():
+    from equity_agents.newsbrief import review_markdown
+
+    md = review_markdown(review_doc())
+    assert "### DAL: Delta Air Lines (1 claim(s))" in md
+    assert "[ir.delta.com](https://ir.delta.com/news%281%29), 2026-12-05" in md
+    assert "**FLAGGED by the second check:** States a guess as fact" in md
+    assert "reported \\$1.72 EPS" in md
+    assert "10 shown to the model, 1 claim(s) rejected" in md and "source not on the allowlist 17" in md
+
+
+def test_third_party_text_in_the_review_sheet_cannot_link_mention_or_reference():
+    from equity_agents.newsbrief import review_markdown
+
+    md = review_markdown(review_doc())
+    assert "](http://evil.example.com)" not in md
+    assert "\\@someone" in md and "\\#123" in md  # escaped, so GitHub notifies nobody and links no issue
+    assert not re.search(r"(?<!\\)@someone|(?<!\\)#123", md)
+    assert "news(1)" not in md  # the URL's brackets are encoded so it cannot end the link early
+
+
+def test_a_name_with_no_claim_says_so_and_a_problem_is_listed():
+    from equity_agents.newsbrief import review_markdown
+
+    md = review_markdown(review_doc(claims=[], errors=["search refused: quota"]))
+    assert "No claim passed the checks" in md and "**Problem:** search refused" in md

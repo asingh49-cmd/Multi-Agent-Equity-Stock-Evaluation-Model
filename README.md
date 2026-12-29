@@ -96,7 +96,8 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
   `--accession`. Two runs are merged by default, and a claim seen in only one is marked as such.
 - `spotlightnews` looks up news for the names the spotlight page shows and writes `data/spotlight/news.json`. Sources are an allowlist (Yahoo Finance, Reuters, Finviz news, PR Newswire, Business Wire, Morningstar news, and
   investor-relations sites); code checks every claim (quote found in the stored snippet, numbers match, no price-move or rating wording);
-  the model only writes the sentences. Live-only: it is a search result of the day, never evidence for the model. Read
+  the model only writes the sentences. Live-only: it is a search result of the day, never evidence for the model. The `spotlight-news` workflow runs it weekly and opens a pull request for review (never
+  committing to `main`); see `docs/spotlight_news.md`. Read
   the output before committing it; `docs/eval_log.md` (2026-12-29) says what was checked and what was not.
 - `diff` compares the risk factors of the two latest 10-Ks. Code finds every changed paragraph; the model describes them.
   A 10-Q is not used because it points back to the 10-K.
