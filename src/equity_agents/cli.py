@@ -162,6 +162,7 @@ OPTIONAL_ENV = {
     "PHOENIX_TRACES_ENDPOINT": "where --trace sends spans (default http://localhost:6006/v1/traces)",
     "TAVILY_API_KEY": "Tavily news search; set for the planned live news agent, which is not built yet",
     "DATABENTO_API_KEY": "Databento minute bars; used only by `intraday pull`, which prices every request first",
+    "ALPHA_VANTAGE_API_KEY": "Alpha Vantage second source for earnings figures; planned cross-check, not built yet",
 }
 
 
