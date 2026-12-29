@@ -14,6 +14,7 @@ Commands
     forward report  the graded results so far, and whether the log's hash chain is intact
     intraday pull   fetch Databento minute bars (priced first, hard cap, --dry-run to see the estimate only)
     intraday backtest  the pre-registered intraday-data experiment on reaction size
+    crosscheck      spot-check saved Yahoo pulls against Alpha Vantage on a seeded sample (--dry-run draws only)
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -35,6 +36,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
+from equity_agents import crosscheck as xc
 from equity_agents.backtest import (
     backtest_intraday,
     format_backtest,
@@ -162,7 +164,7 @@ OPTIONAL_ENV = {
     "PHOENIX_TRACES_ENDPOINT": "where --trace sends spans (default http://localhost:6006/v1/traces)",
     "TAVILY_API_KEY": "Tavily news search; set for the planned live news agent, which is not built yet",
     "DATABENTO_API_KEY": "Databento minute bars; used only by `intraday pull`, which prices every request first",
-    "ALPHA_VANTAGE_API_KEY": "Alpha Vantage second source for earnings figures; planned cross-check, not built yet",
+    "ALPHA_VANTAGE_API_KEY": "Alpha Vantage second source; used only by `crosscheck` (25 requests a day free)",
 }
 
 
@@ -182,6 +184,7 @@ class Deps:
     now: Callable[[], datetime] | None = None  # None means the wall clock
     page: Callable[[str], bytes] | None = None  # None means a real HTTP GET (the constituent list)
     yahoo: Callable[[str], list[dict]] | None = None  # None means yfinance's earnings table (consensus)
+    alphavantage: Callable[[str], Any] | None = None  # None means Alpha Vantage's EARNINGS endpoint with the key
 
 
 def _real_llm(models: Models, judge: JudgeModels | None) -> LLMClient:
@@ -953,6 +956,74 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK
 
 
+def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    root = Path(args.data_dir)
+    paths = [Path(x) for x in args.pull] or sorted((root / "consensus" / "live").glob("pull_*.json"))[-1:]
+    if not paths:
+        raise CliError(
+            f"no saved Yahoo pull under {root / 'consensus' / 'live'}; run `streetforward log --dry-run` first"
+        )
+    labels = [p.stem for p in paths]
+    if len(set(labels)) != len(labels):
+        raise CliError("two of the pulls have the same file name; give each pull a different file")
+    pulls = {lab: xc.load_pull(p) for lab, p in zip(labels, paths, strict=True)}
+    now = deps.now() if deps.now else datetime.now(UTC)
+    try:
+        since = date.fromisoformat(args.since)
+    except ValueError:
+        raise CliError(f"--since must be a date like 2024-01-01, not {args.since!r}") from None
+    base = pulls[labels[0]]
+    changed: set[str] = set()
+    for lab in labels[1:]:
+        changed |= xc.changed_names(base, pulls[lab], since)
+    universe = sorted(set.intersection(*(set(p) for p in pulls.values())))
+    sample = xc.draw_sample(universe, sorted(changed), n=args.n, seed=args.seed)
+    out.write(
+        f"draw: {len(sample['names'])} names, seed {sample['seed']}, from {sample['universe']} names in every pull; "
+        f"{sample['disagreeing_names']} disagree between the pulls since {since}, "
+        f"{len(sample['from_disagreeing'])} of them drawn\n"
+        f"names: {', '.join(sample['names'])}\n"
+    )
+    ledger_dir = root / "crosscheck"
+    used = xc.ledger_used(ledger_dir, now.date())
+    out.write(f"requests this command has made today (UTC): {used} of {xc.DAILY_QUOTA} (the free daily quota)\n")
+    if args.dry_run:
+        out.write("dry run: no request was made\n")
+        return EXIT_OK
+    if used + len(sample["names"]) > xc.DAILY_QUOTA:
+        raise CliError(
+            f"{len(sample['names'])} more requests would pass the {xc.DAILY_QUOTA} a day this command has counted "
+            f"({used} used today, UTC; calls made by hand are not counted). Use a smaller --n, or wait"
+        )
+    if deps.alphavantage is not None:
+        fetch = deps.alphavantage
+    else:
+        key = os.environ.get("ALPHA_VANTAGE_API_KEY", "").strip()
+        if not key:
+            raise CliError("ALPHA_VANTAGE_API_KEY is not set; add it to .env and run `check`")
+        fetch = xc.http_fetch(key)
+    raw: dict[str, Any] = {}
+    calls = [0]
+
+    def recording(symbol: str):
+        payload = fetch(symbol)
+        if isinstance(payload, dict) and not any(k in payload for k in xc.REFUSAL_KEYS):
+            raw[symbol] = payload
+        return payload
+
+    def counted() -> None:
+        calls[0] += 1
+        xc.ledger_add(ledger_dir, now.date(), 1)
+
+    pause = 0.0 if deps.alphavantage is not None else xc.PAUSE_SECONDS
+    rep = xc.run_crosscheck(pulls, sample, recording, since, pause=pause, on_request=counted)
+    rep["pulls"] = {lab: str(p) for lab, p in zip(labels, paths, strict=True)}
+    path = xc.save_report(ledger_dir, rep, raw, now)
+    out.write("\n".join(xc.format_report(rep)) + "\n")
+    out.write(f"report and Alpha Vantage's answers saved locally (not committed): {path}\n")
+    return EXIT_OK if rep["complete"] else EXIT_INCOMPLETE
+
+
 def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     store = RawStore(Path(args.data_dir) / "raw")
     if args.action == "pull":
@@ -1092,6 +1163,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["fetch", "audit", "validity", "beat"])
     p.add_argument("--data-dir", default="data", help="holds consensus/, datasets/ and raw/ (default: data)")
 
+    p = sub.add_parser("crosscheck", help="spot-check saved Yahoo pulls against Alpha Vantage on a seeded sample")
+    p.add_argument(
+        "--pull",
+        action="append",
+        default=[],
+        help="a saved pull file; repeat to compare several (default: the latest in data/consensus/live)",
+    )
+    p.add_argument("--n", type=int, default=xc.DEFAULT_SAMPLE, help=f"names to check, at most {xc.DAILY_QUOTA}")
+    p.add_argument("--seed", type=int, default=xc.SEED, help="seed for the draw (recorded in the report)")
+    p.add_argument("--since", default=xc.DEFAULT_SINCE, help="compare quarters released on or after this date")
+    p.add_argument("--dry-run", action="store_true", help="show the draw and make no request")
+    p.add_argument("--data-dir", default="data", help="holds consensus/ and crosscheck/ (default: data)")
+
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
@@ -1121,6 +1205,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "universe": cmd_universe,
         "consensus": cmd_consensus,
         "streetforward": cmd_streetforward,
+        "crosscheck": cmd_crosscheck,
     }
     try:
         return handlers[args.command](args, deps or Deps(), out)
@@ -1133,6 +1218,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         ScoringError,
         SampleError,
         ConsensusError,
+        xc.CrosscheckError,
     ) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_USAGE

@@ -10,7 +10,7 @@ The yfinance pulls that feed the street-beat forward log need no key and are not
 | Service | Key variable | Status in this project | Spend so far |
 |---|---|---|---|
 | Databento | `DATABENTO_API_KEY` | Used once, for the reaction-size experiment. Null result; not pursued further. | $6.72 (that run's cap was $10; the account cap is $50) |
-| Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | Key is set. Planned second source to cross-check Yahoo's earnings figures. **Nothing reads it yet.** | $0 |
+| Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | Used by `crosscheck`, a spot check of saved Yahoo pulls on a seeded sample. Run once on 2026-12-28. | 22 of that day's 25 free requests |
 | Tavily | `TAVILY_API_KEY` | Key is set. Planned for the live news agent. **Nothing reads it yet.** | $0 |
 
 ## What "live" means in this document
@@ -105,12 +105,12 @@ query parameter; responses are JSON (default) or CSV (`datatype=csv`, on most en
   (the Terms of Service were not fetched).
 
 **What this project uses it for**
-- **Planned, not built:** a second record for the street-beat forward log. The pre-registration in `eval_log.md`
+- **Built 2026-12-28 (`crosscheck`), run once:** a second record for the street-beat forward log. The pre-registration in `eval_log.md`
   ("cross-check against a second source") called for the `EARNINGS` endpoint compared with Yahoo quarter by quarter,
   and the experiment ran single-source and labelled that way because there was no key.
 - The question it must now answer: Yahoo has served two versions of the same history (51 names changed signals, with
   figures such as AEE 2026-02-11 reported 0.78 vs 0.92). Which version agrees with a second vendor?
-- Shape of the planned `crosscheck` command: read-only, no ranking, writes a comparison report and never edits the log
+- Shape of the `crosscheck` command (see `eval_log.md`, 2026-12-28 night, for the first result): read-only, no ranking, writes a comparison report and never edits the log
   or the model. Agreement shows consistency, not independence, because two vendors may license the same upstream feed.
 
 **Live role.** The cross-check would run beside the weekly workflow, and its result would become a field in the run

@@ -60,7 +60,7 @@ by name only; it never prints a value.
 | `PHOENIX_TRACES_ENDPOINT` | no | Where `--trace` sends spans (default `http://localhost:6006/v1/traces`). |
 | `TAVILY_API_KEY` | no | For the planned live news agent. Nothing reads it yet. |
 | `DATABENTO_API_KEY` | no | Used only by `intraday pull` (Databento minute bars). Pulls are priced first and capped at $10 by default. |
-| `ALPHA_VANTAGE_API_KEY` | no | For the planned second-source cross-check of the earnings figures. Nothing reads it yet. See `docs/data_sources.md`. |
+| `ALPHA_VANTAGE_API_KEY` | no | Used only by `crosscheck`, a seeded spot check of saved Yahoo pulls against Alpha Vantage (free tier: 25 requests a day). See `docs/data_sources.md`. |
 
 Model ids are not guessed or defaulted: which Gemini ids exist depends on your account, so pick them from your key's list.
 `check --live` asks the API (no model call) and stops if an id is not usable. The price table in
@@ -86,6 +86,7 @@ python -m equity_agents forward grade               # grade entries whose earnin
 python -m equity_agents forward report              # graded results so far; checks the log's hash chain
 python -m equity_agents intraday pull [--dry-run] [--cap 10]   # Databento minute bars; prices each request first
 python -m equity_agents intraday backtest           # the pre-registered intraday experiment (null result)
+python -m equity_agents crosscheck [--dry-run] [--pull FILE ...] [--n 20]   # spot-check saved Yahoo pulls against Alpha Vantage
 ```
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass

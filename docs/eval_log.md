@@ -1465,3 +1465,65 @@ pulls behind the 20-day drift signal (adjusted prices) can be restated; they car
 
 Tests: 620 pass (18 new).
 
+
+## 2026-12-28, night: Alpha Vantage spot check of the two Yahoo versions
+
+**Why.** Yahoo has served two versions of the same history (the same 51 names changed signals; AEE 2026-02-11 reported
+0.78 vs 0.92). The forward log and the replay guard assume one of them (my Mac's) is right. This asks a second vendor.
+
+**Built.** `crosscheck` (`src/equity_agents/crosscheck.py`, `docs/data_sources.md`): a seeded draw of at most 25 names,
+about half from names the saved pulls disagree on; each name fetched once from Alpha Vantage's `EARNINGS`; every released
+quarter since 2024-01-01 compared with each saved pull within $0.02 (the band the street-surprise pre-registration
+used). It writes a local report, never edits a pull, the log or the model, and is a flag, not a gate. A local ledger
+counts requests against the 25 a day, and the run stops at the first vendor refusal. Tests use fake responses only
+(32 tests); the key is never printed or stored.
+
+**Run once, seed 20261228, drawn before any result and not redrawn.** 20 names: APP, FSLR, GDDY, LMT, META, MLM, MRNA,
+PCAR, PNW, WSM (drawn from the 58 names whose released quarters differ between the two pulls) and AMCR, APTV, CVS, DAL,
+F, FDXF, GILD, HAL, NEM, VZ (drawn from the rest). All 20 returned data. The two pulls compared are my Mac's
+(`pull_20261228T033200Z`, the version the log was built from) and the runner's alternate
+(`pull_20261228T032528Z`, run 52216701319).
+
+| | quarters matched | estimate within $0.02 | reported within $0.02 |
+|---|---|---|---|
+| Mac pull, all 20 names | 226 | 188 of 225 (84%) | 215 of 226 (95%) |
+| Runner alternate, all 20 names | 226 | 176 of 226 (78%) | 204 of 226 (90%) |
+| Mac pull, the 10 names the pulls disagree on | 119 | 87 of 118 (74%) | 109 of 119 (92%) |
+| Runner alternate, the same 10 names | 119 | 75 of 119 (63%) | 98 of 119 (82%) |
+| Either pull, the 10 names both agree on | 107 | 101 of 107 (94%) | 106 of 107 (99%) |
+
+On the 54 sampled quarters where the two pulls differ from each other: the Mac pull alone agrees with Alpha Vantage
+on 24, the alternate alone on 9, and neither (or both, when the pulls differ by less than $0.02) on 21. Across all 226
+quarters in both pulls: the alternate disagrees with Alpha Vantage where the Mac pull agrees in 24, the reverse in 9, and
+both disagree in 29 (some of those are quarters where the two pulls are identical).
+
+**What this shows.**
+- The Mac version is closer to Alpha Vantage than the runner's alternate on this sample: 24 quarters against 9 where
+  they are told apart, 48 figures outside the band against 72. Together with AEE, that supports the log being on the
+  better of the two versions.
+- It does **not** show the Mac version is right. Nine quarters favour the alternate, and in 29 quarters both Yahoo
+  versions disagree with Alpha Vantage, so some of the gap is shared and is not the two-version problem.
+- Where the two pulls are identical (the 10 "rest" names), agreement is high: 94% of estimates, 99% of reported
+  figures. The disagreement is concentrated in names with messy histories (GDDY, MLM, WSM, META, MRNA account for most
+  of the Mac pull's 48 figures outside the band). Which of those differences is a different definition of the figure
+  (adjusted against reported, an estimate taken at a different date) and which is an error is not known; Alpha Vantage
+  states estimates to two decimals, so a little of the gap is rounding.
+
+**What this does not show, and a warning I owe the earlier result.**
+- The street-surprise pre-registration set a gate: if fewer than 90% of estimates agree on a cross-check, the consensus
+  data is judged unreliable and the work stops. **This is not that check** (the pre-registered draw was 25 names from the
+  109 of the first universe, excluding names with a split after 2017; this draw is half taken from disagreeing names, from
+  the 395-name log universe, split names not excluded), so the gate cannot be applied to it either way. But the Mac
+  pull's pooled estimate agreement is 84%, below 90%, and 94% on the names where nothing is in doubt is not far above
+  it. A representative draw is needed before anyone relies on the estimates, and the street-surprise result stays
+  labelled single-source until then.
+- A spot check of 20 names. It says nothing certain about the other 375.
+- Agreement is consistency, not independence: both vendors may license the same upstream feed.
+- Alpha Vantage's history may itself be revised over time; one day's pull cannot show that.
+
+**Next.** A second run on a clean random draw (no oversampling of disagreeing names, one pull, 25 names, seed fixed
+before running) once the daily quota resets, so the agreement rate is not inflated or deflated by how this sample was
+chosen. That number is the one to set against the 90% gate, labelled as not the pre-registered draw.
+
+Spent: 22 of the day's 25 Alpha Vantage requests (2 by hand, 20 by the command). Nothing was written to the forward log.
+
