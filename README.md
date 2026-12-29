@@ -94,7 +94,7 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
 
 - `brief` defaults to the latest 8-K with Item 2.02 (results). Foreign filers (6-K) have no such marker: pass
   `--accession`. Two runs are merged by default, and a claim seen in only one is marked as such.
-- `spotlightnews` looks up news for the names the spotlight page shows and writes `data/spotlight/news.json`. Sources are an allowlist (Yahoo Finance, Reuters, Google Finance, Finviz, PR Newswire, Business Wire, and
+- `spotlightnews` looks up news for the names the spotlight page shows and writes `data/spotlight/news.json`. Sources are an allowlist (Yahoo Finance, Reuters, Finviz news, PR Newswire, Business Wire, Morningstar news, and
   investor-relations sites); code checks every claim (quote found in the stored snippet, numbers match, no price-move or rating wording);
   the model only writes the sentences. Live-only: it is a search result of the day, never evidence for the model. Read
   the output before committing it; `docs/eval_log.md` (2026-12-29) says what was checked and what was not.

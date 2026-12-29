@@ -99,6 +99,8 @@ _QUOTE_URL = re.compile(
 )
 _URL_DATE = re.compile(r"(?<!\d)(20\d\d)[-/](0[1-9]|1[0-2])[-/](0[1-9]|[12]\d|3[01])(?!\d)")
 URL_DATE_TOLERANCE_DAYS = 7
+# Morningstar paths that are copies of a company's wire release, ranked with the wires themselves.
+WIRE_COPY_PATHS = ("/news/pr-newswire/", "/news/business-wire/", "/news/globe-newswire/")
 
 _SUFFIXES = re.compile(
     r"(?:,?\s+(?:Inc\.?|Incorporated|Corp\.?|Corporation|Co\.?|Company|Ltd\.?|plc|PLC|N\.V\.|S\.A\.|Holdings|Group))+$"
@@ -185,11 +187,16 @@ def is_about(item: NewsItem, ticker: str, company: str) -> bool:
 
 
 def source_rank(url: str) -> int:
-    """0 for the company's own words (its investor-relations site, PR Newswire, Business Wire), 1 for Reuters, 2 for the
-    rest of the allowlist. Chosen first so a newer commentary piece cannot crowd out the company's own release."""
-    host = (urlparse(url).hostname or "").lower()
-    if source_kind(url) == "investor relations" or any(
-        host == d or host.endswith("." + d) for d in ("prnewswire.com", "businesswire.com")
+    """0 for the company's own words (its investor-relations site, PR Newswire, Business Wire, or a wire copy on
+    Morningstar), 1 for Reuters, 2 for the rest of the allowlist. Chosen first so a newer commentary piece cannot crowd
+    out the company's own release."""
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    wire_copy = host.endswith("morningstar.com") and parts.path.startswith(WIRE_COPY_PATHS)
+    if (
+        source_kind(url) == "investor relations"
+        or wire_copy
+        or any(host == d or host.endswith("." + d) for d in ("prnewswire.com", "businesswire.com"))
     ):
         return 0
     return 1 if host == "reuters.com" or host.endswith(".reuters.com") else 2

@@ -1632,3 +1632,24 @@ customers") came from one.
 **Not shown.** Whether the investor-relations pattern ever admits a page that is not the company's own (it only checks the
 host's first label and that the page names the company). The yield per name is small and uneven; two names are not a
 sample.
+
+
+### Follow-up, same day: Morningstar added, Google Finance dropped after a feasibility probe
+
+The owner asked for Morningstar to be added and for any source that proves unfeasible to be left out. One search restricted
+to each of morningstar.com, finviz.com and google.com, for DAL and STZ (6 credits), showed:
+
+- **google.com: not feasible.** The 20 results were Google News topic pages, Google Play apps, Colab, Maps, and Google
+  Finance quote pages for unrelated companies (Air Canada, Adobe, Ford, Canopy Growth). No article. Removed.
+- **finviz.com: feasible under `/news/` only.** `finviz.com/news/<id>/<slug>` pages are copies of wire releases and
+  articles; most results were about other companies (the company-name check removes them), and the quote pages
+  (`/quote.ashx`) are excluded by path.
+- **morningstar.com: feasible under `/news/` only.** `/news/pr-newswire/`, `/news/business-wire/` and
+  `/news/globe-newswire/` are wire copies (one was the STZ report-date release); `/news/marketwatch/` is syndicated Dow
+  Jones copy. Most results were hubs (`/stocks/xnys/dal/news`, `/analysis`, `/quote`, `/historical-data`, and
+  `global.morningstar.com/.../quote`), which the path rule removes. Wire copies rank with the company's own words.
+
+A run on the final list: Morningstar supplied one item among the six shown for STZ; no Finviz item appeared; STZ produced no
+claim (the only company releases were a report-date announcement and a conference listing, which the prompt skips) and DAL
+one, with one more rejected by the verifier because its quote was 264 characters against the 250 limit. GlobeNewswire is not
+on the list but its releases can arrive as Morningstar wire copies.

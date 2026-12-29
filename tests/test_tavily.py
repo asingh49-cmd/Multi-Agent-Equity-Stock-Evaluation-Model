@@ -170,6 +170,7 @@ def test_the_search_is_restricted_to_whole_domains_on_the_owners_list():
         "finviz.com",
         "prnewswire.com",
         "businesswire.com",
+        "morningstar.com",
     }
 
 
@@ -178,7 +179,13 @@ def test_the_search_is_restricted_to_whole_domains_on_the_owners_list():
     [
         ("https://www.reuters.com/business/x", "allowlist"),
         ("https://finance.yahoo.com/news/x", "allowlist"),
-        ("https://www.google.com/finance/quote/DAL:NYSE", "allowlist"),
+        ("https://www.google.com/finance/quote/DAL:NYSE", None),  # probed 2026-12-29: no articles, so not on the list
+        ("https://finviz.com/news/123/delta-hub", "allowlist"),
+        ("https://finviz.com/quote.ashx?t=DAL", None),
+        ("https://www.morningstar.com/news/business-wire/20261209238987/x", "allowlist"),
+        ("https://www.morningstar.com/stocks/xnys/dal/quote", None),
+        ("https://www.morningstar.com/stocks/xnys/dal/news", None),
+        ("https://global.morningstar.com/en-gb/investments/stocks/0P00008O9A/quote", None),
         ("https://ir.cbrands.com/x", "investor relations"),
         ("https://news.yahoo.com/x", None),
         ("https://www.google.com/search?q=x", None),

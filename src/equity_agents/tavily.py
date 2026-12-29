@@ -34,13 +34,16 @@ MAX_SNIPPET_CHARS = 1200  # a short snippet, not the article (SPEC section 5 rul
 ALLOWED_SOURCES: tuple[tuple[str, str | None], ...] = (
     ("finance.yahoo.com", None),
     ("reuters.com", None),
-    ("google.com", "/finance"),  # only Google Finance; searching google.com through Tavily would admit all of Google
-    ("finviz.com", None),
+    ("finviz.com", "/news/"),  # its /quote.ashx pages are quote pages; /news/<id>/<slug> are article copies
     ("prnewswire.com", None),
     ("businesswire.com", None),
+    ("morningstar.com", "/news/"),  # /news/<wire>/... are wire copies; /stocks/... and /quote pages are hubs
 )
-# Domains handed to Tavily's include_domains: the allowlist entries that are a whole domain.
-SEARCH_DOMAINS = tuple(host for host, path in ALLOWED_SOURCES if path is None)
+# Not on the list although the owner suggested it: Google Finance. A live probe on 2026-12-29 (searching google.com for
+# two companies) returned Google News topic pages, Google Play apps, Colab, Maps and quote pages for unrelated
+# companies: no articles. See docs/eval_log.md.
+# Domains handed to Tavily's include_domains.
+SEARCH_DOMAINS = tuple(dict.fromkeys(host for host, _ in ALLOWED_SOURCES))
 # ir.example.com, investors.example.com, investor.example.com, investorrelations.example.com. A pattern, not a check
 # that the site belongs to the company in the story: the headline or snippet must still name the company.
 IR_HOST = re.compile(r"^(?:ir|investor|investors|investorrelations)\.")

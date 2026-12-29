@@ -395,8 +395,6 @@ def test_url_dates_are_read_only_when_they_look_like_dates(url, ymd):
 @pytest.mark.parametrize(
     "url",
     [
-        "https://finviz.com/quote.ashx?t=DAL",
-        "https://www.google.com/finance/quote/DAL:NYSE",
         "https://finance.yahoo.com/quote/DAL/",
         "https://www.reuters.com/symbol/BRK.B/",
     ],
@@ -429,7 +427,8 @@ def test_a_story_url_with_stock_in_the_path_is_kept(url):
         "https://www.prnewswire.com/news-releases/delta-hub.html",
         "https://www.businesswire.com/news/home/2026/delta-hub",
         "https://finviz.com/news/123/delta-hub",
-        "https://www.google.com/finance/beta/story/delta",
+        "https://www.morningstar.com/news/pr-newswire/20261211ln18028/delta-hub",
+        "https://www.morningstar.com/news/marketwatch/20261211/delta-hub",
         "https://ir.cbrands.com/news-releases/news-release-details/x",
         "https://investors.delta.com/news/x",
         "https://investor.example.com/x",
@@ -446,8 +445,12 @@ def test_allowed_sources_are_kept(url):
     [
         "https://www.marketbeat.com/stocks/NYSE/DAL/news/",
         "https://news.yahoo.com/delta-hub",  # Yahoo News, not Yahoo Finance
-        "https://www.google.com/search?q=delta",  # Google, but not Google Finance
-        "https://www.google.com/news/delta",
+        "https://www.google.com/finance/quote/DAL:NYSE",  # probed: Google returns no articles, so it is not on the list
+        "https://www.google.com/search?q=delta",
+        "https://www.morningstar.com/stocks/xnys/dal/quote",  # Morningstar is allowed under /news/ only
+        "https://www.morningstar.com/stocks/xnys/dal/news",
+        "https://global.morningstar.com/en-gb/investments/stocks/0P00008O9A/quote",
+        "https://finviz.com/quote.ashx?t=DAL",  # Finviz is allowed under /news/ only
         "https://evil-reuters.com/delta-hub",  # look-alike prefix
         "https://reuters.com.evil.com/delta-hub",  # look-alike suffix
         "https://notir.example.com/x",  # the first label must be exactly ir, investor, investors, investorrelations
@@ -538,3 +541,24 @@ def test_within_a_rank_the_newest_item_comes_first():
     a = item(1, title="Delta Air Lines story old", days=9, domain="www.prnewswire.com")
     b = item(2, title="Delta Air Lines story new", days=2, domain="ir.delta.com")
     assert [i.source_id for i in choose_items([a, b], "DAL", "Delta Air Lines", NOW)[0]] == ["id02", "id01"]
+
+
+def test_a_wire_copy_on_morningstar_ranks_with_the_company_s_own_words_not_with_commentary():
+    commentary = [item(n, title=f"Delta Air Lines commentary {n}", days=n, domain="finance.yahoo.com") for n in (1, 2)]
+    wire = item(
+        30,
+        title="Delta Air Lines announces a webcast",
+        days=9,
+        url="https://www.morningstar.com/news/business-wire/20261220123/delta-webcast",
+        domain="www.morningstar.com",
+    )
+    other = item(
+        31,
+        title="Delta Air Lines in a Dow Jones piece",
+        days=3,
+        url="https://www.morningstar.com/news/marketwatch/20261226/delta-piece",
+        domain="www.morningstar.com",
+    )
+    kept, _ = choose_items(commentary + [wire, other], "DAL", "Delta Air Lines", NOW)
+    # the wire copy first although it is the oldest; then the rest newest first, the Dow Jones copy among them
+    assert [i.source_id for i in kept] == ["id30", "id01", "id02", "id31"]

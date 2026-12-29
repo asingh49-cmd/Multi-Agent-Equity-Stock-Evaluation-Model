@@ -208,7 +208,8 @@ page extraction, site crawling and mapping, and cited research, returned as clea
 - **Built 2026-12-29:** `python -m equity_agents spotlightnews`, which looks up news for the names on the dashboard's
   spotlight page and writes `data/spotlight/news.json` (SPEC section 8). One `topic=news`, basic-depth search per name
   with `include_answer` and `include_raw_content` off. Sources are an **allowlist** chosen by the project owner on
-  2026-12-29: finance.yahoo.com, reuters.com, google.com/finance, finviz.com, prnewswire.com and businesswire.com, plus
+  2026-12-29: finance.yahoo.com, reuters.com, finviz.com (`/news/` only), prnewswire.com, businesswire.com and morningstar.com
+  (`/news/` only), plus
   investor-relations sites recognised by host (`ir.`, `investor.`, `investors.`, `investorrelations.`). Two searches per
   name: one restricted by `include_domains` to the whole-domain entries, one open search whose only keepers are
   investor-relations hosts (Tavily cannot take a wildcard domain). Code enforces the allowlist on everything returned.
