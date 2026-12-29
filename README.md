@@ -15,7 +15,8 @@ model has performed.
 > (Yahoo, single source) found that the street surprise tracks the 5-day reaction about three times as closely as the GAAP
 > SUE does (rank correlation +0.25 against +0.09), and that recent beat history predicts whether a company beats
 > consensus with slightly better probabilities than its own long-run beat rate (a 3% log-loss gain, no accuracy gain,
-> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. The dashboard has one page so far (the forward log, unranked). Not built: the
+> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. The dashboard has one page so far (the forward log, unranked), hosted read-only at
+> https://agentic-equity-evaluation.streamlit.app . Not built: the
 > alt-data agent, the dashboard's evidence and performance pages, and scoring inside the run graph. What has been measured, and its limits, is in
 > [docs/eval_log.md](docs/eval_log.md).
 

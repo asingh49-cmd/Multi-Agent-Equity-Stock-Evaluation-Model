@@ -5,6 +5,10 @@ Written 2026-12-29. Facts about the service come from Streamlit's own documentat
 manage-your-app, share-your-app, secrets-management, status), read that day. The service can change; check the page
 before relying on a number here.
 
+Deployed 2026-12-29 at https://agentic-equity-evaluation.streamlit.app (public). A visitor without cookies is bounced
+through Streamlit's sign-in handshake and lands on the app; a plain `curl` that does not keep cookies stops at a
+redirect, which is not a login wall.
+
 ## What you do (the account steps are yours)
 
 1. Make sure `main` on GitHub has the dashboard (`dashboard/app.py`, `dashboard/requirements.txt`, `.streamlit/config.toml`).
