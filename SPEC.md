@@ -377,3 +377,121 @@ Step 3 is built (2026-12-23): `signals.py`, `model.py`, `backtest.py`, `forward.
 - [x] Orchestration framework: LangGraph (section 4)
 - [ ] Gemini model id for each tier: pick from the key's live model list once the key is in `.env`
 - [ ] Public or private repo
+- [ ] Optional extension: data versioning with DVC and private cloud storage (section 13.1). Not started; triggers listed there
+- [x] Analyst node with cash-flow projections (decided 2026-12-28, section 13.2): no LLM analyst and no projection in the score. Open: build the code-only fundamentals node as a pre-registered experiment; the scenario panel waits for the dashboard
+
+## 13. Optional extensions
+
+Nothing here is needed for any claim the project makes, and none of it is built. Each item says what it would add,
+what it would cost, what must be true before it is worth building, and what it must not change.
+
+### 13.1 Data versioning: DVC with a private cloud remote (added 2026-12-28)
+
+**What it adds.** Today a forward-log entry records the hash of the Yahoo pull it was built from (`pull_sha256`, and the
+`data_version` tag on a feature), which *identifies* a version but cannot *return* it. The raw pull is kept only as a
+GitHub Actions artifact for 90 days. DVC would store each raw pull permanently in a private bucket, content-addressed by
+hash, with a small pointer file committed to git. Then any logged entry or grade can be traced to the exact bytes that
+produced it, years later. That is the missing piece for three things the project already cares about:
+- **Replay.** `replay_check` and the grading guard compare a log entry with the pull of the day. With stored versions
+  they can be rerun against the pull the entry came from, not only today's.
+- **The two-version Yahoo problem.** Both versions would be kept, so a later source (Alpha Vantage, WRDS/IBES) can be
+  compared with the version the log actually used, not with whichever one arrived last.
+- **Reproducibility.** A reviewer given access can restore the frozen backtest data and every live pull by hash.
+
+**What goes in the store, and what stays in git.**
+- In the store: the raw weekly Yahoo pulls (`data/consensus/live/`), price pulls, `crosscheck` reports and the Alpha
+  Vantage responses they came from, and any Databento bars pulled later. Third-party data whose redistribution terms
+  are unread (Yahoo's, Alpha Vantage's) therefore stays **private**; that is the reason for a private remote rather than
+  a public branch.
+- Stays in git: the forward log and its grades (the audit trail, public and hash-chained), the fixed model file, code,
+  docs, and the DVC pointer files (hashes and sizes only, no data).
+
+**Size and cost.** A raw pull is about 3.9 MB (about 0.4 MB compressed); a weekly pull is about 22 MB a year before
+compression. Storage at that size costs very little on any of the main clouds, but the price is the provider's to state,
+and the owner should check it. Egress matters only if the data is restored often.
+
+**Design.**
+- One remote: a private bucket on S3, GCS or Azure (the owner's choice; **the owner creates the bucket and credentials**
+  and adds them as repository secrets and to `.env`; an agent never signs up or creates storage).
+- The street-forward workflow adds a step after the pull: `dvc add` the new pull, `dvc push`, and commit the pointer
+  file in the same commit as the log entries it supports. A log commit therefore pins its own data.
+- DVC is an optional dependency group (as `observability` is). Tests never need it, the network or a key.
+- **[DECIDE] failure policy.** Default: the log step writes nothing if the push failed, so no entry ever refers to data
+  that cannot be recovered. The cost is a skipped week during a storage outage. The alternative (write anyway and
+  push later) keeps the log current but can leave an entry whose version is gone.
+
+**Worth building when.** (a) The Alpha Vantage spot check or any later source needs both Yahoo versions kept for
+comparison, or the version fingerprint shows the alternate version recurring; (b) the 90-day artifact window is about to
+lose a pull that a log entry depends on; or (c) the dashboard needs to serve historical pulls. Until one of these is
+true the artifact is enough.
+
+**Acceptance.** On a clean clone with the credentials, restoring a pointer by hash returns bytes whose SHA-256 equals
+the logged `pull_sha256`, and `replay_check` run against that restored pull reproduces the entries made from it. A test
+fails if any log entry's `pull_sha256` has no stored pull.
+
+**Must not change.** The forward log stays append-only and hash-chained in git, the workflow stays the only writer,
+nothing in the store is ever overwritten, and no performance claim depends on the store.
+
+**Considered, and why Delta Lake is not the archive.** The archive's job is to return the *exact bytes* a pull had, so
+that the stored file hashes to the logged `pull_sha256`. DVC stores files as they are. Delta Lake stores tables as
+Parquet and would re-encode each pull, so the original bytes (and their hash) would not come back unless the raw file
+were also kept as a binary column, which defeats the point. The data is also small, has one writer and is append-only,
+so transactions and concurrent-write handling buy nothing here. A plain content-addressed bucket would meet the need
+without DVC; DVC is preferred because it is the standard tool for this job and keeps the pointer-in-git pattern without
+custom code.
+
+Delta Lake (or plain Parquet) has a real use on top of the archive, as a **derived analysis table**: one row per
+(pull hash, ticker, release date, estimate, reported), rebuilt from the stored pulls, so questions such as "which
+quarters differ between versions, and by how much" become one query instead of a script over files. That is a later,
+optional layer; it would be rebuilt from the archive and never be the record.
+
+### 13.2 A fundamentals node and a scenario panel, not an LLM analyst (added 2026-12-28)
+
+**The question.** Should the graph get an "analyst" node that projects cash flows when evaluating a company, and should
+that feed the model? **Decision: no LLM analyst that chooses assumptions and no projection in the score.** Two
+code-only forms fit the project's rules, below. Reasons for the refusal:
+- *Wrong target.* The model predicts whether a company beats consensus EPS at its next release. A cash-flow projection
+  values a company over years and is dominated by the discount rate and terminal growth; it carries little information
+  about next quarter's surprise.
+- *Unverifiable.* The verifier proves a quote exists and its numbers are in it. A projected figure has no source, only
+  assumptions, and a model choosing growth and margin assumptions is an opinion with false precision.
+- *Breaks the rules.* Anything a model produces is live-only and not backtest evidence; a projection that ends in a fair
+  value reads as a price target; the spec says the tool never emits buy or sell calls and the table is unranked.
+
+**A. Fundamentals node (code only; a candidate model input, only through an experiment).**
+- *What.* Earnings-quality measures computed from reported figures, each as of the filing date: operating cash flow
+  against net income, accruals against average assets, year-on-year change in gross margin and in operating margin,
+  and the change in working capital against revenue. Five measures, fixed in the pre-registration; the number tried is
+  stated with every result.
+- *Source.* SEC XBRL company facts, where every value carries its filing date. **Open check before any use:** that the
+  filing dates and restatements behave as point-in-time for these items (a restated figure must not appear earlier than
+  its restatement), in the same way the SUE target's EPS was checked.
+- *How it could enter the model.* The street-beat model is fitted once and never refit, so these measures never touch
+  it. They would form a **new model** under a new pre-registration, compared with the existing logistic model by the
+  fixed verdict rule (paired difference in log loss, resampled by calendar quarter). Backtest results on them are a
+  reconstruction and labelled so. A new model gets its own forward log; entries are never added to the existing one.
+- *Also useful with no experiment.* The measures can be shown in the dashboard's drill-down as context, with their
+  source and filing date, clearly not part of the score.
+
+**B. Scenario panel (dashboard only; never logged, never scored).**
+- *What.* Code projects free cash flow (reported operating cash flow less capital expenditure, last four quarters) from a
+  fixed growth path that fades from trailing growth, capped, and shows a **grid of present values per share** across
+  fixed ranges of discount rate and terminal growth. The ranges and the fade rule live in config and are printed on
+  the panel. There is no single "fair value", no price target, and **[DECIDE]** no comparison with the market price (a
+  comparison reads as a call; leaving it out makes the panel less useful but keeps it inside the no-calls rule).
+- *The model's part.* It may describe what the grid shows (for example, how fast the value falls as the discount rate
+  rises). Every number it quotes must appear in the computed table, checked in code like any other claim.
+- *Label.* "An illustration of stated assumptions, not a forecast." Names with negative free cash flow show "not
+  meaningful". It is live-only, so it is not evidence about the model.
+
+**Worth building when.** A: after the dashboard's forward-log page exists and the point-in-time check above passes, as
+its own pre-registered experiment. B: with the dashboard, after A reports, so the panel does not shape which
+measures are chosen.
+
+**Acceptance.** A: every measure is computed only from facts filed on or before the prediction time (the existing
+point-in-time guard refuses otherwise); two names are checked by hand against their filings; the experiment report
+states n, the features tried and the verdict. B: the same inputs always give the same grid (tested), no output is
+ranked or labelled buy or sell, and the footer is present.
+
+**Must not change.** The street-beat model and its forward log, the verifier as the only gate, and the rule that no
+model picks a number that appears in a score or a table.
