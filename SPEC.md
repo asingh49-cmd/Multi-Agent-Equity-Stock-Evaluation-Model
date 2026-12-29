@@ -262,6 +262,28 @@ rate, last quarter's outcome), and shows no upcoming estimate (the log holds onl
 click, not a default. No ranking column, no "top picks", no buy or sell wording. A number with no graded releases behind
 it is labelled as such on the page, in words, above the table.
 
+Spotlight page (built second, stage 1 of 3; decided 2026-12-29). A short list of companies reporting soon whose recent
+earnings surprises against the analyst estimate were the largest, each on a card with its figures and a one-sentence
+reason. It is deliberately a different thing from the table, so it has its own rule, and the rule never reads the model:
+
+- Selection: names whose release is ahead and within 7 days; ordered by the size of the 4-quarter average surprise, in
+  either direction, then by ticker; at most 6 cards. P(beat) is not an input and is not shown, so the page is not a list
+  of picks. A test changes P(beat) and checks the cards do not move.
+- An empty week: if nothing is expected within 7 days, the window starts at the first release that is ahead and runs 7
+  days from it, and the page says so in words. It does not switch to "just reported", which is a different question. If
+  no release is ahead at all, one line says there is nothing to spotlight.
+- Card: ticker, expected date, average surprise over the last 4 quarters, last quarter's surprise, how many of the last 8
+  reports beat the estimate beside the pooled rate, a templated sentence built from those numbers (past figures only; no
+  forecast, no direction-of-price wording), and the forward-log entry the figures were read from.
+- Every figure is read from the committed log entry (the log's per-quarter surprise is capped at 50%). Code chooses the
+  names and writes the sentences; no model and no vendor is called.
+- No per-card disclaimer. The not-advice line is the page footer, once.
+- Stage 2: a news blurb per card from Tavily or alt-data, under the citation contract (each claim has a link and a verbatim
+  quote that code finds in the fetched text; a verifier failure means the blurb is not published; the judge only flags).
+  Generated offline by the workflow and committed; the page only reads it. Needs the Tavily and Alpha Vantage storage and
+  redistribution terms read first. Stage 3: a "just reported" section, which needs the grade record to store the size
+  of the surprise.
+
 Forward-log page (built first):
 
 - Top section: title with a chain badge (green and "intact", or red and "broken") and the log's age; a one-line

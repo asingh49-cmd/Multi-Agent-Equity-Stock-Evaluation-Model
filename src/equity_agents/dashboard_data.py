@@ -86,6 +86,7 @@ def name_rows(entries: Sequence[dict], grades: Sequence[dict], now: datetime) ->
         logged = _parse(e["logged_at"])
         row = {
             "ticker": t,
+            "entry_hash": e["hash"],
             "state": _grade_state(e, by_entry, now.date()),
             "skipped_reason": e.get("skipped"),
             "entries_logged": count[t],
@@ -231,3 +232,67 @@ def in_window(rows: Sequence[dict], window: str) -> list[dict]:
     if days is None:
         return list(rows)
     return [r for r in rows if r.get("days_to_release") is not None and r["days_to_release"] <= days]
+
+
+SPOTLIGHT_DAYS = 7
+SPOTLIGHT_MAX = 6
+BEAT_WINDOW = 8  # the signal's own window (consensus.BEAT_WINDOW); the card says how many reports it really covers
+
+
+def _spotlight_sentence(r: dict) -> str:
+    """Why a name is on the page, from its logged signals only. Describes past surprises; never says what comes next."""
+    mean, last = r["mean_surprise_4"], r["last_surprise_pct"]
+    n = min(BEAT_WINDOW, r["known_quarters"])
+    beats = round(r["beat_rate_8"] * n)
+    side = "above" if mean >= 0 else "below"
+    return (
+        f"Over its last four reports it came in {abs(mean):.1f}% {side} the analyst estimate on average "
+        f"(last quarter {last:+.1f}%). It beat the estimate in {beats} of its last {n} reports; "
+        f"the pooled rate across all names is {r['pooled_rate']:.0%}."
+    )
+
+
+def spotlight(rows: Sequence[dict], days: int = SPOTLIGHT_DAYS, limit: int = SPOTLIGHT_MAX) -> dict | None:
+    """The names reporting soon whose recent surprises against the analyst estimate were largest.
+
+    Chosen from the logged signals by size of the 4-quarter average surprise, either direction, then ticker. The model's
+    P(beat) is never read here, so this is not a list of picks. If nothing reports within ``days`` of today, the window
+    moves to start at the first release that is ahead (``widened`` says so). None if no release is ahead at all.
+    """
+    ahead = [r for r in rows if r["state"] == STATE_UPCOMING]
+    if not ahead:
+        return None
+    inside = [r for r in ahead if r["days_to_release"] <= days]
+    widened = not inside
+    if widened:
+        start = min(r["days_to_release"] for r in ahead)
+        inside = [r for r in ahead if r["days_to_release"] <= start + days]
+    inside.sort(key=lambda r: (-abs(r["mean_surprise_4"]), r["ticker"]))
+    cards = []
+    for r in inside[:limit]:
+        n = min(BEAT_WINDOW, r["known_quarters"])
+        cards.append(
+            {
+                "ticker": r["ticker"],
+                "expected_day": r["expected_day"],
+                "days_to_release": r["days_to_release"],
+                "mean_surprise_4": r["mean_surprise_4"],
+                "last_surprise_pct": r["last_surprise_pct"],
+                "beats": round(r["beat_rate_8"] * n),
+                "of": n,
+                "beat_rate_8": r["beat_rate_8"],
+                "pooled_rate": r["pooled_rate"],
+                "known_quarters": r["known_quarters"],
+                "entry": r["entry_hash"][:12],
+                "entry_hash": r["entry_hash"],
+                "why": _spotlight_sentence(r),
+            }
+        )
+    return {
+        "cards": cards,
+        "widened": widened,
+        "candidates": len(inside),
+        "first_day": min(r["expected_day"] for r in inside),
+        "last_day": max(r["expected_day"] for r in inside),
+        "days": days,
+    }

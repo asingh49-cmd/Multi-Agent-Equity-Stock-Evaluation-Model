@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,16 @@ APP = str(Path(__file__).resolve().parent.parent / "dashboard" / "app.py")
 def run(monkeypatch, directory) -> AppTest:
     monkeypatch.setenv("EQUITY_FORWARD_LOG_DIR", str(directory))
     at = AppTest.from_file(APP, default_timeout=30)
+    at.run()
+    return at
+
+
+def run_forward(monkeypatch, directory) -> AppTest:
+    """The forward-log page: the app opens on the spotlight, so move to the other registered page."""
+    monkeypatch.setenv("EQUITY_FORWARD_LOG_DIR", str(directory))
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.run()
+    at.switch_page("forward_log_page.py")
     at.run()
     return at
 
@@ -42,7 +53,7 @@ def metrics(at) -> dict:
 
 def test_the_page_loads_and_says_what_it_is(monkeypatch, tmp_path):
     write_street(tmp_path, [street("AAA"), street("BBB", day="2027-03-01"), skipped("CCC")])
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     assert not at.exception
     assert at.title[0].value == "Forward log"
     assert "Chain intact" in blob(at)
@@ -52,7 +63,7 @@ def test_the_page_loads_and_says_what_it_is(monkeypatch, tmp_path):
 
 def test_the_top_section_shows_the_counts_and_the_next_release(monkeypatch, tmp_path):
     write_street(tmp_path, [street("LATE", day="2027-03-01"), street("SOON", day="2027-01-20"), skipped("CCC")])
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     m = metrics(at)
     assert m["Names scored"] == "2"
     assert m["Next release"] == "2027-01-20"
@@ -64,7 +75,7 @@ def test_the_top_section_shows_the_counts_and_the_next_release(monkeypatch, tmp_
 
 def test_the_how_to_read_panel_states_the_limits(monkeypatch, tmp_path):
     write_street(tmp_path, [street("AAA")])
-    text = blob(run(monkeypatch, tmp_path))
+    text = blob(run_forward(monkeypatch, tmp_path))
     assert "A beat means the reported EPS came in above the consensus estimate" in text
     assert "Why nothing is ranked" in text
     assert "single source" in text
@@ -78,27 +89,27 @@ def test_a_broken_chain_is_an_error_not_a_footnote(monkeypatch, tmp_path):
     e = json.loads(lines[0])
     e["p_beat"] = 0.01
     path.write_text(json.dumps(e) + "\n" + lines[1] + "\n")
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     assert "Chain broken" in blob(at) and "Chain intact" not in blob(at)
     assert "hash chain is broken" in texts(at.error)
 
 
 def test_an_empty_folder_says_nothing_is_logged(monkeypatch, tmp_path):
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     assert not at.exception
     assert "Nothing has been logged yet" in texts(at.info)
 
 
 def test_a_garbled_file_is_reported_not_a_traceback(monkeypatch, tmp_path):
     (tmp_path / "street_log.jsonl").write_text("{not json\n")
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     assert not at.exception
     assert "could not be read" in texts(at.error)
 
 
 def test_the_release_window_narrows_the_table(monkeypatch, tmp_path):
     write_street(tmp_path, [street("NEAR", day="2027-01-14"), street("FAR", day="2027-03-20")])
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     assert list(at.dataframe[0].value["ticker"]) == ["NEAR", "FAR"]
     at.segmented_control[0].set_value("Next 30 days").run()
     assert not at.exception
@@ -107,7 +118,7 @@ def test_the_release_window_narrows_the_table(monkeypatch, tmp_path):
 
 def test_the_ticker_search_filters_the_table(monkeypatch, tmp_path):
     write_street(tmp_path, [street("AAPL"), street("MSFT"), street("AAL")])
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     at.text_input[0].input("aa").run()
     assert not at.exception
     assert sorted(at.dataframe[0].value["ticker"]) == ["AAL", "AAPL"]
@@ -115,7 +126,7 @@ def test_the_ticker_search_filters_the_table(monkeypatch, tmp_path):
 
 def test_choosing_a_name_shows_its_history(monkeypatch, tmp_path):
     write_street(tmp_path, [street("AAA"), street("AAA", est="e2"), street("BBB")])
-    at = run(monkeypatch, tmp_path)
+    at = run_forward(monkeypatch, tmp_path)
     at.selectbox[0].select("AAA").run()
     assert not at.exception
     assert "The analyst estimate for the coming release is not shown" in texts(at.caption)
@@ -124,7 +135,7 @@ def test_choosing_a_name_shows_its_history(monkeypatch, tmp_path):
 
 def test_the_table_never_carries_an_estimate_or_a_rank_column(monkeypatch, tmp_path):
     write_street(tmp_path, [street("AAA"), street("BBB")])
-    cols = list(run(monkeypatch, tmp_path).dataframe[0].value.columns)
+    cols = list(run_forward(monkeypatch, tmp_path).dataframe[0].value.columns)
     assert not [c for c in cols if "estimate" in c or "rank" in c or "score" in c]
 
 
@@ -136,4 +147,88 @@ def test_the_real_committed_log_renders():
     at = AppTest.from_file(APP, default_timeout=60)
     at.run()
     assert not at.exception
+    assert "Chain intact" in blob(at)  # the spotlight, which is the page the app opens on
+    at.switch_page("forward_log_page.py")
+    at.run()
+    assert not at.exception
     assert "Chain intact" in blob(at)
+    assert at.title[0].value == "Forward log"
+
+
+def soon(days: int) -> str:
+    return (date.today() + timedelta(days=days)).isoformat()
+
+
+def signals(mean, last=5.0, beat=0.75):
+    return {"beat_rate_8": beat, "last_surprise_pct": last, "mean_surprise_4": mean}
+
+
+class TestSpotlightPage:
+    def test_the_app_opens_on_the_spotlight_and_shows_the_names_reporting_soon(self, monkeypatch, tmp_path):
+        write_street(
+            tmp_path,
+            [
+                street("BIG", day=soon(3), signals=signals(31.5)),
+                street("MID", day=soon(5), signals=signals(-12.0, last=-4.0)),
+                street("FAR", day=soon(40), signals=signals(45.0)),
+            ],
+        )
+        at = run(monkeypatch, tmp_path)
+        assert not at.exception
+        assert at.title[0].value == "Spotlight"
+        text = blob(at)
+        assert "Chain intact" in text
+        assert "BIG" in text and "MID" in text and "FAR" not in text
+        assert "31.5% above the analyst estimate" in text
+        assert "12.0% below the analyst estimate" in text
+        assert "2 names expected to report in the next 7 days" in text
+
+    def test_each_card_cites_the_log_entry_it_was_read_from(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA", day=soon(2))])
+        entry = json.loads((tmp_path / "street_log.jsonl").read_text().splitlines()[0])
+        assert f"forward-log entry `{entry['hash'][:12]}`" in blob(run(monkeypatch, tmp_path))
+
+    def test_an_empty_week_says_so_and_shows_the_first_week_that_has_releases(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("LATE", day=soon(20), signals=signals(9.0))])
+        at = run(monkeypatch, tmp_path)
+        assert not at.exception
+        text = blob(at)
+        assert "Nothing is expected to report in the next 7 days" in text
+        assert "first week with releases" in text
+        assert "LATE" in text
+
+    def test_with_no_release_ahead_it_says_there_is_nothing_to_spotlight(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [skipped("CCC")])
+        at = run(monkeypatch, tmp_path)
+        assert not at.exception
+        assert "nothing to spotlight" in blob(at)
+
+    def test_it_never_shows_a_model_probability_or_a_ranking_word(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA", day=soon(2), p=0.93), street("BBB", day=soon(3), p=0.12)])
+        at = run(monkeypatch, tmp_path)
+        assert not [label for label in metrics(at) if "P(beat)" in label]
+        assert "0.93" not in blob(at) and "93%" not in blob(at)
+        assert "top pick" not in blob(at).lower()
+
+    def test_the_not_advice_line_is_once_on_the_page_not_on_every_card(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street(t, day=soon(2 + i)) for i, t in enumerate(("AAA", "BBB", "CCC", "DDD"))])
+        text = blob(run(monkeypatch, tmp_path))
+        assert text.count("not investment advice") == 1
+
+    def test_a_broken_chain_is_an_error_here_too(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA", day=soon(2)), street("BBB", day=soon(3))])
+        path = tmp_path / "street_log.jsonl"
+        lines = path.read_text().splitlines()
+        e = json.loads(lines[0])
+        e["p_beat"] = 0.01
+        path.write_text(json.dumps(e) + "\n" + lines[1] + "\n")
+        at = run(monkeypatch, tmp_path)
+        assert "Chain broken" in blob(at)
+        assert "hash chain is broken" in texts(at.error)
+
+    def test_an_empty_folder_and_a_garbled_file_do_not_raise(self, monkeypatch, tmp_path):
+        at = run(monkeypatch, tmp_path)
+        assert not at.exception and "Nothing has been logged yet" in texts(at.info)
+        (tmp_path / "street_log.jsonl").write_text("{not json\n")
+        at = run(monkeypatch, tmp_path)
+        assert not at.exception and "could not be read" in texts(at.error)

@@ -15,7 +15,7 @@ model has performed.
 > (Yahoo, single source) found that the street surprise tracks the 5-day reaction about three times as closely as the GAAP
 > SUE does (rank correlation +0.25 against +0.09), and that recent beat history predicts whether a company beats
 > consensus with slightly better probabilities than its own long-run beat rate (a 3% log-loss gain, no accuracy gain,
-> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. The dashboard has one page so far (the forward log, unranked), hosted read-only at
+> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. The dashboard has two pages so far (a spotlight of names reporting soon, and the forward log, unranked), hosted read-only at
 > https://agentic-equity-evaluation.streamlit.app . Not built: the
 > alt-data agent, the dashboard's evidence and performance pages, and scoring inside the run graph. What has been measured, and its limits, is in
 > [docs/eval_log.md](docs/eval_log.md).
@@ -120,7 +120,9 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
   writes are refused. `forward grade` adds outcomes to a separate file once a release has resolved, and `forward report`
   says how many releases are graded and whether that is enough to read anything (below 30, it says it is not). Run
   `forward log --dry-run` first to look. Logging is not scheduled: run it before each release, ideally weekly.
-- The dashboard (`dashboard/app.py`, SPEC.md section 8) shows the street-beat forward log: chain status, one row per name
+- The dashboard (`dashboard/app.py`, SPEC.md section 8) has a spotlight page (up to six names reporting within a week, by
+  the size of their recent earnings surprises, chosen and written by code from the log; no model is called) and a page
+  for the street-beat forward log: chain status, one row per name
   ordered by expected release date (not ranked), P(beat) beside the baselines it has to beat, and each name's history.
   It reads the committed files only, shows no analyst estimates, and says in words when too few releases are graded to
   read anything. Install with `uv sync --group dashboard`.

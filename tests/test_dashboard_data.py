@@ -23,6 +23,7 @@ from equity_agents.dashboard_data import (
     name_rows,
     next_release,
     release_calendar,
+    spotlight,
 )
 from equity_agents.forward import GRADES_NAME, LOG_NAME, append_entries
 from equity_agents.streetforward import STREET_GRADES, STREET_LOG
@@ -322,3 +323,123 @@ class TestTopSection:
         assert names("Next 30 days") == ["NEAR", "MID"]
         assert names("Next 60 days") == ["NEAR", "MID"]
         assert names("All") == ["NEAR", "MID", "FAR", "NS"]
+
+
+def sig(mean, last=5.0, beat=0.75):
+    return {"beat_rate_8": beat, "last_surprise_pct": last, "mean_surprise_4": mean}
+
+
+def spot_rows(bodies, grades=()):
+    return name_rows(write_street_entries(bodies), list(grades), NOW)
+
+
+def write_street_entries(bodies):
+    """Hash-stamped entries without touching disk, the way name_rows sees them."""
+    out, prev = [], "0" * 64
+    for i, b in enumerate(bodies):
+        e = {**b, "seq": i + 1, "prev_hash": prev}
+        e["hash"] = f"h{i:03d}" + "0" * 20
+        prev = e["hash"]
+        out.append(e)
+    return out
+
+
+class TestSpotlight:
+    def test_picks_by_size_of_the_average_surprise_in_either_direction(self):
+        rows = spot_rows(
+            [
+                street("SMALL", day="2027-01-12", signals=sig(2.0)),
+                street("BIGDOWN", day="2027-01-12", signals=sig(-30.0)),
+                street("BIGUP", day="2027-01-13", signals=sig(20.0)),
+            ]
+        )
+        assert [c["ticker"] for c in spotlight(rows)["cards"]] == ["BIGDOWN", "BIGUP", "SMALL"]
+
+    def test_ties_break_by_ticker(self):
+        rows = spot_rows([street(t, day="2027-01-12", signals=sig(9.0)) for t in ("CCC", "AAA", "BBB")])
+        assert [c["ticker"] for c in spotlight(rows)["cards"]] == ["AAA", "BBB", "CCC"]
+
+    def test_the_model_probability_never_changes_who_is_picked_or_in_what_order(self):
+        def order(p_for):
+            rows = spot_rows(
+                [
+                    street(t, day="2027-01-12", p=p_for[t], signals=sig(m))
+                    for t, m in (("A", 3.0), ("B", 9.0), ("C", 6.0))
+                ]
+            )
+            cards = spotlight(rows)["cards"]
+            assert not [k for k in cards[0] if "p_beat" in k or "rank" in k or "score" in k]
+            return [c["ticker"] for c in cards]
+
+        assert order({"A": 0.99, "B": 0.01, "C": 0.5}) == order({"A": 0.01, "B": 0.99, "C": 0.5}) == ["B", "C", "A"]
+
+    def test_only_names_inside_the_window_are_shown(self):
+        rows = spot_rows(
+            [
+                street("NEAR", day="2027-01-14", signals=sig(1.0)),
+                street("EDGE", day="2027-01-17", signals=sig(2.0)),
+                street("FAR", day="2027-01-18", signals=sig(40.0)),
+            ]
+        )
+        s = spotlight(rows)
+        assert not s["widened"]
+        assert sorted(c["ticker"] for c in s["cards"]) == ["EDGE", "NEAR"]
+        assert s["candidates"] == 2
+
+    def test_an_empty_week_moves_to_the_first_week_that_has_releases(self):
+        rows = spot_rows(
+            [
+                street("FIRST", day="2027-01-20", signals=sig(1.0)),
+                street("SAMEWEEK", day="2027-01-27", signals=sig(8.0)),
+                street("LATER", day="2027-01-28", signals=sig(50.0)),
+            ]
+        )
+        s = spotlight(rows)
+        assert s["widened"]
+        assert [c["ticker"] for c in s["cards"]] == ["SAMEWEEK", "FIRST"]
+        assert (s["first_day"], s["last_day"]) == ("2027-01-20", "2027-01-27")
+
+    def test_it_stops_at_the_limit_but_counts_every_candidate(self):
+        rows = spot_rows([street(f"T{i:02d}", day="2027-01-12", signals=sig(float(i))) for i in range(10)])
+        s = spotlight(rows, limit=4)
+        assert [c["ticker"] for c in s["cards"]] == ["T09", "T08", "T07", "T06"]
+        assert s["candidates"] == 10
+
+    def test_nothing_ahead_gives_none(self):
+        rows = spot_rows([street("OLD", day="2027-01-05"), skipped("SKIP")])
+        assert spotlight(rows) is None
+        assert spotlight([]) is None
+
+    def test_released_names_are_not_in_the_upcoming_spotlight(self):
+        rows = spot_rows([street("DONE", day="2027-01-09", signals=sig(40.0)), street("NEXT", day="2027-01-12")])
+        assert [c["ticker"] for c in spotlight(rows)["cards"]] == ["NEXT"]
+
+    def test_the_card_cites_the_latest_entry_for_the_name(self):
+        entries = write_street_entries([street("AAA", day="2027-01-12"), street("AAA", day="2027-01-13", est="e2")])
+        card = spotlight(name_rows(entries, [], NOW))["cards"][0]
+        assert card["entry_hash"] == entries[1]["hash"]
+        assert card["entry"] == entries[1]["hash"][:12]
+        assert card["expected_day"] == "2027-01-13"
+
+    def test_the_sentence_states_past_figures_in_plain_words(self):
+        up = spotlight(spot_rows([street("UP", day="2027-01-12", signals=sig(4.0, last=6.5, beat=0.75))]))["cards"][0]
+        assert up["why"] == (
+            "Over its last four reports it came in 4.0% above the analyst estimate on average (last quarter +6.5%). "
+            "It beat the estimate in 6 of its last 8 reports; the pooled rate across all names is 73%."
+        )
+        down = spotlight(spot_rows([street("DN", day="2027-01-12", signals=sig(-7.25, last=-2.0))]))["cards"][0]
+        assert "7.2% below" in down["why"] or "7.3% below" in down["why"]
+        assert "(last quarter -2.0%)" in down["why"]
+
+    def test_a_short_history_says_how_many_reports_it_really_covers(self):
+        body = street("NEW", day="2027-01-12", signals=sig(3.0, beat=0.8))
+        body["baselines"]["known_quarters"] = 5
+        card = spotlight(spot_rows([body]))["cards"][0]
+        assert (card["beats"], card["of"]) == (4, 5)
+        assert "4 of its last 5 reports" in card["why"]
+
+    def test_the_wording_never_forecasts_or_recommends(self):
+        rows = spot_rows([street(f"T{i}", day="2027-01-12", signals=sig(float(i - 3))) for i in range(6)])
+        for c in spotlight(rows)["cards"]:
+            for word in ("buy", "sell", "likely", "expect", "will ", "upside", "downside", "pick", "should", "predict"):
+                assert word not in c["why"].lower(), (word, c["why"])

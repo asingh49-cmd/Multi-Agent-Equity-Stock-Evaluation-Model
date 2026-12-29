@@ -30,7 +30,8 @@ redirect, which is not a login wall.
   imports (Streamlit, pandas, numpy, scipy, scikit-learn, httpx, beautifulsoup4, lxml), pinned to the versions in
   `uv.lock`.
 - **The project package.** The docs do not say whether the repo's own package is installed from a `src/` layout. The page
-  does not depend on it: `dashboard/app.py` adds `src/` to the import path when `equity_agents` is not installed.
+  does not depend on it: `dashboard/shared.py` adds `src/` to the import path when `equity_agents` is not installed. The
+  app has two pages (`spotlight_page.py`, `forward_log_page.py`) behind the `app.py` entrypoint.
 - **Theme.** `.streamlit/config.toml` holds the colours. The docs say Streamlit is started from the repository root, which
   is where that file is read from.
 - **No secrets, no vendor calls.** The page reads `data/forward_log/` from the checkout. Do not add API keys to the hosted
@@ -38,7 +39,7 @@ redirect, which is not a login wall.
 
 ## Checked here, and not
 
-Checked: the page ran headless in a fresh Python 3.12 environment holding only `dashboard/requirements.txt` (the project
+Checked: the pages ran headless in a fresh Python 3.12 environment holding only `dashboard/requirements.txt` (the project
 package not installed), against the real committed log: 392 names, no exceptions. Streamlit read the theme file without
 warnings. The full test suite passes.
 
