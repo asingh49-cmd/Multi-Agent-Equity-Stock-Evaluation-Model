@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, TypedDict
+from urllib.parse import urlparse
 
 from langgraph.graph import END, START, StateGraph
 
@@ -28,7 +29,7 @@ from equity_agents.faithfulness import judge_news_claims, needs_review
 from equity_agents.faithfulness import summarize as summarize_verdicts
 from equity_agents.llm import JudgeModels, LLMClient, LLMOutputError, LLMUnavailable, Models
 from equity_agents.pricing import BudgetExceeded, UnknownModelPrice, price_is_unverified
-from equity_agents.tavily import NewsItem, TavilyError, TavilyRefused
+from equity_agents.tavily import SEARCH_DOMAINS, NewsItem, TavilyError, TavilyRefused, source_kind
 from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "news_blurb.md"
@@ -83,7 +84,7 @@ _PRICE_WORDS = re.compile(
 # happened, so it is dropped before the model sees it.
 _HUB_TITLE = re.compile(
     r"\b(?:stock|share)\s+(?:price|quote|forecast|prediction|analysis)|\b(?:latest\s+)?(?:stock\s+)?news\s+(?:today|&\s+(?:headlines|analysis|updates))"
-    r"|\bstock\s+news\b|\bprice\s+prediction\b|\bstock\s+sentiment\b|\bhealth\s+check\b|\bnews,\s+filings\b",
+    r"|\bstock\s+news\b|\bprice\s+prediction\b|\bstock\s+sentiment\b|\bhealth\s+check\b|\bnews,\s+filings\b|\bnews\s+and\s+press\s+releases\b",
     re.IGNORECASE,
 )
 # Headlines that report the share price moving ("Shares Trading Up 4.49% Today", "Stock Up +7.24% Today?"). Used on
@@ -93,7 +94,9 @@ _PRICE_HEADLINE = re.compile(
     re.IGNORECASE,
 )
 # A quote page rather than a story: /stock/DAL, /quote/DAL, /symbol/DAL at the end of the path.
-_QUOTE_URL = re.compile(r"/(?:stock|stocks|quote|quotes|symbol|ticker)/[A-Za-z0-9.:^-]{1,12}/?(?:[?#].*)?$")
+_QUOTE_URL = re.compile(
+    r"/(?:stock|stocks|quote|quotes|symbol|ticker)/[A-Za-z0-9.:^-]{1,12}/?(?:[?#].*)?$|/quote\.ashx"
+)
 _URL_DATE = re.compile(r"(?<!\d)(20\d\d)[-/](0[1-9]|1[0-2])[-/](0[1-9]|[12]\d|3[01])(?!\d)")
 URL_DATE_TOLERANCE_DAYS = 7
 
@@ -109,6 +112,7 @@ class NewsState(TypedDict, total=False):
     found: list[NewsItem]
     items: list[NewsItem]
     dropped: dict[str, int]
+    by_source: dict[str, int]
     raw_claims: list[dict]
     verified: list[dict]
     rejected: list[dict]
@@ -117,6 +121,7 @@ class NewsState(TypedDict, total=False):
     errors: list[str]
     stopped_on_budget: bool
     searched: bool
+    search_requests: int
     record: dict
 
 
@@ -150,6 +155,11 @@ def query_for(ticker: str, company: str) -> str:
     return f"{short_name(company)} ({ticker}) company news"
 
 
+def ir_query_for(ticker: str, company: str) -> str:
+    """The second search: the company's own investor-relations releases, which sit on a domain no list can name."""
+    return f"{short_name(company)} ({ticker}) investor relations press release"
+
+
 def url_date(url: str) -> datetime | None:
     """A date written into the URL path (e.g. /2025-12-21 or /2026/12/21/), if there is one."""
     m = _URL_DATE.search(url)
@@ -174,6 +184,17 @@ def is_about(item: NewsItem, ticker: str, company: str) -> bool:
     )
 
 
+def source_rank(url: str) -> int:
+    """0 for the company's own words (its investor-relations site, PR Newswire, Business Wire), 1 for Reuters, 2 for the
+    rest of the allowlist. Chosen first so a newer commentary piece cannot crowd out the company's own release."""
+    host = (urlparse(url).hostname or "").lower()
+    if source_kind(url) == "investor relations" or any(
+        host == d or host.endswith("." + d) for d in ("prnewswire.com", "businesswire.com")
+    ):
+        return 0
+    return 1 if host == "reuters.com" or host.endswith(".reuters.com") else 2
+
+
 def choose_items(
     found: list[NewsItem], ticker: str, company: str, now: datetime, *, window_days: int = WINDOW_DAYS
 ) -> tuple[list[NewsItem], dict[str, int]]:
@@ -188,6 +209,8 @@ def choose_items(
             dropped["dated in the future"] += 1
         elif it.published_at < now - timedelta(days=window_days):
             dropped[f"older than {window_days} days"] += 1
+        elif source_kind(it.url) is None:
+            dropped["source not on the allowlist"] += 1
         elif not is_about(it, ticker, company):
             dropped["does not name the company"] += 1
         elif (
@@ -205,7 +228,7 @@ def choose_items(
             seen_urls.add(it.url)
             seen_titles.add(normalize_whitespace(it.title).lower())
             kept.append(it)
-    kept.sort(key=lambda i: i.published_at, reverse=True)  # type: ignore[arg-type, return-value]
+    kept.sort(key=lambda i: (source_rank(i.url), -i.published_at.timestamp()))  # type: ignore[union-attr]
     if len(kept) > MAX_ITEMS:
         dropped["beyond the item limit"] += len(kept) - MAX_ITEMS
     return kept[:MAX_ITEMS], dict(dropped)
@@ -262,7 +285,7 @@ def verify_news_claim(raw: dict, items: list[NewsItem], retrieved_at: datetime) 
 def build_news_graph(
     client: LLMClient,
     models: Models,
-    search: Callable[[str], list[NewsItem]],
+    search: Callable[[str, tuple | None], list[NewsItem]],
     *,
     judge: JudgeModels | None = None,
     judge_bulk: bool = False,
@@ -272,18 +295,40 @@ def build_news_graph(
     system = prompt_text()
 
     def find(state: NewsState) -> dict:
-        try:
-            return {"found": search(query_for(state["ticker"], state["company"])), "searched": True, "errors": []}
-        except TavilyRefused as exc:
-            return {"found": [], "searched": False, "errors": [f"search refused: {exc}"], "stopped_on_budget": True}
-        except TavilyError as exc:
-            return {"found": [], "searched": False, "errors": [f"search failed: {exc}"]}
+        """Two searches: the allowlisted news sites, then an open search whose only keepers are investor-relations
+        hosts. A refusal stops both; any other failure of one search is recorded and the other still counts."""
+        found: list[NewsItem] = []
+        errors: list[str] = []
+        requests = 0
+        ok = False
+        plan = (
+            (query_for(state["ticker"], state["company"]), SEARCH_DOMAINS),
+            (ir_query_for(state["ticker"], state["company"]), None),
+        )
+        for query, domains in plan:
+            requests += 1
+            try:
+                found += search(query, domains)
+                ok = True
+            except TavilyRefused as exc:
+                errors.append(f"search refused: {exc}")
+                return {
+                    "found": found,
+                    "searched": ok,
+                    "search_requests": requests,
+                    "errors": errors,
+                    "stopped_on_budget": True,
+                }
+            except TavilyError as exc:
+                errors.append(f"search failed: {exc}")
+        return {"found": found, "searched": ok, "search_requests": requests, "errors": errors}
 
     def select(state: NewsState) -> dict:
+        by_source = Counter(source_kind(i.url) or "other" for i in state.get("found", []))
         items, dropped = choose_items(
             state.get("found", []), state["ticker"], state["company"], state["now"], window_days=window_days
         )
-        return {"items": items, "dropped": dropped}
+        return {"items": items, "dropped": dropped, "by_source": dict(by_source)}
 
     def has_items(state: NewsState) -> str:
         return "write" if state.get("items") else "finalize"
@@ -384,6 +429,7 @@ def build_news_graph(
             "query": query_for(state["ticker"], state["company"]),
             "retrieved_at": state["now"].isoformat(),
             "searched": bool(state.get("searched")),
+            "search_requests": state.get("search_requests", 0),
             "items_found": len(state.get("found", [])),
             "items_shown_to_model": [
                 {
@@ -395,6 +441,7 @@ def build_news_graph(
                 }
                 for i in state.get("items", [])
             ],
+            "found_by_source": state.get("by_source", {}),
             "dropped_items": state.get("dropped", {}),
             "claims": claims,
             "rejected": [

@@ -1607,3 +1607,28 @@ The real-search run found problems the synthetic one could not. The filters are 
 and URL patterns); a poor source can still pass, and the page shows each claim's domain so a reader can see it. No
 model-written sentence is reviewed by a person before it is committed, and the workflow step that would commit it is not
 built. The first real batches should be read by a person before they are published.
+
+
+### Follow-up, same day: an allowlist replaces the blocklist
+
+The project owner chose an allowlist: Yahoo Finance, Reuters, Google Finance, Finviz, investor-relations pages, PR Newswire
+and Business Wire (read as businesswire.com; GlobeNewswire is not on the list). Because investor-relations sites are a
+different domain per company, each name now takes two searches (2 credits): one restricted to the whole-domain entries, one
+open search that keeps only hosts starting `ir.`, `investor.`, `investors.` or `investorrelations.`. Code enforces the list on
+every result, so the open search cannot let anything else through. Items are ordered primary sources first (investor
+relations, PR Newswire, Business Wire), then Reuters, then the rest, each newest first, because the first allowlist run
+let newer Yahoo commentary crowd the company's own releases out of the six items the model sees.
+
+Three live runs on the allowlist (STZ, DAL; 40 results per name per run, 12 credits): about 21 of 40 were on the allowlist,
+1 to 2 were investor-relations pages, and the rest were dropped as other sources. After the ordering change the model saw
+`ir.cbrands.com`, `ir.delta.com` and PR Newswire items, and one DAL claim came from the Delta investor-relations release.
+The model's output varies between runs on identical sources: one run kept 2 DAL claims, the next kept 0 (an empty list,
+which the prompt allows). No Google Finance or Finviz item appeared among the items shown in any run; both are mostly
+quote pages, which the other filters remove, and Google Finance cannot be searched through Tavily without admitting all of
+google.com. Company newsrooms that are not investor-relations hosts (news.delta.com, cbrands.com press releases) no longer
+qualify. The prompt now skips the "About the company" paragraph, after a DAL claim ("served more than 200 million
+customers") came from one.
+
+**Not shown.** Whether the investor-relations pattern ever admits a page that is not the company's own (it only checks the
+host's first label and that the page names the company). The yield per name is small and uneven; two names are not a
+sample.

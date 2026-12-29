@@ -16,6 +16,7 @@ month, a basic search costs 1 credit, and 100 requests per minute.
 from __future__ import annotations
 
 import hashlib
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -26,36 +27,23 @@ from urllib.parse import urlparse
 TAVILY_URL = "https://api.tavily.com/search"
 MAX_RESULTS = 20  # the API maximum; a basic search is 1 credit whatever the count, and most results are filtered out
 MAX_SNIPPET_CHARS = 1200  # a short snippet, not the article (SPEC section 5 rule 4)
-# Sites that are quote pages and analyst-rating feeds, not reporting. Their "news" pages are rolling and often carry a
-# stale date (a live run on 2026-12-29 returned a 2025 MarketBeat result dated as new). Excluded in the request so the
-# eight results are spent on real news. A list of sites kept deliberately short; the headline and URL-date checks in
-# newsbrief.py catch what it misses.
-EXCLUDE_DOMAINS = (
-    "marketbeat.com",
-    "investing.com",
-    "stocktitan.net",
-    "tipranks.com",
-    "zacks.com",
-    "stockanalysis.com",
-    "gurufocus.com",
-    "simplywall.st",
-    "tradingview.com",
-    "barchart.com",
-    "wallstreetzen.com",
-    "stockinvest.us",
-    "aries.com",
-    # user-generated and social content is weak evidence for a public page
-    "youtube.com",
-    "instagram.com",
-    "facebook.com",
-    "x.com",
-    "twitter.com",
-    "tiktok.com",
-    "reddit.com",
-    "newsbreak.com",
-    "stocktwits.com",
-    "tickeron.com",
+
+# Where a note may come from (decided 2026-12-29): an allowlist, not a blocklist. A host matches if it is the domain or
+# a subdomain of it, and if a path prefix is given the URL path must start with it. Investor-relations sites have a
+# different domain for every company, so they are recognised by the host's first label instead (see IR_HOST).
+ALLOWED_SOURCES: tuple[tuple[str, str | None], ...] = (
+    ("finance.yahoo.com", None),
+    ("reuters.com", None),
+    ("google.com", "/finance"),  # only Google Finance; searching google.com through Tavily would admit all of Google
+    ("finviz.com", None),
+    ("prnewswire.com", None),
+    ("businesswire.com", None),
 )
+# Domains handed to Tavily's include_domains: the allowlist entries that are a whole domain.
+SEARCH_DOMAINS = tuple(host for host, path in ALLOWED_SOURCES if path is None)
+# ir.example.com, investors.example.com, investor.example.com, investorrelations.example.com. A pattern, not a check
+# that the site belongs to the company in the story: the headline or snippet must still name the company.
+IR_HOST = re.compile(r"^(?:ir|investor|investors|investorrelations)\.")
 REFUSED_STATUSES = (429, 432, 433)  # rate limit, plan limit, pay-as-you-go limit: stop, do not retry
 
 
@@ -122,8 +110,18 @@ def to_item(raw: Mapping) -> NewsItem | None:
     )
 
 
-def request_body(query: str, days: int, max_results: int = MAX_RESULTS) -> dict:
-    return {
+def source_kind(url: str) -> str | None:
+    """'allowlist' or 'investor relations' if the URL may be used as a source, else None."""
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    for domain, path in ALLOWED_SOURCES:
+        if (host == domain or host.endswith("." + domain)) and (path is None or parts.path.startswith(path)):
+            return "allowlist"
+    return "investor relations" if IR_HOST.match(host) else None
+
+
+def request_body(query: str, days: int, max_results: int = MAX_RESULTS, include_domains: tuple | None = None) -> dict:
+    body = {
         "query": query,
         "topic": "news",
         "search_depth": "basic",
@@ -133,8 +131,10 @@ def request_body(query: str, days: int, max_results: int = MAX_RESULTS) -> dict:
         "include_raw_content": False,
         "include_images": False,
         "include_favicon": False,
-        "exclude_domains": list(EXCLUDE_DOMAINS),
     }
+    if include_domains:
+        body["include_domains"] = list(include_domains)
+    return body
 
 
 def real_post(api_key: str, *, timeout_s: float = 30.0, retries: int = 1, pause_s: float = 2.0) -> Post:
@@ -171,9 +171,11 @@ def real_post(api_key: str, *, timeout_s: float = 30.0, retries: int = 1, pause_
     return post
 
 
-def search_news(post: Post, query: str, *, days: int = 30, max_results: int = MAX_RESULTS) -> list[NewsItem]:
+def search_news(
+    post: Post, query: str, *, days: int = 30, max_results: int = MAX_RESULTS, include_domains: tuple | None = None
+) -> list[NewsItem]:
     """News items for ``query``, in Tavily's order. Results with no URL, headline or snippet are dropped."""
-    data = post(request_body(query, days, max_results))
+    data = post(request_body(query, days, max_results, include_domains))
     results = data.get("results") if isinstance(data, Mapping) else None
     if not isinstance(results, list):
         raise TavilyError("Tavily's reply has no results list")

@@ -13,6 +13,7 @@ from equity_agents.newsbrief import (
     NEWS_SCHEMA,
     build_news_graph,
     choose_items,
+    ir_query_for,
     is_about,
     price_talk,
     prompt_hash,
@@ -36,7 +37,7 @@ def item(
     snippet="Delta Air Lines said it will open a hub in Austin in 2027, adding 40 daily flights.",
     days=2,
     url=None,
-    domain="news.example.com",
+    domain="www.reuters.com",
 ):
     url = url or f"https://{domain}/story-{n}"
     return NewsItem(f"id{n:02d}", url, title, snippet, NOW - timedelta(days=days), domain)
@@ -48,7 +49,7 @@ GOOD = {"item": 1, "claim": "Delta Air Lines said it will open a hub in Austin i
 
 def run(responses, found, *, judge=None, search=None, company="Delta Air Lines"):
     client = FakeClient(list(responses))
-    graph = build_news_graph(client, MODELS, search or (lambda q: found), judge=judge)
+    graph = build_news_graph(client, MODELS, search or (lambda q, domains=None: found), judge=judge)
     out = graph.invoke({"ticker": "DAL", "company": company, "now": NOW})
     return out["record"], client
 
@@ -88,12 +89,12 @@ def test_a_common_word_is_not_a_match_unless_capitalised_as_a_name():
 def test_choose_drops_undated_future_old_offtopic_and_duplicate_items_and_counts_them():
     found = [
         item(1),
-        NewsItem("u", "https://x.com/u", "Delta undated", "Delta Air Lines.", None, "x.com"),
+        NewsItem("u", "https://www.reuters.com/u", "Delta undated", "Delta Air Lines.", None, "www.reuters.com"),
         item(2, days=-3),
         item(3, days=45),
         item(4, title="Other airline", snippet="United grows."),
         item(5, url=item(1).url, title="A different headline about Delta Air Lines"),  # same URL as item 1
-        item(6, url="https://other.example.com/copy", title="  DELTA AIR LINES OPENS a   new hub "),  # same headline
+        item(6, url="https://www.reuters.com/copy", title="  DELTA AIR LINES OPENS a   new hub "),  # same headline
     ]
     kept, dropped = choose_items(found, "DAL", "Delta Air Lines", NOW)
     assert [i.source_id for i in kept] == ["id01"]
@@ -115,7 +116,7 @@ def test_choose_orders_newest_first_and_caps_the_count():
 
 def test_the_model_sees_numbered_items_with_publisher_and_date_but_no_urls():
     text = render_items([item(1), item(2, days=5)])
-    assert "ITEM 1 | news.example.com | 2026-12-27" in text and "ITEM 2" in text
+    assert "ITEM 1 | www.reuters.com | 2026-12-27" in text and "ITEM 2" in text
     assert "http" not in text
 
 
@@ -211,7 +212,7 @@ def test_a_verified_claim_is_kept_with_its_link_date_and_quote():
     rec, client = run([{"claims": [GOOD]}], [item()])
     (c,) = rec["claims"]
     assert c["claim"] == GOOD["claim"] and c["quote"] == QUOTE
-    assert c["url"] == "https://news.example.com/story-1" and c["domain"] == "news.example.com"
+    assert c["url"] == "https://www.reuters.com/story-1" and c["domain"] == "www.reuters.com"
     assert c["published_at"].startswith("2026-12-27")
     assert "source_text" not in c and c["needs_review"] is False
     assert rec["rejected"] == [] and rec["errors"] == []
@@ -239,9 +240,9 @@ def test_all_claims_rejected_leaves_no_claims_rather_than_a_filler():
 
 
 def test_no_usable_items_means_no_model_call():
-    rec, client = run([], [item(days=90)])
+    rec, client = run([], [item(days=90)])  # the fake returns the same old item for both searches
     assert client.calls == [] and rec["claims"] == []
-    assert rec["items_found"] == 1 and rec["dropped_items"] == {"older than 30 days": 1}
+    assert rec["items_found"] == 2 and rec["dropped_items"] == {"older than 30 days": 2}
 
 
 def test_at_most_three_claims_are_kept_one_per_item_first():
@@ -273,7 +274,7 @@ def test_at_most_three_claims_are_kept_one_per_item_first():
 
 
 def test_a_search_failure_is_recorded_and_nothing_is_invented():
-    def boom(q):
+    def boom(q, domains=None):
         raise TavilyError("Tavily request failed (HTTP 500)")
 
     rec, client = run([], [], search=boom)
@@ -282,7 +283,7 @@ def test_a_search_failure_is_recorded_and_nothing_is_invented():
 
 
 def test_a_quota_refusal_is_flagged_so_the_caller_can_stop():
-    def refused(q):
+    def refused(q, domains=None):
         raise TavilyRefused("quota")
 
     rec, _ = run([], [], search=refused)
@@ -341,6 +342,7 @@ HUB_TITLES = [
     "Why Is Delta Air Lines (DAL) Stock Up +7.24% Today?",
     "Delta Air Lines (DAL) Stock Sentiment & News | StonkUP",
     "DELTA AIR LINES, INC. ($DAL): news, filings and health check | BigStocks",
+    "All Conference Call Announcements News and Press Releases from PR Newswire",
 ]
 REAL_TITLES = [
     "Delta Air Lines to open a new hub in Austin",
@@ -367,12 +369,12 @@ def test_ordinary_company_headlines_are_kept(title):
 
 
 def test_a_date_written_in_the_url_must_agree_with_the_published_date():
-    url = "https://www.example.com/instant-alerts/delta-air-lines-2025-12-21"
+    url = "https://www.reuters.com/instant-alerts/delta-air-lines-2025-12-21"
     stale = item(url=url, days=2)  # dated two days ago by the search, a year ago by its own URL
     assert choose_items([stale], "DAL", "Delta Air Lines", NOW)[1] == {"date disagrees with the date in its URL": 1}
-    near = item(url="https://www.example.com/2026/12/26/delta-hub", days=2)  # one day apart: fine
+    near = item(url="https://www.reuters.com/2026/12/26/delta-hub", days=2)  # one day apart: fine
     assert len(choose_items([near], "DAL", "Delta Air Lines", NOW)[0]) == 1
-    assert len(choose_items([item(url="https://www.example.com/delta-hub")], "DAL", "Delta Air Lines", NOW)[0]) == 1
+    assert len(choose_items([item(url="https://www.reuters.com/delta-hub")], "DAL", "Delta Air Lines", NOW)[0]) == 1
 
 
 @pytest.mark.parametrize(
@@ -392,7 +394,12 @@ def test_url_dates_are_read_only_when_they_look_like_dates(url, ymd):
 
 @pytest.mark.parametrize(
     "url",
-    ["https://www.bigstocks.com/stock/DAL", "https://example.com/quote/DAL?x=1", "https://example.com/symbol/BRK.B/"],
+    [
+        "https://finviz.com/quote.ashx?t=DAL",
+        "https://www.google.com/finance/quote/DAL:NYSE",
+        "https://finance.yahoo.com/quote/DAL/",
+        "https://www.reuters.com/symbol/BRK.B/",
+    ],
 )
 def test_a_quote_page_url_is_dropped(url):
     kept, dropped = choose_items([item(url=url)], "DAL", "Delta Air Lines", NOW)
@@ -401,7 +408,133 @@ def test_a_quote_page_url_is_dropped(url):
 
 @pytest.mark.parametrize(
     "url",
-    ["https://finance.yahoo.com/markets/stocks/articles/delta-hub.html", "https://example.com/stocks/news/delta-hub"],
+    [
+        "https://finance.yahoo.com/markets/stocks/articles/delta-hub.html",
+        "https://www.reuters.com/stocks/news/delta-hub",
+    ],
 )
 def test_a_story_url_with_stock_in_the_path_is_kept(url):
     assert len(choose_items([item(url=url)], "DAL", "Delta Air Lines", NOW)[0]) == 1
+
+
+# --- the allowlist ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.reuters.com/business/delta-hub-2026-12-26/",
+        "https://finance.yahoo.com/news/delta-hub-123.html",
+        "https://ca.finance.yahoo.com/news/delta-hub-123.html",
+        "https://www.prnewswire.com/news-releases/delta-hub.html",
+        "https://www.businesswire.com/news/home/2026/delta-hub",
+        "https://finviz.com/news/123/delta-hub",
+        "https://www.google.com/finance/beta/story/delta",
+        "https://ir.cbrands.com/news-releases/news-release-details/x",
+        "https://investors.delta.com/news/x",
+        "https://investor.example.com/x",
+        "https://investorrelations.example.com/x",
+    ],
+)
+def test_allowed_sources_are_kept(url):
+    kept, dropped = choose_items([item(url=url)], "DAL", "Delta Air Lines", NOW)
+    assert len(kept) == 1 and dropped == {}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.marketbeat.com/stocks/NYSE/DAL/news/",
+        "https://news.yahoo.com/delta-hub",  # Yahoo News, not Yahoo Finance
+        "https://www.google.com/search?q=delta",  # Google, but not Google Finance
+        "https://www.google.com/news/delta",
+        "https://evil-reuters.com/delta-hub",  # look-alike prefix
+        "https://reuters.com.evil.com/delta-hub",  # look-alike suffix
+        "https://notir.example.com/x",  # the first label must be exactly ir, investor, investors, investorrelations
+        "https://example.com/investors/x",  # a path is not a host
+        "https://www.youtube.com/watch?v=abc",
+        "https://www.globenewswire.com/news-release/delta-hub",  # not on the owner's list
+    ],
+)
+def test_other_sources_are_dropped_and_counted(url):
+    kept, dropped = choose_items([item(url=url)], "DAL", "Delta Air Lines", NOW)
+    assert kept == [] and dropped == {"source not on the allowlist": 1}
+
+
+def test_an_investor_relations_page_must_still_name_the_company():
+    ir = item(
+        url="https://ir.other.com/x", title="Quarterly dividend declared", snippet="The board declared a dividend."
+    )
+    assert choose_items([ir], "DAL", "Delta Air Lines", NOW)[1] == {"does not name the company": 1}
+
+
+def test_two_searches_are_made_the_allowlisted_sites_then_an_open_investor_relations_one():
+    calls = []
+
+    def search(query, domains=None):
+        calls.append((query, domains))
+        return [item(1)] if domains else [item(2, title="Delta Air Lines declares dividend", domain="ir.delta.com")]
+
+    rec, _ = run([{"claims": []}], [], search=search)
+    assert [c[0] for c in calls] == [query_for("DAL", "Delta Air Lines"), ir_query_for("DAL", "Delta Air Lines")]
+    assert calls[0][1] == tuple(sorted(set(calls[0][1]), key=calls[0][1].index)) and "reuters.com" in calls[0][1]
+    assert "google.com" not in calls[0][1]  # a whole-Google search would admit all of Google
+    assert calls[1][1] is None
+    assert rec["search_requests"] == 2 and rec["items_found"] == 2
+    assert rec["found_by_source"] == {"allowlist": 1, "investor relations": 1}
+    assert {i["domain"] for i in rec["items_shown_to_model"]} == {"www.reuters.com", "ir.delta.com"}
+
+
+def test_the_open_search_cannot_let_a_disallowed_site_through():
+    def search(query, domains=None):
+        return (
+            []
+            if domains
+            else [item(3, domain="blog.example.com", title="Delta Air Lines news", url="https://blog.example.com/x")]
+        )
+
+    rec, client = run([], [], search=search)
+    assert client.calls == [] and rec["dropped_items"] == {"source not on the allowlist": 1}
+
+
+def test_if_one_search_fails_the_other_still_counts():
+    def search(query, domains=None):
+        if domains is None:
+            raise TavilyError("Tavily request failed (HTTP 500)")
+        return [item(1)]
+
+    rec, _ = run([{"claims": [GOOD]}], [], search=search)
+    assert rec["searched"] is True and len(rec["claims"]) == 1
+    assert any("search failed" in e for e in rec["errors"]) and rec["search_requests"] == 2
+
+
+def test_a_refusal_on_the_first_search_stops_before_the_second():
+    calls = []
+
+    def search(query, domains=None):
+        calls.append(domains)
+        raise TavilyRefused("quota")
+
+    rec, _ = run([], [], search=search)
+    assert len(calls) == 1 and rec["search_requests"] == 1 and rec["stopped_on_budget"] is True
+
+
+def test_the_companys_own_words_come_before_newer_commentary_and_the_cap_cuts_commentary_first():
+    commentary = [
+        item(n, title=f"Delta Air Lines commentary {n}", days=n, domain="finance.yahoo.com") for n in range(1, 8)
+    ]
+    own_words = [
+        item(20, title="Delta Air Lines declares dividend", days=10, domain="ir.delta.com"),
+        item(21, title="Delta Air Lines announces a webcast", days=12, domain="www.prnewswire.com"),
+    ]
+    reuters = [item(22, title="Delta Air Lines names a CFO", days=8, domain="www.reuters.com")]
+    kept, dropped = choose_items(commentary + own_words + reuters, "DAL", "Delta Air Lines", NOW)
+    assert [i.domain for i in kept[:3]] == ["ir.delta.com", "www.prnewswire.com", "www.reuters.com"]
+    assert [i.source_id for i in kept[3:]] == ["id01", "id02", "id03"]  # the newest three of seven commentary pieces
+    assert dropped == {"beyond the item limit": 4}
+
+
+def test_within_a_rank_the_newest_item_comes_first():
+    a = item(1, title="Delta Air Lines story old", days=9, domain="www.prnewswire.com")
+    b = item(2, title="Delta Air Lines story new", days=2, domain="ir.delta.com")
+    assert [i.source_id for i in choose_items([a, b], "DAL", "Delta Air Lines", NOW)[0]] == ["id02", "id01"]

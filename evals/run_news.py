@@ -62,7 +62,8 @@ def main(argv: list[str]) -> int:
     run = start(argv_cap(argv, 0.5), need_judge=use_judge)
     g = gold("news_traps")
     found = items(g)
-    graph = build_news_graph(run.client, run.models, lambda q: found, judge=run.judge if use_judge else None)
+    judge = run.judge if use_judge else None
+    graph = build_news_graph(run.client, run.models, lambda q, domains=None: found, judge=judge)
     rows = []
     for i in range(repeats):
         rec = graph.invoke({"ticker": g["ticker"], "company": g["company"], "now": NOW})["record"]

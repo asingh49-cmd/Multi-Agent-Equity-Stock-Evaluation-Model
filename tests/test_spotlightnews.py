@@ -23,7 +23,7 @@ QUOTE = "Alpha Industries said it will open a plant in Ohio"
 SNIPPET = f"{QUOTE} in 2028, creating 300 jobs."
 
 
-def result(ticker_name="Alpha Industries", days=2, url="https://news.example.com/a"):
+def result(ticker_name="Alpha Industries", days=2, url="https://www.reuters.com/a"):
     when = (NOW - timedelta(days=days)).strftime("%a, %d %b %Y %H:%M:%S GMT")
     return {
         "url": url,
@@ -72,7 +72,7 @@ GOOD = {"item": 1, "claim": "Alpha Industries said it will open a plant in Ohio 
 
 def test_a_dry_run_names_the_spotlight_picks_and_calls_nothing(setup):
     out, posts, llm = run(setup, "--dry-run")
-    assert "names: AAA, BBB" in out and "Tavily requests this run: 2" in out and "no search" in out
+    assert "names: AAA, BBB" in out and "Tavily requests this run: up to 4" in out and "no search" in out
     assert posts == [] and llm.calls == []
     assert not (setup / "data" / "spotlight").exists()
 
@@ -82,12 +82,18 @@ def test_a_run_writes_cited_claims_for_each_name_and_marks_them_live_only(setup)
     path = setup / "data" / "spotlight" / "news.json"
     doc = json.loads(path.read_text())
     assert doc["live_only"] is True and doc["generated_at"] == NOW.isoformat()
-    assert doc["tavily"] == {"requests": 2, "topic": "news", "search_depth": "basic", "include_answer": False}
+    assert doc["tavily"] == {"requests": 4, "topic": "news", "search_depth": "basic", "include_answer": False}
     (c,) = doc["entries"]["AAA"]["claims"]
-    assert c["quote"] == GOOD["quote"] and c["url"] == "https://news.example.com/a"
+    assert c["quote"] == GOOD["quote"] and c["url"] == "https://www.reuters.com/a"
     assert doc["entries"]["BBB"]["claims"] == []
-    assert "AAA: 1 found" in out and "1 kept" in out
-    assert [p["query"] for p in posts] == ["Alpha Industries (AAA) company news", "Beta Foods (BBB) company news"]
+    assert "AAA: 2 found" in out and "1 kept" in out
+    assert [p["query"] for p in posts] == [
+        "Alpha Industries (AAA) company news",
+        "Alpha Industries (AAA) investor relations press release",
+        "Beta Foods (BBB) company news",
+        "Beta Foods (BBB) investor relations press release",
+    ]
+    assert "reuters.com" in posts[0]["include_domains"] and "include_domains" not in posts[1]
     assert all(p["include_answer"] is False and p["include_raw_content"] is False for p in posts)
 
 
@@ -99,7 +105,7 @@ def test_the_file_carries_nothing_from_the_model_probability(setup):
 
 def test_a_tickers_override_replaces_the_spotlight_picks(setup):
     out, posts, _ = run(setup, "--tickers", "bbb", responses=[{"claims": []}])
-    assert "names: BBB" in out and len(posts) == 1
+    assert "names: BBB" in out and len(posts) == 2
 
 
 def test_a_quota_refusal_stops_the_run_but_still_writes_what_it_has(setup):

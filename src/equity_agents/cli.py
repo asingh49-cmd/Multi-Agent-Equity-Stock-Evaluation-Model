@@ -166,7 +166,7 @@ OPTIONAL_ENV = {
     "LLM_COST_CAP_USD": "hard cap on spend per run in US dollars (default 5)",
     "TRACE_CONTENT": "set to 0 to record trace metadata only",
     "PHOENIX_TRACES_ENDPOINT": "where --trace sends spans (default http://localhost:6006/v1/traces)",
-    "TAVILY_API_KEY": "Tavily news search; used only by `spotlightnews` (1 credit per company, 1,000 free a month)",
+    "TAVILY_API_KEY": "Tavily news search; used only by `spotlightnews` (2 credits per company, 1,000 free a month)",
     "DATABENTO_API_KEY": "Databento minute bars; used only by `intraday pull`, which prices every request first",
     "ALPHA_VANTAGE_API_KEY": "Alpha Vantage second source; used only by `crosscheck` (25 requests a day free)",
 }
@@ -1100,7 +1100,10 @@ def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     unknown = [t for t in tickers if t not in names]
     if unknown:
         raise CliError(f"no company name on file for {', '.join(unknown)} (data/universe/sp500_constituents.csv)")
-    out.write(f"names: {', '.join(tickers)}\nTavily requests this run: {len(tickers)} (1 credit each, basic depth)\n")
+    out.write(
+        f"names: {', '.join(tickers)}\nTavily requests this run: up to {2 * len(tickers)} "
+        "(2 per name: the allowlisted sites, then investor-relations pages; 1 credit each, basic depth)\n"
+    )
     if args.dry_run:
         out.write("dry run: no search and no model call was made\n")
         return EXIT_OK
@@ -1125,7 +1128,7 @@ def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     requests = 0
     for t in tickers:
         rec = graph.invoke({"ticker": t, "company": names[t], "now": now})["record"]
-        requests += 1 if rec["searched"] or rec["errors"] else 0
+        requests += rec["search_requests"]
         entries[t] = rec
         out.write(
             f"{t}: {rec['items_found']} found, {len(rec['items_shown_to_model'])} shown to the model, "
@@ -1156,8 +1159,8 @@ def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_INCOMPLETE if any(_incomplete(r) for r in entries.values()) else EXIT_OK
 
 
-def _search(post: Callable[[Any], Any], days: int, query: str):
-    return search_news(post, query, days=days)
+def _search(post: Callable[[Any], Any], days: int, query: str, domains: tuple | None = None):
+    return search_news(post, query, days=days, include_domains=domains)
 
 
 def cmd_intraday(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:

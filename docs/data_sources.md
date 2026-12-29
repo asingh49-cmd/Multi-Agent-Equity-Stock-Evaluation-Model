@@ -11,7 +11,7 @@ The yfinance pulls that feed the street-beat forward log need no key and are not
 |---|---|---|---|
 | Databento | `DATABENTO_API_KEY` | Used once, for the reaction-size experiment. Null result; not pursued further. | $6.72 (that run's cap was $10; the account cap is $50) |
 | Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | Used by `crosscheck`, a spot check of saved Yahoo pulls on a seeded sample. Run once on 2026-12-28. | 22 of that day's 25 free requests |
-| Tavily | `TAVILY_API_KEY` | Key is set. Read by `spotlightnews` only (news notes for the dashboard's spotlight page). | 1 credit per name per run, inside the free 1,000 a month |
+| Tavily | `TAVILY_API_KEY` | Key is set. Read by `spotlightnews` only (news notes for the dashboard's spotlight page). | 2 credits per name per run (two searches), inside the free 1,000 a month |
 
 ## What "live" means in this document
 
@@ -207,8 +207,12 @@ page extraction, site crawling and mapping, and cited research, returned as clea
 **What this project would use it for**
 - **Built 2026-12-29:** `python -m equity_agents spotlightnews`, which looks up news for the names on the dashboard's
   spotlight page and writes `data/spotlight/news.json` (SPEC section 8). One `topic=news`, basic-depth search per name
-  with `include_answer` and `include_raw_content` off; the Tavily `exclude_domains` list carries a short set of quote and
-  analyst-rating sites. It is **live-only**: what a search returned that day, never point-in-time and never evidence for
+  with `include_answer` and `include_raw_content` off. Sources are an **allowlist** chosen by the project owner on
+  2026-12-29: finance.yahoo.com, reuters.com, google.com/finance, finviz.com, prnewswire.com and businesswire.com, plus
+  investor-relations sites recognised by host (`ir.`, `investor.`, `investors.`, `investorrelations.`). Two searches per
+  name: one restricted by `include_domains` to the whole-domain entries, one open search whose only keepers are
+  investor-relations hosts (Tavily cannot take a wildcard domain). Code enforces the allowlist on everything returned.
+  An earlier version used an `exclude_domains` blocklist and was replaced. It is **live-only**: what a search returned that day, never point-in-time and never evidence for
   the model. The run graph's `alt-data` node is still a stub; this command is separate from it.
 - Contribution: dashboard evidence panels (headlines with their sources), shown beside a name's brief and prediction.
 - **Not** an input to the P(beat) model, and not backtest evidence: news text comes with no history that can be

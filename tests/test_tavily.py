@@ -10,12 +10,14 @@ import pytest
 from equity_agents import tavily
 from equity_agents.tavily import (
     MAX_SNIPPET_CHARS,
+    SEARCH_DOMAINS,
     TavilyError,
     TavilyRefused,
     parse_published,
     real_post,
     request_body,
     search_news,
+    source_kind,
     to_item,
 )
 
@@ -37,7 +39,8 @@ def test_the_request_asks_for_news_only_with_no_answer_and_no_page_text():
     assert body["include_answer"] is False and body["include_raw_content"] is False
     assert body["include_images"] is False
     assert body["time_range"] == "month"
-    assert "marketbeat.com" in body["exclude_domains"] and "investing.com" in body["exclude_domains"]
+    assert "exclude_domains" not in body and "include_domains" not in body
+    assert request_body("q", 30, include_domains=("reuters.com",))["include_domains"] == ["reuters.com"]
     assert request_body("q", 5)["time_range"] == "week" and request_body("q", 1)["time_range"] == "day"
 
 
@@ -158,3 +161,31 @@ def test_a_reply_that_is_not_json_is_an_error(monkeypatch):
     post_with(monkeypatch, Resp(200, None))
     with pytest.raises(TavilyError, match="not JSON"):
         real_post("k")({"query": "q"})
+
+
+def test_the_search_is_restricted_to_whole_domains_on_the_owners_list():
+    assert set(SEARCH_DOMAINS) == {
+        "finance.yahoo.com",
+        "reuters.com",
+        "finviz.com",
+        "prnewswire.com",
+        "businesswire.com",
+    }
+
+
+@pytest.mark.parametrize(
+    ("url", "kind"),
+    [
+        ("https://www.reuters.com/business/x", "allowlist"),
+        ("https://finance.yahoo.com/news/x", "allowlist"),
+        ("https://www.google.com/finance/quote/DAL:NYSE", "allowlist"),
+        ("https://ir.cbrands.com/x", "investor relations"),
+        ("https://news.yahoo.com/x", None),
+        ("https://www.google.com/search?q=x", None),
+        ("https://reuters.com.evil.com/x", None),
+        ("https://evilreuters.com/x", None),
+        ("not a url", None),
+    ],
+)
+def test_source_kind(url, kind):
+    assert source_kind(url) == kind

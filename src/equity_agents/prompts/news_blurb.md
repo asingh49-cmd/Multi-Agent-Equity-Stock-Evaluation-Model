@@ -22,6 +22,7 @@ Leave out, and do not write a claim about:
   forecasts of what the stock will do. If an item is only that, skip it.
 - advice of any kind: whether to buy, sell or hold.
 - anything about the company's future earnings result or whether it will beat or miss.
+- a company's standard description of itself (an "About" paragraph at the end of a press release): it is not news.
 - announcements of when the company will report earnings or hold its call; the page already shows that date.
 - items that are about a different company that merely shares a word with the name, or that mention the company only in
   passing.
