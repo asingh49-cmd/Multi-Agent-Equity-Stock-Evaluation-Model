@@ -5,9 +5,9 @@
 The report names the Yahoo pulls it compared and the folder of Alpha Vantage answers saved beside it. For the base
 pull (the one the forward log was built from; default: the last one in the report) this prints:
 
-1. beat/miss agreement: over every matched quarter with all four figures, how often the sign of (reported - estimate)
-   is the same in Yahoo and Alpha Vantage, split into "one vendor shows exactly in line, the other a beat or miss" (a
-   tie against a one-cent surprise; Alpha Vantage states two decimals) and "one shows a beat and the other a miss";
+1. beat/miss agreement: over every matched quarter with all four figures, how often the sign of (reported - estimate),
+   in whole cents as the model's own beat flag counts it, is the same in Yahoo and Alpha Vantage, split into "one vendor
+   shows exactly in line, the other a beat or miss" and "one shows a beat and the other a miss";
 2. the quarters where a figure is outside the $0.02 band, grouped by a mechanical rule:
    - scale factor: estimate and reported both differ by the same whole number of 2 or more (within 6%), which is what a
      stock split restated on one side and not the other looks like;
@@ -36,7 +36,10 @@ SCALE_TOLERANCE = 0.06
 
 
 def _sign(x: float) -> int:
-    return (x > 0) - (x < 0)
+    """Beat, in line or miss in whole cents, as the model's beat flag counts it (consensus.py BEAT_CENTS): a surprise
+    of less than half a cent is in line. Alpha Vantage sometimes gives more than two decimals (0.3098, 1.9273)."""
+    cents = round(x * 100)
+    return (cents > 0) - (cents < 0)
 
 
 def _whole_ratio(a: float | None, b: float | None) -> int | None:
@@ -98,8 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     ]
     same, tie, real = 0, [], []
     for t, p in full:
-        ys = _sign(round(p["yahoo_reported"] - p["yahoo_estimate"], 4))
-        avs = _sign(round(p["av_reported"] - p["av_estimate"], 4))
+        ys = _sign(p["yahoo_reported"] - p["yahoo_estimate"])
+        avs = _sign(p["av_reported"] - p["av_estimate"])
         if ys == avs:
             same += 1
         elif ys == 0 or avs == 0:

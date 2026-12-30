@@ -1853,3 +1853,60 @@ vendor too; the cards show Yahoo's numbers.
 
 **Not done.** The other 8 "no scale pattern" quarters were not read against filings (one, META, was). Alpha Vantage's Terms of Service
 were not readable, so its figures stay local and are not shown on the dashboard. 44 names is not the universe.
+
+## 2026-12-30: 14 disagreeing quarters read against the companies' own releases
+
+**How.** Three subagents each read the earnings releases (8-K Exhibit 99.1 on EDGAR) for 14 quarters and reported, with quotes and
+URLs, the GAAP diluted EPS, any adjusted EPS the release prints, the one-time items named, and stock splits. I gave them only the
+company and date, not the vendor figures. I did not open the filings myself, and the split checks read 8-K lists, not every filing.
+Which quarters: the 8 "no scale pattern" quarters of sample 1 other than META, plus the 6 quarters of sample 2 where the reported
+figure differs. They were chosen because a vendor disagreed, so this is not a rate.
+
+| Quarter (release) | Company: GAAP diluted / adjusted printed | Yahoo reported (log's Mac pull; alternate pull) | Alpha Vantage reported |
+|---|---|---|---|
+| META 2026-10-21 | 3.83 / none labelled (7.40 excluding a $9.89B charge, stated in the text) | 3.83; 3.83 | 7.40 |
+| WSM 2026-08-26 | 2.84 / non-GAAP 2.10 (tariff refund income) | 2.84; 2.84 | 2.10 |
+| WSM 2026-11-19 | 2.38 / non-GAAP 2.19 (tariff refund income) | 2.38; 2.38 | 2.19 |
+| CTAS 2026-07-15 | 1.26 / adjusted 1.29 | 1.26 | 1.29 |
+| CTAS 2026-09-23 | 1.36 / adjusted 1.39 | 1.36 | 1.39 |
+| LULU 2026-09-03 | 2.92 / none (tariff refunds raised EPS by 0.86, i.e. 2.06) | 2.92 | 2.06 |
+| LULU 2026-12-08 | 1.74 / none (tariff refunds raised EPS by 0.56, i.e. 1.18) | 1.74 | 1.18 |
+| TSCO 2026-07-23 | 0.69 / adjusted 0.81 | 0.69 | 0.81 |
+| APP 2025-11-05 | 2.45 / none | 2.55; 2.45 | 2.45 |
+| GDDY 2024-02-13 | 7.85 / none | 8.53; 7.85 | 7.85 |
+| GDDY 2026-02-24 | 1.80 / none | 2.30; 1.80 | 1.80 |
+| GDDY 2026-04-30 | 1.60 / none | 2.05; 1.60 | 1.60 |
+| MLM 2024-02-14 | 4.63 continuing operations (4.55 in total) / none | 4.74; 4.74 | 4.63 |
+| MLM 2025-04-30 | 1.90 / none | 1.90; 1.90 | 1.9273 |
+| WSM 2024-05-22 | 4.07 (before the July 2024 two-for-one split) / non-GAAP 4.07; headline 3.48 excluding an out-of-period item | 1.74; 2.04 | 4.07 |
+
+**What it shows.**
+- **Eight quarters are Yahoo reporting GAAP where Alpha Vantage's figure is adjusted or excludes a stated one-off** (META, WSM twice,
+  CTAS twice, LULU twice, TSCO). For WSM (twice), LULU (twice) and TSCO the estimate in both vendors sits close to the adjusted
+  figure and far from GAAP (WSM 2026-08-26: estimate 2.06, adjusted 2.10, GAAP 2.84), so the street's number is on the adjusted
+  basis and Yahoo's reported figure is not. Yahoo's surprise for those quarters is +38% (WSM), +63% and +66% (LULU), -16% (TSCO),
+  against +2%, +15%, +12% and -1% on the adjusted figure (estimate taken from Yahoo). For CTAS the one-off is $0.03, too small
+  for the estimate to say which basis it uses; META's estimates differ between vendors (5.42, 6.52), so it is not clear either.
+  The 2026 tariff-refund income that raised GAAP EPS at WSM and LULU sits in the most recent quarters, which feed
+  `last_surprise_pct`, `mean_surprise_4` and the spotlight cards' wording.
+- **In five quarters the log's pull (the Mac pull) carries a reported figure that is not in the company's release:** APP 2.55
+  (release 2.45), GDDY 8.53, 2.30 and 2.05 (release 7.85, 1.80, 1.60), WSM 2024 1.74 (which is the 3.48 headline excluding the
+  out-of-period item, halved for the split). The alternate pull equals the release in all five (or the release halved for the split),
+  and so does Alpha Vantage except for the split. These quarters were picked because the Mac pull disagreed with Alpha Vantage, so
+  this does not overturn the earlier tally of 24 quarters closer to the Mac pull against 9 closer to the alternate; but "the log is
+  on the better version" is not supported on this evidence, and what basis those Mac-pull figures are on is not known.
+- **Alpha Vantage is not split-adjusted** (WSM 2024: 4.07 as printed, Yahoo halved it), which matches the scale-factor rule.
+  Its LULU figures equal the release's GAAP figure minus the one-off the text states (2.92 - 0.86, 1.74 - 0.56): it strips stated
+  one-offs in places. None of this is documented by Alpha Vantage.
+- MLM 2024: Alpha Vantage's 4.63 is the release's continuing-operations figure; Yahoo's 4.74 is in neither line of the release.
+
+**Corrections to earlier entries.** (1) I said Alpha Vantage "states estimates to two decimals" and used it to explain near-ties.
+It does not: some values carry four (0.3098, 0.4152, 1.9273). (2) The beat/miss comparison in `crosscheck_patterns.py` now counts in
+whole cents as the model's beat flag does. Round 2's agreement becomes 284 of 289 (98%) with 4 "one vendor in line" and 1 beat
+versus miss (ED), where it said 282 with 6 and 1; the first sample is unchanged (216 of 225; 6 and 3). The 96% estimate agreement
+and everything else in round 2 is unchanged.
+
+**What it means.** The street signals are not only vendor-sensitive; in a quarter with a large one-off, Yahoo's reported
+figure can be GAAP against an adjusted estimate, which is a wrong-basis surprise by construction. The model is frozen and nothing
+logged was changed. What stays open: how many of the 394 names have such a quarter in their windows (no second source covers
+them all), and whether the spotlight cards should say so.

@@ -146,7 +146,7 @@ a flag.
     surprise 1.44%. The runner's alternate pull (run 52216701319): reported 0.92, estimate 0.69, surprise 32.65%. So
     for this one quarter Alpha Vantage agrees with the Mac version and not the alternate. One name and one quarter is
     not evidence about the 51; it says only that the spot check can discriminate between the versions. The small gap
-    in surprise (1.2987 vs 1.44) is rounding: Alpha Vantage states estimates to two decimals.
+    in surprise (1.2987 vs 1.44) was put down to rounding (Alpha Vantage "states estimates to two decimals"); that was wrong, its values sometimes carry four decimals (0.3098, 1.9273), see docs/eval_log.md 2026-12-30.
 - **Point-in-time unknown.** The pages do not say whether historical values are revised or snapshots. Treat Alpha
   Vantage as a second opinion on today's history, not as a point-in-time record, until that is tested.
 - **Share counts.** The pre-registration excludes names with a split after 2017, where two sources may differ in basis.
