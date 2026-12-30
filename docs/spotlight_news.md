@@ -81,3 +81,9 @@ something the checks would not. It costs one extra writer call and one judge cal
 
 In the review sheet a repaired claim shows what it first said and why it was flagged, so you can see what changed.
 The record in `news.json` keeps `repair.original_claim`, `original_quote` and `original_reason`.
+
+## A pull request with no checks is expected
+
+The pull request this workflow opens shows no CI checks. It changes only `data/spotlight/news.json`, and `ci` skips
+pull requests that touch only that folder (GitHub would otherwise hold the run for approval and mark it failed when you
+merge). The checks that matter for these notes are the code checks run at generation time, shown in the review sheet.

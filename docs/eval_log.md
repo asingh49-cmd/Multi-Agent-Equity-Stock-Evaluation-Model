@@ -1701,5 +1701,12 @@ while testing: `uv sync --locked --group dashboard` is an exact sync and removed
 (Phoenix) from the local environment; it was restored with `uv sync --group dashboard --group observability`. The
 workflows do not install that group.
 
-**Still unexplained.** The `ci` run on the first spotlight-news pull request (opened by the Actions bot) failed with "likely
-failed because of a workflow file issue" and no jobs, while the same workflow on `main` passed. Cause not found.
+**The red mark on the bot's pull requests (explained 2026-12-30).** The `ci` run on each spotlight-news pull request
+showed "failure" with "likely failed because of a workflow file issue" and no jobs, while the same workflow passed on `main`.
+Both runs were last updated within a second of their pull request being merged. A third pull request left open for four
+minutes showed the real state: the run's conclusion was `action_required` with 0 jobs and did not change. GitHub holds CI
+runs for pull requests opened by the Actions bot until a person approves them (the repository's approval policy is
+`first_time_contributors`); merging the pull request turns the unapproved run into "failure". The merge was not the
+cause and nothing was wrong with the code. A pull request that changes only `data/spotlight/news.json` has nothing for CI to test, so
+`ci` now skips pull requests that touch only that folder; pushes to `main` still always run it. Loosening the approval
+policy instead was considered and not done: it is a security setting on a public repository.

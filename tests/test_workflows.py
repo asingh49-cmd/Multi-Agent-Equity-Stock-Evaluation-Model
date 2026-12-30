@@ -144,3 +144,9 @@ def test_ci_lints_and_tests_on_push_to_main_and_on_every_pull_request():
     assert triggers(ci)["push"]["branches"] == ["main"] and "pull_request" in triggers(ci)
     runs = " ".join(s.get("run", "") for s in steps(ci))
     assert "ruff check ." in runs and "pytest" in runs
+
+
+def test_ci_skips_pull_requests_that_only_change_the_spotlight_news_file_but_never_pushes_to_main():
+    on = triggers(load("ci.yml"))
+    assert on["pull_request"]["paths-ignore"] == ["data/spotlight/**"]
+    assert on["push"] == {"branches": ["main"]} and "paths-ignore" not in on["push"]

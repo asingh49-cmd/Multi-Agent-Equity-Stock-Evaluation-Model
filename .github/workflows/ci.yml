@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    # The spotlight-news workflow opens pull requests that change only this folder. GitHub holds CI runs for pull
+    # requests opened by the Actions bot until someone approves them (conclusion "action_required", no jobs), and
+    # marks them failed when the pull request is merged. There is nothing for CI to test in a news-only change, so skip it.
+    # Pushes to main always run CI, and so does any pull request that touches anything else.
+    paths-ignore:
+      - "data/spotlight/**"
 
 jobs:
   test:
