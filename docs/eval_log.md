@@ -1933,3 +1933,23 @@ column is the adjusted figure for STZ and the GAAP figure for WSM, LULU, TSCO an
 reported figure can be the GAAP number while its estimate is an adjusted one. (2) The Forward log page's "Known limits"
 still said the data stays single-source "until a clean random draw is done"; that draw has been done (96%, not the pre-registered
 draw), so it now says so, keeps the single-source label, and describes the GAAP versus adjusted finding. Tests cover both.
+
+## 2026-12-30: a fair test of which Yahoo pull matches the filings (plan written before any filing was read)
+
+**Why.** The 14-quarter filing check picked quarters because the log's pull (the Mac pull, `pull_20261228T033200Z`) disagreed with
+Alpha Vantage, which favours the alternate pull (`pull_20261228T032528Z`), so it could not say which pull is better in general.
+**Pool.** Quarters released since 2024-01-01 that are in both pulls: 4,682. In 97 of them the reported figure differs by more than
+$0.02 between the pulls; after setting aside 7 quarters already read against filings (APP 2025-11-05, GDDY 2024-02-13, 2026-02-24
+and 2026-04-30, WSM 2024-05-22, META 2025-10-29 and 2026-10-21) the pool is 90 quarters in 29 names. Nothing about Alpha Vantage
+or the filings was used to define the pool. (Estimate-only differences cannot be tested: releases do not print the consensus.)
+**Draw.** 12 quarters, `random.Random(20261230).sample` over the sorted pool: APP 2024-08-07 (Mac 1.17, alternate 0.89),
+CF 2025-02-19 (1.79, 1.89), CF 2026-05-06 (2.89, 3.98), CMI 2026-02-05 (5.81, 4.27), COST 2024-09-26 (5.15, 5.29), RDDT 2025-10-30
+(1.26, 0.80), TKO 2026-02-25 (0.02, -0.03), TMUS 2024-01-25 (1.83, 1.67), TMUS 2025-10-23 (2.77, 2.41), TTWO 2025-05-15 (1.30,
+-21.08), VST 2025-11-07 (1.38, 1.75), WEC 2024-10-31 (0.82, 0.76). I saw the draw before writing this section; it is a fixed
+function of the seed and the pool, so it could not have been steered by the filings.
+**Reading.** Subagents read each company's release and report the GAAP diluted EPS and any adjusted figure it prints (given only
+the company and date, not the pulls' figures). A pull "matches" a quarter if its reported figure is within $0.015 of a per-share
+figure the release prints for the quarter (GAAP diluted, or an adjusted or non-GAAP diluted EPS), or of one of those divided by the
+ratio of a later stock split. For each quarter: Mac matches, alternate matches, both match (different printed figures), or neither.
+Counts only. Twelve quarters is a description of what the difference between the pulls looks like, not a test; the pool is 90
+quarters, 2% of those compared. It says nothing about the estimates.
