@@ -1715,3 +1715,41 @@ policy instead was considered and not done: it is a security setting on a public
 `spotlight-news` workflow now also starts `ci` on its branch with a manual trigger (`workflow_dispatch`, which the workflow
 token may do and which is not held for approval), so the pull request shows a real check. Not yet seen on GitHub: the
 first live run after this lands must show a green `ci` check on the pull request, and not a second held run.
+
+
+## 2026-12-30: the 29 disagreeing quarters, and round 2 of the Alpha Vantage spot check (plan written before the run)
+
+**The 29 quarters, looked at first.** `evals/crosscheck_patterns.py` reads a saved crosscheck report and its Alpha Vantage
+answers and groups the quarters outside the $0.02 band by a mechanical rule. On the first sample's Mac pull (the one the
+log is built from), 38 of 226 matched quarters have a figure outside the band (the earlier "29" counted quarters where
+both Yahoo pulls disagreed with Alpha Vantage). The groups, which describe that one sample and were chosen after seeing
+it (the $0.15 line and the 6% scale rule are judgments):
+- 24: reported figures agree exactly, estimate off by $0.03 to $0.15 (consensus taken at another date or from other
+  analysts is the natural reading; Alpha Vantage cannot confirm it).
+- 3: reported figures agree, estimate off by more than $0.15 (GILD, MLM, MRNA).
+- 1: a whole-number scale factor (AMCR 2025-11-05, about 5 on both figures; consistent with a reverse split restated on
+  one side only; the split itself was not looked up).
+- 9: both figures differ with no scale pattern (META, MLM, WSM, GDDY, APP). Some look like a different EPS definition
+  (META 2026-10-21: Yahoo reported 3.83, Alpha Vantage 7.40) and one like a split restated on one side (WSM 2024-05-22),
+  but the rule does not call them and the cause was not established.
+- 1: estimate agrees, reported figure differs (WSM 2026-08-26).
+
+**What it means for the 84%.** Setting aside the one scale-factor quarter leaves 84% (188 of 224). The shortfall is
+mostly small estimate gaps: estimate within $0.02 was 188 of 225 (84%), within $0.05 204 (91%), within $0.10 212 (94%),
+within $0.15 215 (96%). Those wider bands are descriptive only; the pre-registered band is $0.02 and is not changed.
+Does it change the beat or miss? In 216 of 225 quarters (96%) the sign of reported minus estimate is the same in both
+vendors. Of the 9 that differ, 6 are quarters where Alpha Vantage's surprise is exactly zero and Yahoo shows a beat or
+miss of $0.01 to $0.09 (Alpha Vantage states two decimals), and 3 are real disagreements about direction (META
+2026-10-21, MLM 2026-11-04, MRNA 2026-05-01).
+
+**Round 2: fixed before any request.**
+- Draw: `crosscheck --n 25 --seed 20261230`, one pull (the latest in `data/consensus/live`, `pull_20261229T014125Z`, 394
+  names), so nothing is oversampled from names where pulls disagree. Names: CCL, CTAS, DGX, DHI, ED, EVRG, FANG, HII, HON,
+  IBM, LULU, MKC, PCG, PFE, PHM, PLTR, PODD, ROL, SYY, TSCO, TXT, UPS, VEEV, VYLR, WAB (none were in the first sample).
+- Headline number: pooled estimate agreement within $0.02 over released quarters since 2024-01-01, the same measure as
+  the first run. Also reported: reported-figure agreement, the beat/miss sign agreement, and the pattern groups from
+  `crosscheck_patterns.py` unchanged. No band, rule or name is changed after seeing the result, and nothing is dropped.
+- Reading it: this is a clean random draw but not the pre-registered one (that was 25 names from 109 of the first
+  universe), so the 90% gate cannot be applied to it formally. At or above 90%, the street-surprise write-up may say
+  "agrees with Alpha Vantage on X% of sampled estimates in a random 25-name draw". Below 90%, it stays labelled
+  single-source with the number beside it. Neither result gates anything in code.
