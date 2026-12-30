@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from test_dashboard_data import skipped, street, write_street
 
-pytest.importorskip("streamlit")
+if os.environ.get("REQUIRE_DASHBOARD_TESTS"):
+    import streamlit  # noqa: F401  (CI sets this: a missing install must fail the run, not skip these tests)
+else:
+    pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 APP = str(Path(__file__).resolve().parent.parent / "dashboard" / "app.py")

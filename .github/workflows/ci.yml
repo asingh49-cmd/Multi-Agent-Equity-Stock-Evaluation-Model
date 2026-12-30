@@ -9,8 +9,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync
-      - run: uv run ruff check .
-      - run: uv run pytest
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      # The dashboard group is installed so the page tests run here too (without it they were skipped).
+      - run: uv sync --locked --group dashboard
+      - run: uv run --group dashboard ruff check .
+      - run: uv run --group dashboard pytest -rs
+        env:
+          # Makes a missing Streamlit install fail the run instead of skipping the dashboard page tests.
+          REQUIRE_DASHBOARD_TESTS: "1"

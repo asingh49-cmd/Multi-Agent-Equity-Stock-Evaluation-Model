@@ -1680,3 +1680,26 @@ flagged, so no repair ran.
 the original. The second judge can be wrong in the permissive direction too; only the code check is a hard gate. Nothing
 tests how often the model's rewrite adds a different unsupported detail, which the code check would catch only if it
 introduces a number, a missing quote or price wording.
+
+## 2026-12-30: CI fixes
+
+**CI never ran the dashboard page tests.** `ci.yml` ran `uv sync`, which installs only the `dev` group, so Streamlit was
+absent and the whole `tests/test_dashboard_app.py` module was skipped (the run reported "905 passed, 1 skipped"; the
+skip was that module, about 27 tests). They passed on the owner's machine, so a page that broke would have gone
+unnoticed on GitHub. CI now runs `uv sync --locked --group dashboard` and sets `REQUIRE_DASHBOARD_TESTS=1`, which turns a
+missing Streamlit from a silent skip into a failed run. Checked by simulating a genuinely missing module: without the
+variable the module is skipped (the old behaviour), with it collection fails. Locally the CI commands give 952 passed.
+
+**Actions moved off Node 20.** The runs were printing Node 20 deprecation warnings. Checked each action's `action.yml`
+at its tags: `actions/checkout` runs on Node 24 from v5, `actions/upload-artifact` from v6 and `astral-sh/setup-uv` from v7.
+All three workflows now use those (the smallest move to Node 24 for each, not the newest majors). A test fails if any
+workflow goes back to an older version.
+
+**Not checked.** None of this has run on GitHub yet; it needs a push. The `street-forward` workflow changed too (same three
+actions), and it is the one that pushes to `main`, so its next dry-run dispatch is the check that matters. A side effect
+while testing: `uv sync --locked --group dashboard` is an exact sync and removed the optional `observability` group
+(Phoenix) from the local environment; it was restored with `uv sync --group dashboard --group observability`. The
+workflows do not install that group.
+
+**Still unexplained.** The `ci` run on the first spotlight-news pull request (opened by the Actions bot) failed with "likely
+failed because of a workflow file issue" and no jobs, while the same workflow on `main` passed. Cause not found.

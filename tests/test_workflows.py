@@ -21,7 +21,8 @@ def wf() -> dict:
 
 
 def steps(wf: dict) -> list[dict]:
-    return wf["jobs"]["run"]["steps"]
+    (job,) = wf["jobs"].values()
+    return job["steps"]
 
 
 def triggers(wf: dict) -> dict:
@@ -111,3 +112,35 @@ def test_it_uses_the_same_action_versions_as_the_other_workflow(wf):
         name = u.split("@")[0]
         if name in shared:
             assert u == shared[name], (u, shared[name])
+
+
+# --- every workflow: action versions that run on Node 24, and a CI that really tests the dashboard ------------------
+
+NODE24_MINIMUM = {"actions/checkout": 5, "actions/upload-artifact": 6, "astral-sh/setup-uv": 7}
+WORKFLOW_FILES = ("ci.yml", "street-forward.yml", "spotlight-news.yml")
+
+
+@pytest.mark.parametrize("name", WORKFLOW_FILES)
+def test_no_workflow_uses_an_action_version_that_still_runs_on_node_20(name):
+    for s in steps(load(name)):
+        if "uses" not in s:
+            continue
+        action, _, version = s["uses"].partition("@")
+        if action in NODE24_MINIMUM:
+            assert int(version.lstrip("v")) >= NODE24_MINIMUM[action], (name, s["uses"])
+
+
+def test_ci_installs_the_dashboard_group_so_the_page_tests_run():
+    ci = load("ci.yml")
+    runs = [s.get("run", "") for s in steps(ci)]
+    assert any(r.startswith("uv sync") and "--locked" in r and "--group dashboard" in r for r in runs)
+    pytest_step = next(s for s in steps(ci) if "pytest" in s.get("run", ""))
+    assert "--group dashboard" in pytest_step["run"]
+    assert pytest_step["env"]["REQUIRE_DASHBOARD_TESTS"] == "1"  # a missing Streamlit install fails instead of skipping
+
+
+def test_ci_lints_and_tests_on_push_to_main_and_on_every_pull_request():
+    ci = load("ci.yml")
+    assert triggers(ci)["push"]["branches"] == ["main"] and "pull_request" in triggers(ci)
+    runs = " ".join(s.get("run", "") for s in steps(ci))
+    assert "ruff check ." in runs and "pytest" in runs
