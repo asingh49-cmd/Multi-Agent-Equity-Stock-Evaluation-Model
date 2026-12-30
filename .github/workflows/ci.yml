@@ -17,7 +17,20 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write # only to post the result on the commit when the run was started by hand (see the last step)
     steps:
+      # A run started by hand (the spotlight-news workflow does this for its pull request) is not part of GitHub's
+      # status-check rollup, so the pull request would show no check. A commit status is part of it, so post one: pending
+      # now, the result at the end. Runs from a push or a pull request already report themselves and skip these two steps.
+      - name: Mark the commit pending
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context="ci (manual run)"
+          -f description="Tests are running" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
       # The dashboard group is installed so the page tests run here too (without it they were skipped).
@@ -27,3 +40,11 @@ jobs:
         env:
           # Makes a missing Streamlit install fail the run instead of skipping the dashboard page tests.
           REQUIRE_DASHBOARD_TESTS: "1"
+      - name: Report the result on the commit
+        if: always() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: >
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$STATE" -f context="ci (manual run)"
+          -f description="Tests finished: $STATE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

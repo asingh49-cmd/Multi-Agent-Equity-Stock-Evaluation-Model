@@ -101,6 +101,9 @@ query parameter; responses are JSON (default) or CSV (`datatype=csv`, on most en
   limit): 75, 150, 300, 600 or 1,200 requests a minute, from $49.99 to $249.99 a month for the first set of plans. The
   page lists a second, dearer set ($499 to $2,499 a month) and does not say what distinguishes it. Realtime and 15-minute
   delayed US data need a separate data entitlement.
+- **Definitions.** Read 2026-12-30: the `EARNINGS` and `EARNINGS_ESTIMATES` pages do not define reported EPS, estimate or
+  surprise, do not say GAAP or adjusted, and do not say how the consensus is taken or whether history is split-adjusted.
+  A gap between vendors therefore cannot be explained from this documentation.
 - **Licensing.** "For commercial use, please contact sales." Redistribution terms are **not stated** on the pages read
   (the Terms of Service were not fetched).
 

@@ -1785,3 +1785,18 @@ thing was not as expected: the pull request's status-check rollup is empty (`gh 
 GraphQL `statusCheckRollup` is null on that commit), although the check suite exists, passed, and the API links it to the
 pull request. On the earlier push-triggered commits the rollup is SUCCESS. So the pull request does not show a green tick in
 its merge box from this run; whether its Checks tab lists the run was not seen (no browser here).
+
+**CI status on the pull request (2026-12-30).** `ci` now posts a commit status named "ci (manual run)" when it is started
+by hand: pending at the first step, success or failure at the last (`if: always()`, so a failed test run is not left
+pending). Pushes and pull requests skip these steps. Not yet seen on GitHub: it has to be started once to show the status
+in the rollup. Test run on `main` first (posts to main's head commit), then the next live news run shows it on the pull request.
+
+**Alpha Vantage's definition of the figures (read 2026-12-30).** The documentation page for `EARNINGS` says only that it
+"returns the annual and quarterly earnings (EPS) for the company of interest" and that "Quarterly data also includes
+analyst estimates and surprise metrics". It does not define reported EPS, estimated EPS or surprise; does not say
+whether EPS is GAAP, adjusted or normalized; does not say how or when the consensus is taken or from whom; does not say
+whether history is split-adjusted or restated; and does not give a number of decimals. The same holds for
+`EARNINGS_ESTIMATES` ("along with analyst count and revision history"). Its Terms of Service were fetched as an unreadable
+file, so what they say about data sources is unconfirmed. So the question "is this gap a different definition" cannot be
+settled from Alpha Vantage's documentation. The only way left is the company's own release for a given quarter (for
+example META 2026-10-21: reported 3.83 in Yahoo, 7.40 in Alpha Vantage), which has not been done.

@@ -165,3 +165,18 @@ def test_the_news_workflow_starts_ci_on_the_review_branch_after_the_pull_request
 
 def test_ci_can_be_started_by_hand_which_is_how_the_news_workflow_starts_it():
     assert "workflow_dispatch" in triggers(load("ci.yml"))
+
+
+def test_a_manual_ci_run_posts_a_commit_status_so_the_pull_request_shows_it():
+    ci = load("ci.yml")
+    job = ci["jobs"]["test"]
+    assert job["permissions"] == {"contents": "read", "statuses": "write"}
+    first, last = steps(ci)[0], steps(ci)[-1]
+    assert first["name"] == "Mark the commit pending" and "state=pending" in first["run"]
+    assert last["name"] == "Report the result on the commit" and "statuses/$GITHUB_SHA" in last["run"]
+    assert "always()" in last["if"]  # a failed test run must still report failure, not stay pending
+    assert "job.status == 'success'" in last["env"]["STATE"]
+    for s in (first, last):
+        assert "github.event_name == 'workflow_dispatch'" in s["if"]  # pushes and pull requests report themselves
+        assert s["env"]["GH_TOKEN"] == "${{ github.token }}"  # the workflow token, no stored secret
+    assert "secrets." not in (WORKFLOWS / "ci.yml").read_text()
