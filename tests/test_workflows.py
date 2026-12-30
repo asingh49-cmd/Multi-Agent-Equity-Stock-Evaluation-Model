@@ -45,8 +45,9 @@ def test_nothing_runs_on_a_pull_request_or_from_a_fork(wf):
     assert set(triggers(wf)) == {"schedule", "workflow_dispatch"}
 
 
-def test_it_asks_for_no_more_permission_than_a_branch_and_a_pull_request(wf):
-    assert wf["permissions"] == {"contents": "write", "pull-requests": "write"}
+def test_it_asks_for_no_more_permission_than_a_branch_a_pull_request_and_starting_ci(wf):
+    # actions: write is only for starting ci on the review branch (see the test below)
+    assert wf["permissions"] == {"contents": "write", "pull-requests": "write", "actions": "write"}
 
 
 def test_it_never_pushes_to_main(wf):
@@ -150,3 +151,17 @@ def test_ci_skips_pull_requests_that_only_change_the_spotlight_news_file_but_nev
     on = triggers(load("ci.yml"))
     assert on["pull_request"]["paths-ignore"] == ["data/spotlight/**"]
     assert on["push"] == {"branches": ["main"]} and "paths-ignore" not in on["push"]
+
+
+def test_the_news_workflow_starts_ci_on_the_review_branch_after_the_pull_request_step(wf):
+    publish = next(s for s in steps(wf) if s.get("name") == "Open a pull request for review")
+    run = publish["run"]
+    assert publish["if"] == "env.LIVE == 'true'" and publish["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert 'gh workflow run ci.yml --ref "$BRANCH"' in run
+    assert run.index("gh pr create") < run.index("gh workflow run")
+    # starting ci must not be able to fail the run or publish anything
+    assert "::warning::Could not start ci" in run
+
+
+def test_ci_can_be_started_by_hand_which_is_how_the_news_workflow_starts_it():
+    assert "workflow_dispatch" in triggers(load("ci.yml"))

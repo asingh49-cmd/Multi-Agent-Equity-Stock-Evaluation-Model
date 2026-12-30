@@ -82,8 +82,12 @@ something the checks would not. It costs one extra writer call and one judge cal
 In the review sheet a repaired claim shows what it first said and why it was flagged, so you can see what changed.
 The record in `news.json` keeps `repair.original_claim`, `original_quote` and `original_reason`.
 
-## A pull request with no checks is expected
+## How CI runs on the news pull request
 
-The pull request this workflow opens shows no CI checks. It changes only `data/spotlight/news.json`, and `ci` skips
-pull requests that touch only that folder (GitHub would otherwise hold the run for approval and mark it failed when you
-merge). The checks that matter for these notes are the code checks run at generation time, shown in the review sheet.
+GitHub holds the `pull_request` CI run for a pull request opened by the Actions bot until a person approves it, and marks
+it failed if you merge without approving. So `ci` skips pull requests that touch only `data/spotlight/**`, and this
+workflow starts `ci` itself on the `spotlight-news` branch (`gh workflow run ci.yml --ref spotlight-news`, which needs
+the `actions: write` permission). A manual start made with the workflow token is allowed and is not held, and its check
+attaches to the branch's latest commit, so the pull request shows a real check with nobody approving anything. If the
+start fails, the run only warns and the pull request has no checks. The notes themselves are checked at generation time;
+see the review sheet.

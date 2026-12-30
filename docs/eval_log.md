@@ -1710,3 +1710,8 @@ runs for pull requests opened by the Actions bot until a person approves them (t
 cause and nothing was wrong with the code. A pull request that changes only `data/spotlight/news.json` has nothing for CI to test, so
 `ci` now skips pull requests that touch only that folder; pushes to `main` still always run it. Loosening the approval
 policy instead was considered and not done: it is a security setting on a public repository.
+
+**CI on the news pull request, automated (2026-12-30).** Skipping alone left those pull requests with no check. The
+`spotlight-news` workflow now also starts `ci` on its branch with a manual trigger (`workflow_dispatch`, which the workflow
+token may do and which is not held for approval), so the pull request shows a real check. Not yet seen on GitHub: the
+first live run after this lands must show a green `ci` check on the pull request, and not a second held run.

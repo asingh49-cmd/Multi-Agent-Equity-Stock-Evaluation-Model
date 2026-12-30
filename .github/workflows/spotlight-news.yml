@@ -7,7 +7,8 @@ name: spotlight-news
 #
 # Review gate: it never commits to main. A live run pushes the file to the branch "spotlight-news" and opens (or
 # updates) a pull request whose body is a review sheet: every claim with its quote and link, and the second-check flags.
-# Merging the pull request is what publishes the notes on the public app. Closing it publishes nothing.
+# Merging the pull request is what publishes the notes on the public app. Closing it publishes nothing. The ci workflow
+# is started on the branch by this workflow, so the pull request shows a real check without anyone approving a run.
 #
 # It only does anything live when told to: a manual run with "dry run" unticked, or a scheduled run once the repository
 # variable SPOTLIGHT_NEWS_LIVE is "true". Every other run is a dry run that prints the names and the request count and
@@ -32,6 +33,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # only to start the ci workflow on the review branch (see the last step)
 
 jobs:
   run:
@@ -131,4 +133,13 @@ jobs:
             url="https://github.com/${GITHUB_REPOSITORY}/compare/main...${BRANCH}?expand=1"
             echo "::warning::Could not open a pull request. The repository setting 'Allow GitHub Actions to create and approve pull requests' is probably off. The branch is pushed; open the pull request here: $url"
             echo "Branch pushed. Open the pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # A pull request opened with the workflow token gets its pull_request CI run held until a person approves it, so
+          # ci.yml skips that run for news-only changes. Start CI on the branch directly instead: a manual trigger made with
+          # the workflow token is allowed and is not held. Its check attaches to the branch's latest commit, which is what
+          # the pull request shows. A failure here only costs the check, so it is a warning and not a failed run.
+          if gh workflow run ci.yml --ref "$BRANCH"; then
+            echo "started ci on $BRANCH"
+          else
+            echo "::warning::Could not start ci on $BRANCH. The pull request will have no checks; run ci from the Actions tab if you want them."
           fi
