@@ -282,7 +282,8 @@ reason. It is deliberately a different thing from the table, so it has its own r
   claim has a link and a verbatim quote that code finds in the stored snippet; a verifier failure means the claim is not
   published; the judge only flags). `python -m equity_agents spotlightnews` writes `data/spotlight/news.json`; the page
   only reads it, shows nothing for a name with no verified claim, and hides a file older than 14 days. A flagged claim
-  stays visible with a marker. Sources are an allowlist (Yahoo Finance, Reuters, Finviz /news/, PR Newswire, Business Wire,
+  gets one repair attempt (the model rewrites it to say only what its quote supports; the rewrite must pass the code check
+  and be judged again), and if still flagged stays visible with a marker. Sources are an allowlist (Yahoo Finance, Reuters, Finviz /news/, PR Newswire, Business Wire,
   Morningstar /news/ and investor-relations hosts), enforced in code. Code removes quote and rating pages, price-move headlines, off-topic and undated items,
   and items whose date disagrees with the date in their URL, before the model sees anything, and rejects any claim whose
   quote or sentence carries price-move, rating or advice wording. Live-only. The weekly `spotlight-news` workflow

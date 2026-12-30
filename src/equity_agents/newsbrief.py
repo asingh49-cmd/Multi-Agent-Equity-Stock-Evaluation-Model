@@ -14,6 +14,7 @@ evidence for the model or the backtest.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections import Counter
 from collections.abc import Callable
@@ -34,6 +35,7 @@ from equity_agents.tavily import SEARCH_DOMAINS, NewsItem, TavilyError, TavilyRe
 from equity_agents.tracing import traced_node
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "news_blurb.md"
+REPAIR_PROMPT_PATH = Path(__file__).parent / "prompts" / "news_repair.md"
 WINDOW_DAYS = 30  # how far back a news item may be
 MAX_ITEMS = 10  # items shown to the model (6 let three uninformative primary copies crowd out the real stories)
 MAX_CLAIMS = 3  # claims kept per company
@@ -58,6 +60,25 @@ NEWS_SCHEMA: dict[str, Any] = {
         }
     },
     "required": ["claims"],
+}
+
+REPAIR_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "repairs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "index": {"type": "integer"},
+                    "claim": {"type": "string"},
+                    "quote": {"type": "string"},
+                },
+                "required": ["index", "claim", "quote"],
+            },
+        }
+    },
+    "required": ["repairs"],
 }
 
 # Wording the page must never carry: price moves, market reaction, ratings, valuation and advice. Applied to the model's
@@ -121,6 +142,8 @@ class NewsState(TypedDict, total=False):
     rejected: list[dict]
     faithfulness: dict
     faithfulness_info: dict
+    repairs: dict[int, dict]
+    repair_info: dict
     errors: list[str]
     stopped_on_budget: bool
     searched: bool
@@ -130,6 +153,10 @@ class NewsState(TypedDict, total=False):
 
 def prompt_text() -> str:
     return PROMPT_PATH.read_text(encoding="utf-8")
+
+
+def repair_prompt_text() -> str:
+    return REPAIR_PROMPT_PATH.read_text(encoding="utf-8")
 
 
 def prompt_hash() -> str:
@@ -438,14 +465,135 @@ def build_news_graph(
             },
         }
 
+    def repair(state: NewsState) -> dict:
+        """One attempt to fix each flagged claim. The writer model sees the judge's reason and must say only what the
+        quote supports. The rewrite then passes the same code gate as any claim and is judged again; only a rewrite
+        that does both replaces the original. Otherwise the original stays, still flagged, for the human reviewer, so
+        a repair can make a note better but never lets through anything the checks would not."""
+        verdicts = dict(state.get("faithfulness") or {})
+        flagged = [e for e in state.get("verified", []) if needs_review(verdicts.get(e["index"]))]
+        if judge is None or not flagged:
+            return {}
+        info: dict[int, dict] = {}
+        errors = list(state.get("errors", []))
+        stopped = False
+
+        def give_up(why: str) -> dict:
+            for e in flagged:
+                info.setdefault(e["index"], {"outcome": why})
+            return {
+                "repairs": info,
+                "repair_info": {"attempted": len(flagged), "repaired": 0, "judge_model": None},
+                "errors": errors,
+                **({"stopped_on_budget": True} if stopped else {}),
+            }
+
+        payload = [
+            {
+                "index": e["index"],
+                "claim": str(e["raw"]["claim"]).strip(),
+                "quote": str(e["raw"]["quote"]).strip(),
+                "reason": verdicts[e["index"]]["reason"],
+                "source": state["items"][e["raw"]["item"] - 1].text,
+            }
+            for e in flagged
+        ]
+        try:
+            res = client.generate_json(
+                model=models.subagent,
+                system=repair_prompt_text(),
+                prompt="FLAGGED CLAIMS TO REPAIR:\n" + json.dumps(payload, indent=1, ensure_ascii=False),
+                schema=REPAIR_SCHEMA,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+                thinking=thinking,
+            )
+        except BudgetExceeded as exc:
+            errors.append(f"repair budget: {exc}")
+            stopped = True
+            return give_up("error: budget")
+        except UnknownModelPrice as exc:
+            errors.append(f"repair: no price on file: {exc}")
+            return give_up("error: no price on file")
+        except (LLMUnavailable, LLMOutputError) as exc:
+            errors.append(f"repair: {exc}")
+            return give_up("error: the model call failed")
+        rewrites = {r.get("index"): r for r in res.data.get("repairs", []) if isinstance(r, dict)}
+        candidates: list[tuple[dict, dict]] = []
+        for e in flagged:
+            r = rewrites.get(e["index"]) or {}
+            claim, quote = str(r.get("claim", "")).strip(), str(r.get("quote", "")).strip()
+            if not claim or not quote:
+                info[e["index"]] = {"outcome": "the model gave no rewrite"}
+                continue
+            new_raw = {"item": e["raw"]["item"], "claim": claim, "quote": quote}
+            problems = verify_news_claim(new_raw, state["items"], state["now"])
+            if problems:
+                info[e["index"]] = {
+                    "outcome": "the rewrite failed the code check",
+                    "rewrite": claim,
+                    "problems": problems,
+                }
+            else:
+                candidates.append((e, new_raw))
+        judge_model = None
+        if candidates:
+            judge_model = judge.pick(len(candidates), bulk=judge_bulk)
+            entries = [
+                (e["index"], {**new_raw, "source_text": state["items"][new_raw["item"] - 1].text})
+                for e, new_raw in candidates
+            ]
+            try:
+                results = judge_news_claims(client, judge_model, entries)
+            except BudgetExceeded as exc:
+                errors.append(f"repair judge budget: {exc}")
+                stopped = True
+                results = None
+            except (UnknownModelPrice, LLMUnavailable, LLMOutputError) as exc:
+                errors.append(f"repair judge: {exc}")
+                results = None
+            for e, new_raw in candidates:
+                v = (results or {}).get(e["index"])
+                if results is None:
+                    info[e["index"]] = {"outcome": "the rewrite could not be judged", "rewrite": new_raw["claim"]}
+                elif v is not None and v["verdict"] == "supported":
+                    info[e["index"]] = {
+                        "outcome": "repaired",
+                        "original_claim": str(e["raw"]["claim"]).strip(),
+                        "original_quote": str(e["raw"]["quote"]).strip(),
+                        "original_reason": verdicts[e["index"]]["reason"],
+                    }
+                    e["raw"] = new_raw
+                    verdicts[e["index"]] = v
+                else:
+                    info[e["index"]] = {
+                        "outcome": "the rewrite was still flagged" if v is not None else "the rewrite was not judged",
+                        "rewrite": new_raw["claim"],
+                        "rewrite_reason": (v or {}).get("reason", ""),
+                    }
+        repaired = sum(1 for i in info.values() if i["outcome"] == "repaired")
+        out: dict = {
+            "verified": state["verified"],
+            "faithfulness": verdicts,
+            "repairs": info,
+            "repair_info": {"attempted": len(flagged), "repaired": repaired, "judge_model": judge_model},
+            "errors": errors,
+        }
+        if stopped:
+            out["stopped_on_budget"] = True
+        return out
+
     def finalize(state: NewsState) -> dict:
         verdicts = state.get("faithfulness") or {}
+        repairs = state.get("repairs") or {}
         claims = []
         for rec in records(state):
-            v = verdicts.get(rec.pop("_index"))
+            index = rec.pop("_index")
+            v = verdicts.get(index)
             rec.pop("source_text")
             rec["faithfulness"] = v
             rec["needs_review"] = needs_review(v)
+            if index in repairs:
+                rec["repair"] = repairs[index]
             claims.append(rec)
         record = {
             "ticker": state["ticker"],
@@ -473,6 +621,7 @@ def build_news_graph(
                 for e in state.get("rejected", [])
             ],
             "faithfulness": state.get("faithfulness_info", {"status": "not run"}),
+            "repair": state.get("repair_info", {"attempted": 0, "repaired": 0, "judge_model": None}),
             "prompt_hash": prompt_hash(),
             "models": {"writer": models.subagent, "judge": (state.get("faithfulness_info") or {}).get("model")},
             "vendor": "google-gemini",
@@ -508,13 +657,25 @@ def build_news_graph(
             lambda s, u: {"flagged": sum(1 for v in u.get("faithfulness", {}).values() if needs_review(v))},
         ),
     )
+    g.add_node(
+        "repair",
+        traced_node(
+            "news_repair",
+            repair,
+            lambda s, u: {
+                "attempted": u.get("repair_info", {}).get("attempted", 0),
+                "repaired": u.get("repair_info", {}).get("repaired", 0),
+            },
+        ),
+    )
     g.add_node("finalize", traced_node("news_finalize", finalize))
     g.add_edge(START, "find")
     g.add_edge("find", "select")
     g.add_conditional_edges("select", has_items, {"write": "write", "finalize": "finalize"})
     g.add_edge("write", "verify")
     g.add_edge("verify", "faithfulness")
-    g.add_edge("faithfulness", "finalize")
+    g.add_edge("faithfulness", "repair")
+    g.add_edge("repair", "finalize")
     g.add_edge("finalize", END)
     return g.compile()
 
@@ -557,13 +718,26 @@ def review_markdown(doc: dict) -> str:
                 f"{c['published_at'][:10]}).{flag}"
             )
             lines.append(f"   > \u201c{md_escape(c['quote'])}\u201d")
+            rep = c.get("repair") or {}
+            if rep.get("outcome") == "repaired":
+                before = md_escape(rep.get("original_claim", ""))
+                why = md_escape(rep.get("original_reason", ""))
+                lines.append(
+                    f"   - **Repaired after a flag.** It first read \u201c{before}\u201d, flagged because: {why} "
+                    "The rewrite passed the code check and the second check."
+                )
+            elif rep:
+                lines.append(
+                    f"   - A rewrite was tried: {md_escape(rep.get('outcome', ''))}. The original is shown, flagged."
+                )
+        repaired = sum(1 for c in claims if (c.get("repair") or {}).get("outcome") == "repaired")
         shown = len(r.get("items_shown_to_model", []))
         rejected = len(r.get("rejected", []))
         counts = sorted(r.get("dropped_items", {}).items())
         dropped = ", ".join(f"{md_escape(k)} {v}" for k, v in counts) or "none"
         lines.append(
             f"- {r.get('items_found', 0)} results found, {shown} shown to the model, {rejected} claim(s) rejected "
-            f"by the code check. Dropped before the model: {dropped}."
+            f"by the code check, {repaired} repaired after a flag. Dropped before the model: {dropped}."
         )
         for e in r.get("errors", []):
             lines.append(f"- **Problem:** {md_escape(e)}")

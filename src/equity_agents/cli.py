@@ -1133,7 +1133,8 @@ def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
         out.write(
             f"{t}: {rec['items_found']} found, {len(rec['items_shown_to_model'])} shown to the model, "
             f"{len(rec['claims'])} kept, {len(rec['rejected'])} rejected, "
-            f"{sum(1 for c in rec['claims'] if c['needs_review'])} flagged"
+            f"{sum(1 for c in rec['claims'] if c['needs_review'])} flagged, "
+            f"{rec['repair']['repaired']} repaired"
             + (f"; errors: {'; '.join(rec['errors'])}" if rec["errors"] else "")
             + "\n"
         )

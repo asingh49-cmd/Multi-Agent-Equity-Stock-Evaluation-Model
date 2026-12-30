@@ -68,3 +68,16 @@ the artifact upload and the repository permissions are untested until the first 
 - The source filters are heuristics. A weak source can pass, so each claim shows its domain.
 - The judge is a flag, can be wrong either way, and was wrong-or-right on only a handful of live claims.
 - Two names have been tested live. The company-name match is least tested on names that are common words.
+
+## Flagged claims are repaired once
+
+When the second check flags a claim (it says more than its quote supports), the writer model gets one chance to fix
+it. It receives the claim, its quote, the reviewer's reason and the source text, and must rewrite the claim so that
+everything in it follows from the quote, usually by saying less. The rewrite then goes through the same code check as
+any claim (quote found in the stored snippet, numbers in the quote, length, no price-move or rating wording) and is
+judged again. **Only a rewrite that passes both replaces the original.** Otherwise the original stays, still flagged,
+and the review sheet says a rewrite was tried and why it did not clear. A repair can improve a note, never publish
+something the checks would not. It costs one extra writer call and one judge call per run that has a flag.
+
+In the review sheet a repaired claim shows what it first said and why it was flagged, so you can see what changed.
+The record in `news.json` keeps `repair.original_claim`, `original_quote` and `original_reason`.

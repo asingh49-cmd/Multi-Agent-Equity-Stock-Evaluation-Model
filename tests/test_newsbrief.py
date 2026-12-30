@@ -13,6 +13,7 @@ from equity_agents.newsbrief import (
     MAX_CLAIMS,
     MAX_ITEMS,
     NEWS_SCHEMA,
+    REPAIR_SCHEMA,
     build_news_graph,
     choose_items,
     ir_query_for,
@@ -304,7 +305,7 @@ def test_a_model_failure_is_recorded_and_no_claims_are_shown(exc):
 
 def test_the_judge_marks_a_claim_for_review_and_never_removes_it():
     verdict = {"verdicts": [{"index": 0, "verdict": "partial", "reason": "states a plan as fact"}]}
-    rec, client = run([{"claims": [GOOD]}, verdict], [item()], judge=JUDGE)
+    rec, client = run([{"claims": [GOOD]}, verdict, {"repairs": []}], [item()], judge=JUDGE)
     assert len(rec["claims"]) == 1
     assert rec["claims"][0]["needs_review"] is True
     assert rec["claims"][0]["faithfulness"]["reason"] == "states a plan as fact"
@@ -674,3 +675,148 @@ def test_a_name_with_no_claim_says_so_and_a_problem_is_listed():
 
     md = review_markdown(review_doc(claims=[], errors=["search refused: quota"]))
     assert "No claim passed the checks" in md and "**Problem:** search refused" in md
+
+
+# --- repairing flagged claims -------------------------------------------------------------------------------------
+
+FLAG = {"verdicts": [{"index": 0, "verdict": "partial", "reason": "states a purpose the quote does not give"}]}
+SUPPORTED = {"verdicts": [{"index": 0, "verdict": "supported", "reason": ""}]}
+STILL_FLAGGED = {"verdicts": [{"index": 0, "verdict": "partial", "reason": "still too much"}]}
+FIXED = {
+    "item": 1,
+    "claim": "Delta Air Lines said it will open a hub in Austin in 2027.",
+    "quote": QUOTE,
+}
+
+
+def repair_response(claim=FIXED["claim"], quote=FIXED["quote"], index=0):
+    return {"repairs": [{"index": index, "claim": claim, "quote": quote}]}
+
+
+def flagged_run(*after_flag, claim=None):
+    """Writer claim, judge flags it, then whatever the repair path queues."""
+    writer = {"claims": [{**GOOD, "claim": claim or "Delta Air Lines will open a hub in Austin in 2027 for pilots."}]}
+    return run([writer, FLAG, *after_flag], [item()], judge=JUDGE)
+
+
+def test_a_flagged_claim_is_rewritten_and_published_when_the_rewrite_passes_both_checks():
+    rec, client = flagged_run(repair_response(), SUPPORTED)
+    (c,) = rec["claims"]
+    assert c["claim"] == FIXED["claim"] and c["needs_review"] is False
+    assert c["repair"]["outcome"] == "repaired"
+    assert c["repair"]["original_claim"].endswith("for pilots.")
+    assert c["repair"]["original_reason"] == "states a purpose the quote does not give"
+    assert rec["repair"] == {"attempted": 1, "repaired": 1, "judge_model": "judge-model"}
+    assert len(client.calls) == 4  # writer, judge, repair, judge again
+
+
+def test_the_repair_call_gets_the_reason_the_claim_the_quote_and_the_source_and_uses_the_writer_model():
+    _, client = flagged_run(repair_response(), SUPPORTED)
+    call = client.calls[2]
+    assert call["model"] == "writer-model" and call["schema"] is REPAIR_SCHEMA
+    assert "states a purpose the quote does not give" in call["prompt"]
+    assert "for pilots." in call["prompt"] and QUOTE in call["prompt"] and "Austin" in call["prompt"]
+    assert "p_beat" not in call["prompt"].lower()
+    assert client.calls[3]["model"] == "judge-model" and "news snippets" in client.calls[3]["system"]
+
+
+def test_a_rewrite_that_is_still_flagged_leaves_the_original_flagged_for_the_reviewer():
+    rec, _ = flagged_run(repair_response(), STILL_FLAGGED)
+    (c,) = rec["claims"]
+    assert c["claim"].endswith("for pilots.") and c["needs_review"] is True
+    assert (
+        c["repair"]["outcome"] == "the rewrite was still flagged" and c["repair"]["rewrite_reason"] == "still too much"
+    )
+    assert rec["repair"]["repaired"] == 0
+
+
+def test_a_rewrite_must_pass_the_code_gate_so_a_made_up_quote_never_replaces_anything():
+    rec, client = flagged_run(repair_response(quote="Delta Air Lines will open a hub in Dallas"))
+    (c,) = rec["claims"]
+    assert c["needs_review"] is True and c["claim"].endswith("for pilots.")
+    assert c["repair"]["outcome"] == "the rewrite failed the code check"
+    assert any("verbatim" in p for p in c["repair"]["problems"])
+    assert len(client.calls) == 3  # nothing to judge, so no second judge call
+
+
+def test_a_rewrite_with_price_wording_or_a_new_number_fails_the_gate():
+    rec, _ = flagged_run(repair_response(claim="Delta shares rose after it said it will open a hub."))
+    assert rec["claims"][0]["repair"]["outcome"] == "the rewrite failed the code check"
+    rec, _ = flagged_run(repair_response(claim="Delta Air Lines will open a hub in Austin in 2027 with 99 flights."))
+    assert rec["claims"][0]["repair"]["outcome"] == "the rewrite failed the code check"
+
+
+def test_an_empty_rewrite_or_no_entry_for_the_claim_changes_nothing():
+    rec, _ = flagged_run(repair_response(claim="", quote=""))
+    assert rec["claims"][0]["repair"]["outcome"] == "the model gave no rewrite" and rec["claims"][0]["needs_review"]
+    rec, _ = flagged_run({"repairs": []})
+    assert rec["claims"][0]["repair"]["outcome"] == "the model gave no rewrite"
+
+
+@pytest.mark.parametrize("exc", [LLMUnavailable("down"), LLMOutputError("bad json"), BudgetExceeded("cap")])
+def test_a_failure_in_the_repair_call_keeps_the_original_flagged(exc):
+    rec, _ = flagged_run(exc)
+    (c,) = rec["claims"]
+    assert (
+        c["needs_review"] is True and c["claim"].endswith("for pilots.") and c["repair"]["outcome"].startswith("error")
+    )
+    assert rec["stopped_on_budget"] is isinstance(exc, BudgetExceeded) and rec["errors"]
+
+
+def test_a_failure_judging_the_rewrite_keeps_the_original_flagged():
+    rec, _ = flagged_run(repair_response(), LLMUnavailable("down"))
+    c = rec["claims"][0]
+    assert c["needs_review"] is True and c["repair"]["outcome"] == "the rewrite could not be judged"
+
+
+def test_nothing_is_repaired_or_asked_when_no_claim_is_flagged():
+    rec, client = run([{"claims": [GOOD]}, SUPPORTED], [item()], judge=JUDGE)
+    assert len(client.calls) == 2 and "repair" not in rec["claims"][0]
+    assert rec["repair"] == {"attempted": 0, "repaired": 0, "judge_model": None}
+
+
+def test_without_a_judge_there_is_nothing_to_repair():
+    rec, client = run([{"claims": [GOOD]}], [item()])
+    assert len(client.calls) == 1 and rec["repair"]["attempted"] == 0
+
+
+def test_only_the_flagged_claims_are_repaired_and_the_others_are_untouched():
+    other = {"item": 2, "claim": "Delta Air Lines opened a store.", "quote": "Delta Air Lines opened a store"}
+    items = [
+        item(1),
+        item(2, title="Delta Air Lines opens a store", snippet="Delta Air Lines opened a store in Atlanta."),
+    ]
+    verdicts = {
+        "verdicts": [
+            {"index": 0, "verdict": "partial", "reason": "too much"},
+            {"index": 1, "verdict": "supported", "reason": ""},
+        ]
+    }
+    writer = {"claims": [{**GOOD, "claim": "Delta Air Lines will open a hub in Austin in 2027 for pilots."}, other]}
+    ok = {"verdicts": [{"index": 0, "verdict": "supported", "reason": ""}]}
+    rec, client = run([writer, verdicts, repair_response(), ok], items, judge=JUDGE)
+    first, second = rec["claims"]
+    assert first["claim"] == FIXED["claim"] and first["repair"]["outcome"] == "repaired"
+    assert second["claim"] == "Delta Air Lines opened a store." and "repair" not in second
+    assert '"index": 1' not in client.calls[2]["prompt"]  # the supported claim was not sent for repair
+
+
+def test_the_repaired_record_keeps_the_original_so_the_review_sheet_can_show_both():
+    from equity_agents.newsbrief import review_markdown
+
+    rec, _ = flagged_run(repair_response(), SUPPORTED)
+    md = review_markdown(
+        {"generated_at": "2026-12-30T00:00:00+00:00", "tavily": {"requests": 2}, "entries": {"DAL": rec}}
+    )
+    assert "Repaired after a flag" in md and "for pilots." in md and "states a purpose the quote does not give" in md
+    assert "FLAGGED" not in md
+
+
+def test_the_review_sheet_says_when_a_repair_was_tried_and_did_not_clear_the_flag():
+    from equity_agents.newsbrief import review_markdown
+
+    rec, _ = flagged_run(repair_response(), STILL_FLAGGED)
+    md = review_markdown(
+        {"generated_at": "2026-12-30T00:00:00+00:00", "tavily": {"requests": 2}, "entries": {"DAL": rec}}
+    )
+    assert "FLAGGED by the second check" in md and "A rewrite was tried: the rewrite was still flagged" in md

@@ -1653,3 +1653,30 @@ A run on the final list: Morningstar supplied one item among the six shown for S
 claim (the only company releases were a report-date announcement and a conference listing, which the prompt skips) and DAL
 one, with one more rejected by the verifier because its quote was 264 characters against the 250 limit. GlobeNewswire is not
 on the list but its releases can arrive as Morningstar wire copies.
+
+
+## 2026-12-30: repairing flagged news claims
+
+**Why.** The first real judge flag was a good one: the model wrote that the snail-mail club was "for its Corona
+Non-Alcoholic brand", but the source only said Constellation tests new products like that brand. It then repeated the
+mistake in different words in the next run ("to test products including Corona Non-Alcoholic"), and that second version
+was merged and is on the public page with the Flagged marker. The model was pulling a neighbouring sentence into a claim
+whose quote was only the headline.
+
+**What was built.** One repair attempt per flagged claim (`prompts/news_repair.md`, a `repair` node after the judge). The
+writer model sees the claim, quote, the judge's reason and the source and must say only what the quote supports. The rewrite
+passes the same code gate and is judged again, and only a rewrite that clears both replaces the original; otherwise the
+original stays flagged for the human reviewer. The judge is still a flag, and no claim is dropped because of it. 15 tests
+cover: a repair that is published, a rewrite still flagged, a rewrite that fails the code check (a quote not in the source,
+price wording, a new number), an empty rewrite, a failure or budget stop in either call, only flagged claims being sent, no
+call when nothing is flagged, and the review sheet.
+
+**Live check (STZ and DAL, two runs, about $0.03 each).** Run 1: one claim was flagged and repaired. "Constellation
+Brands launched the Dryish Dispatch snail mail club to test new products using the Corona brand." became "Constellation
+Brands launched the Dryish Dispatch snail mail club."; the code check and the second judge both passed it. Run 2: nothing was
+flagged, so no repair ran.
+
+**What this does not show.** One repair is an anecdote. The fix is to say less, so a repaired note can be thinner than
+the original. The second judge can be wrong in the permissive direction too; only the code check is a hard gate. Nothing
+tests how often the model's rewrite adds a different unsupported detail, which the code check would catch only if it
+introduces a number, a missing quote or price wording.
