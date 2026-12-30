@@ -130,8 +130,10 @@ def spotlight_page() -> None:
                 _card(card, news_for(news, card["ticker"], now))
     st.caption(
         "Surprise is the percentage Yahoo reports for each quarter, capped at 50% in the log so a tiny estimate cannot "
-        "dominate. Release dates are expected dates and can move. Every figure is read from the log entry named on "
-        "its card; the full table is on the Forward log page."
+        "dominate. In a quarter with a one-off item, Yahoo's reported figure can be the GAAP number while its estimate "
+        "is an adjusted one, which makes a surprise look larger or smaller than it was. Release dates are expected "
+        "dates and can move. Every figure is read from the log entry named on its card; the full table is on the "
+        "Forward log page."
     )
 
 

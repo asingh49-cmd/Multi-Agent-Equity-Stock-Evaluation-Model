@@ -1910,3 +1910,26 @@ and everything else in round 2 is unchanged.
 figure can be GAAP against an adjusted estimate, which is a wrong-basis surprise by construction. The model is frozen and nothing
 logged was changed. What stays open: how many of the 394 names have such a quarter in their windows (no second source covers
 them all), and whether the spotlight cards should say so.
+
+## 2026-12-30: STZ against the company's own releases, and the dashboard wording
+
+**STZ, the name on the spotlight page now.** Constellation Brands' last four releases, read by a subagent from EDGAR (8-K Exhibit 99.1;
+quarterly per-share split of the adjustments is not in the releases, only the totals): Yahoo's reported figure equals the
+company's "Comparable EPS (Non-GAAP)" in all four quarters and is not the GAAP figure.
+
+| Release | Yahoo reported | Comparable EPS (non-GAAP) | GAAP diluted EPS |
+|---|---|---|---|
+| 2026-10-06 (Q2 FY27) | 3.74 | 3.74 | 3.32 |
+| 2026-06-30 (Q1 FY27) | 3.43 | 3.43 | 3.79 |
+| 2026-04-08 (Q4 FY26) | 1.90 | 1.90 | 1.16 |
+| 2026-01-07 (Q3 FY26) | 3.06 | 3.06 | 2.88 |
+
+Yahoo's four surprises (+5.47, +7.13, +10.79, +16.21) therefore average to the logged `mean_surprise_4` of 9.9 on the company's
+adjusted basis. That the estimates are on the same basis was not checked (no second source was pulled for STZ). So for STZ the
+GAAP-against-adjusted mismatch does not apply on the reported side. Yahoo is not consistent across companies: the same
+column is the adjusted figure for STZ and the GAAP figure for WSM, LULU, TSCO and CTAS in the quarters checked above.
+
+**Dashboard wording changed.** (1) The spotlight page's footer, once for the page and not on a card, now says that Yahoo's
+reported figure can be the GAAP number while its estimate is an adjusted one. (2) The Forward log page's "Known limits"
+still said the data stays single-source "until a clean random draw is done"; that draw has been done (96%, not the pre-registered
+draw), so it now says so, keeps the single-source label, and describes the GAAP versus adjusted finding. Tests cover both.

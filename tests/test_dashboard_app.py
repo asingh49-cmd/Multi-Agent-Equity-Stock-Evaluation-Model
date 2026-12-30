@@ -88,6 +88,13 @@ def test_the_how_to_read_panel_states_the_limits(monkeypatch, tmp_path):
     assert "Ordered by expected release date, not ranked" in text
 
 
+def test_the_known_limits_are_current_about_the_second_source_check(monkeypatch, tmp_path):
+    write_street(tmp_path, [street("AAA")])
+    text = blob(run_forward(monkeypatch, tmp_path))
+    assert "until a clean random draw is done" not in text  # the random draw has been done
+    assert "not the formal 90% test" in text and "GAAP number" in text
+
+
 def test_a_broken_chain_is_an_error_not_a_footnote(monkeypatch, tmp_path):
     write_street(tmp_path, [street("AAA"), street("BBB")])
     path = tmp_path / "street_log.jsonl"
@@ -214,6 +221,15 @@ class TestSpotlightPage:
         assert "31.5% above the analyst estimate" in text
         assert "12.0% below the analyst estimate" in text
         assert "2 names expected to report in the next 7 days" in text
+
+    def test_the_page_footer_says_a_reported_figure_can_be_gaap_against_an_adjusted_estimate_once_not_per_card(
+        self, monkeypatch, tmp_path
+    ):
+        write_street(tmp_path, [street("AAA", day=soon(2)), street("BBB", day=soon(3))])
+        text = blob(run(monkeypatch, tmp_path))
+        # no apostrophe in the match: the blob escapes it
+        note = "reported figure can be the GAAP number while its estimate is an adjusted one"
+        assert text.count(note) == 1  # a page-level reminder, not on every card
 
     def test_each_card_cites_the_log_entry_it_was_read_from(self, monkeypatch, tmp_path):
         write_street(tmp_path, [street("AAA", day=soon(2))])

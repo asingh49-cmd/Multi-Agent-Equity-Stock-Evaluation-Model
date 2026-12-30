@@ -73,10 +73,14 @@ number only means something if it does better than these once releases have been
 **Why nothing is ranked.** The table is ordered by release date. A higher P(beat) is not a better pick: it is a
 probability of beating consensus, not a forecast of the stock move, and no graded release backs it yet.
 
-**Known limits.** The consensus figures come from one source (Yahoo Finance). A first spot check against a second source
-agreed on 84% of estimates, on a deliberately skewed sample of 20 names, below the 90% bar set in advance, so the data
-stays labelled single-source until a clean random draw is done. The backtest did not show the model beating the simple
-baselines. Details and numbers are in the evaluation log in the [repository]({REPO_URL}).
+**Known limits.** The consensus figures come from one source (Yahoo Finance), so the data stays labelled
+single-source. A first spot check against a second source agreed on 84% of estimates, on a deliberately skewed sample
+of 20 names. A second check on a random draw of 25 names agreed on 96% (within $0.02), but it is not the draw set in
+advance, so it is not the formal 90% test. Reading the companies' own releases for 14 quarters where the sources
+differed showed one cause: when a company has a one-off item, Yahoo's reported figure is sometimes the GAAP number
+while the estimate is an adjusted one, which makes a beat or miss look larger or smaller than it was. The backtest did
+not show the model beating the simple baselines. Details and numbers are in the evaluation log in the
+[repository]({REPO_URL}).
 """
         )
 
