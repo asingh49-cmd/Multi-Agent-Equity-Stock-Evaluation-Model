@@ -1,6 +1,6 @@
 {
   "kind": "spotlight_news",
-  "generated_at": "2026-12-30T01:08:16.055925+00:00",
+  "generated_at": "2026-12-30T01:26:47.283848+00:00",
   "live_only": true,
   "note": "What a news search returned on the day it ran, written up under the citation contract. Not point-in-time data and never evidence for the model or the backtest.",
   "window_days": 30,
@@ -15,7 +15,7 @@
       "ticker": "STZ",
       "company": "Constellation Brands",
       "query": "Constellation Brands (STZ) company news",
-      "retrieved_at": "2026-12-30T01:08:16.055925+00:00",
+      "retrieved_at": "2026-12-30T01:26:47.283848+00:00",
       "searched": true,
       "search_requests": 2,
       "items_found": 40,
@@ -105,13 +105,13 @@
       },
       "claims": [
         {
-          "claim": "Constellation Brands launched the Dryish Dispatch snail mail club.",
-          "quote": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
-          "source_id": "95fc129c32c9",
-          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stz-launches-dryish-200907912.html",
-          "title": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
+          "claim": "Constellation Brands expects to reach the high end of its fiscal 2027 guidance ranges for enterprise net sales, earnings per share, and free cash flow, according to Chief Financial Officer Garth Hankinson.",
+          "quote": "Constellation Brands (NYSE:STZ) expects to finish fiscal 2027 at the high end of its guidance ranges for enterprise net sales, earnings per share and free cash flow",
+          "source_id": "805c1c3aa733",
+          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-sees-high-end-171309189.html",
+          "title": "Constellation Brands Sees High-End Results Despite Beer Demand Pressure",
           "domain": "finance.yahoo.com",
-          "published_at": "2026-12-15T20:09:07+00:00",
+          "published_at": "2026-12-04T17:13:09+00:00",
           "faithfulness": {
             "verdict": "supported",
             "reason": ""
@@ -119,13 +119,13 @@
           "needs_review": false
         },
         {
-          "claim": "Constellation Brands expects to finish fiscal 2027 at the high end of its guidance ranges for enterprise net sales, earnings per share, and free cash flow.",
-          "quote": "Constellation Brands (NYSE:STZ) expects to finish fiscal 2027 at the high end of its guidance ranges for enterprise net sales, earnings per share and free cash flow",
-          "source_id": "805c1c3aa733",
-          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-sees-high-end-171309189.html",
-          "title": "Constellation Brands Sees High-End Results Despite Beer Demand Pressure",
+          "claim": "Constellation Brands launched a initiative called Dryish Dispatch Snail Mail Club.",
+          "quote": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
+          "source_id": "95fc129c32c9",
+          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stz-launches-dryish-200907912.html",
+          "title": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
           "domain": "finance.yahoo.com",
-          "published_at": "2026-12-04T17:13:09+00:00",
+          "published_at": "2026-12-15T20:09:07+00:00",
           "faithfulness": {
             "verdict": "supported",
             "reason": ""
