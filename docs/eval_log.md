@@ -1953,3 +1953,41 @@ figure the release prints for the quarter (GAAP diluted, or an adjusted or non-G
 ratio of a later stock split. For each quarter: Mac matches, alternate matches, both match (different printed figures), or neither.
 Counts only. Twelve quarters is a description of what the difference between the pulls looks like, not a test; the pool is 90
 quarters, 2% of those compared. It says nothing about the estimates.
+
+**Result of the fair test (read 2026-12-30 by three subagents from EDGAR 8-K Exhibit 99.1; I did not open the filings).** Scored by the rule
+above. Mac = the log's pull, alt = the alternate pull; each cell is the pull's reported figure; "printed" is what the release prints.
+| Quarter | Release prints | Mac | alt | Matches |
+|---|---|---|---|---|
+| APP 2024-08-07 | GAAP diluted 0.89, no adjusted | 1.17 | 0.89 | alt |
+| CF 2025-02-19 | GAAP 1.89 | 1.79 | 1.89 | alt |
+| CF 2026-05-06 | GAAP 3.98 | 2.89 | 3.98 | alt |
+| CMI 2026-02-05 | GAAP 4.27; per-share items 1.54 (charges) and 0.50 (tax) | 5.81 | 4.27 | alt (5.81 = 4.27 + 1.54, not printed) |
+| COST 2024-09-26 | GAAP 5.29; $0.14 non-recurring tax benefit named | 5.15 | 5.29 | alt (5.15 = 5.29 - 0.14, not printed) |
+| RDDT 2025-10-30 | GAAP diluted 0.80 | 1.26 | 0.80 | alt |
+| TKO 2026-02-25 | GAAP (0.08) | 0.02 | -0.03 | neither (Mac's 0.02 is the prior full-year figure in the same table row; coincidence not established; the release was read only in part) |
+| TMUS 2024-01-25 | GAAP 1.67 | 1.83 | 1.67 | alt (2024 split check unverified) |
+| TMUS 2025-10-23 | GAAP 2.41; impairment 0.18 (2.59 without it) | 2.77 | 2.41 | alt |
+| TTWO 2025-05-15 | GAAP (21.08), no adjusted EPS printed | 1.30 | -21.08 | alt |
+| VST 2025-11-07 | no per-share figure printed | 1.38 | 1.75 | not testable |
+| WEC 2024-10-31 | GAAP 0.76; adjusted 0.82 | 0.82 | 0.76 | both (Mac adjusted, alt GAAP) |
+
+Of the 11 testable quarters: alt only 9, both 1, neither 1, Mac only 0. The Mac pull's figure appears in the release in one quarter
+(WEC, the adjusted figure) and nowhere in nine. No stock split was found in any of them (8-K lists only; TMUS 2024 and WEC's 2025 window unchecked).
+
+**What it means, and what it does not.**
+- Where the two pulls differ in the reported figure, the alternate pull is the one that equals the printed GAAP EPS. That is a statement about
+  GAAP, not about which pull is better for "did it beat the street".
+- Each pull's estimate and reported figure move together: APP Mac 1.26 / 1.17, alt 0.73 / 0.89; RDDT Mac 1.05 / 1.26, alt 0.52 / 0.80; TTWO Mac
+  1.09 / 1.30, alt -0.05 / -21.08. So the two pulls look like two bases (the Mac pull's pairs look like analyst-adjusted figures, the
+  alternate's like GAAP), each internally consistent, and not a right pull and a wrong one. This is an inference: releases do not print the
+  consensus, so the estimate side cannot be checked against them, and what the Mac pull's figures are is not known. A GAAP loss of 21.08
+  against an estimate of -0.05 is a -42,929% surprise (clipped to -50 in the log), which is not a useful street surprise; Mac's +19% is.
+  CMI and COST show the same thing: GAAP carries a charge or a tax benefit that the street's number leaves out.
+- "The log is on the better version" is therefore neither confirmed nor refuted: the alternate matches the filings' GAAP figure, the
+  Mac pull is probably closer to the street's basis, and the earlier tally (Mac closer to Alpha Vantage in 24 quarters, alt in 9) points the
+  same way. The cases where Yahoo reports GAAP in both pulls against an adjusted estimate (WSM, LULU, TSCO, CTAS) are a separate problem.
+- Size of it. Across the 4,679 quarters since 2024-01-01 with all figures in both pulls: the reported figure differs by more than $0.02 in 96
+  (2.1%) and the estimate in 127 (2.7%). The beat, in line or miss call in whole cents is the same in 4,640 (99.2%); the model's own
+  beat flag differs in 36 (0.77%); 33 of the 39 differing calls are beat against miss. The choice of pull rarely changes a label; it changes the
+  surprise sizes of the names it touches (29 names in the reported-figure pool).
+- Limits: 12 quarters, 11 testable; an inference about bases, not a measurement; filings read by subagents.
