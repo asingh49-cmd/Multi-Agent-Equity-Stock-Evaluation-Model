@@ -229,9 +229,38 @@ Rules, enforced in code:
 | Google Trends | Search interest | Partly | Unofficial, rate-limited, values are re-scaled per query; store raw pulls with the date retrieved |
 | News | Tone and events | Limited | GDELT's DOC 2.0 API searches only roughly the last 3 months (GDELT's own announcement), asks for at most one request per 5 seconds, and returned HTTP 429 to every probe on 2026-12-23, so it supports forward collection only. History before that needs the GKG tables in BigQuery (a Google Cloud project; raw GKG files are 96 a day) and has not been tried. Other sources only from the day collection starts |
 | Job postings | Hiring signal | **No history** | Forward-collected only; first to cut if time is short |
-| Consensus EPS | Surprise target | Not free | See section 3 caveat |
+| Consensus EPS | Street-beat experiment and forward log | Partly: stamped at retrieval, history reconstructed | Yahoo's earnings table via `yfinance`, single source, no definitions. Not the primary target (section 3). See "Basis of Yahoo's street figures" below |
 
 Anything with no history is evaluated only through the forward test, and the README says which signals are which.
+
+### Basis of Yahoo's street figures (added 2026-12-30)
+
+Yahoo's earnings table gives an estimate, a reported EPS and a surprise percent, and defines none of them. Alpha Vantage's
+documentation does not define its equivalents either (read 2026-12-30). Three things were measured against the companies'
+own releases and Alpha Vantage (docs/eval_log.md, 2026-12-30; filings read by subagents, 31 quarters of 18 companies in all):
+
+- **"Reported" is sometimes GAAP and sometimes adjusted, and which one depends on the company and the quarter.** For
+  Constellation Brands Yahoo's reported EPS is the company's "Comparable EPS" in all four quarters read. For WSM, LULU, TSCO and
+  CTAS it is the GAAP figure in the quarters read, against an estimate that sits near the adjusted figure; Yahoo's surprise for
+  those quarters is wrong-basis by construction (WSM 2026-08-26: +38% on Yahoo's figures, +2% on the company's non-GAAP).
+- **The two Yahoo versions seen so far look like two bases, not a right one and a wrong one.** Where the two saved pulls differ in the reported
+  figure, the alternate pull equals the release's printed GAAP EPS in 10 of 11 testable quarters drawn at random from the
+  differences, and the pull the log is built from does in 1 (it carries figures that look analyst-adjusted: Costco 5.15 for a printed
+  5.29 less a stated $0.14 tax benefit). Each pull's estimate and reported figure move together, so each is consistent on its
+  own basis. That is an inference: releases do not print the consensus, so the estimate side cannot be checked against them.
+- **The label is stable and the size is not.** Across 4,679 quarters in both pulls the beat, in-line or miss call in whole cents is the same
+  in 99.2% and the model's own beat flag differs in 0.77%. The reported figure differs by more than $0.02 in 2.1% of quarters
+  and the estimate in 2.7%, and the surprise percent, and so `last_surprise_pct` and `mean_surprise_4`, move for the names
+  affected (in a 25-name random draw, `mean_surprise_4` moved by 2 points or more for 24% on Alpha Vantage's figures, by 5 or more for 12%).
+
+Rules that follow:
+1. Nothing may call Yahoo's reported figure "GAAP" or "adjusted", or its surprise a surprise "against consensus" without the
+   words "Yahoo's" and the single-source note. The dashboard says once, at page level, that a reported figure can be GAAP against an adjusted estimate.
+2. The street-beat model and its forward log are frozen and stay on the pull they were built from. This finding does not change
+   them and is not a reason to refit.
+3. The retry guard in the log and grade steps (it pulls again when the past figures no longer match the log) is, plausibly,
+   enforcing one basis as well as catching a bad pull; that is an inference, not tested. It stays.
+4. A new street experiment must pre-register its basis. See section 12.
 
 ## 7. Evaluation rules
 
@@ -434,6 +463,11 @@ Step 3 is built (2026-12-23): `signals.py`, `model.py`, `backtest.py`, `forward.
 - [ ] Gemini model id for each tier: pick from the key's live model list once the key is in `.env`
 - [ ] Public or private repo
 - [ ] Optional extension: data versioning with DVC and private cloud storage (section 13.1). Not started; triggers listed there
+- [ ] **Basis of the street surprise for any new experiment (opened 2026-12-30, section 6 "Basis of Yahoo's street figures").** Not decided. The estimate and
+  the reported figure must be on the same basis or the label means nothing. Options, with what each costs: (A) GAAP on both sides: the reported side is point-in-time from EDGAR,
+  but consensus is not GAAP, so the estimate has no matching source; (B) the street's adjusted basis from a vendor: matches the estimate, but the vendor's definition is undocumented
+  and not reproducible; (C) both, with the result required to hold on each (a robustness check, not a choice); (D) keep only quarters where the two bases give the same label (99.2% of
+  quarters), which drops the quarters with a one-off, the ones that matter most, so the screen must be reported with the result. Whatever is chosen is written into the pre-registration before any data is read.
 - [x] Analyst node with cash-flow projections (decided 2026-12-28, section 13.2): no LLM analyst and no projection in the score. Open: build the code-only fundamentals node as a pre-registered experiment; the scenario panel waits for the dashboard
 
 ## 13. Optional extensions
@@ -477,7 +511,7 @@ and the owner should check it. Egress matters only if the data is restored often
   push later) keeps the log current but can leave an entry whose version is gone.
 
 **Worth building when.** (a) The Alpha Vantage spot check or any later source needs both Yahoo versions kept for
-comparison, or the version fingerprint shows the alternate version recurring; (b) the 90-day artifact window is about to
+comparison (met in part on 2026-12-30: the comparison of the two bases was possible only because two pulls happened to have been saved), or the version fingerprint shows the alternate version recurring; (b) the 90-day artifact window is about to
 lose a pull that a log entry depends on; or (c) the dashboard needs to serve historical pulls. Until one of these is
 true the artifact is enough.
 

@@ -156,6 +156,16 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
 Deleting `data/raw/` is safe for the commands above (filings are fetched again), but it discards the record of when each
 document was first seen, which the point-in-time rules depend on.
 
+## A limit of the consensus data
+
+The street-beat work uses Yahoo Finance's earnings table (one source), which defines neither its estimate nor its reported
+EPS. Checked against the companies' own releases, Yahoo's reported figure is the company's adjusted EPS for some companies
+and the GAAP figure for others, and two saved Yahoo pulls differ in places because they are on different bases. A
+beat or miss call is the same in both pulls in 99.2% of quarters; the size of a surprise is not, and for a quarter with a
+large one-off item a surprise can be wrong-basis (an adjusted estimate against a GAAP figure). The model and its log are
+frozen on the pull they were built from. The numbers, the quarters checked and what was not established are in
+[docs/eval_log.md](docs/eval_log.md) (2026-12-30), and the open design decision for a next experiment is in SPEC.md section 12.
+
 ## Tests and evals
 
 ```bash
