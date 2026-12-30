@@ -1,6 +1,6 @@
 {
   "kind": "spotlight_news",
-  "generated_at": "2026-12-30T00:26:09.156643+00:00",
+  "generated_at": "2026-12-30T01:08:16.055925+00:00",
   "live_only": true,
   "note": "What a news search returned on the day it ran, written up under the citation contract. Not point-in-time data and never evidence for the model or the backtest.",
   "window_days": 30,
@@ -15,7 +15,7 @@
       "ticker": "STZ",
       "company": "Constellation Brands",
       "query": "Constellation Brands (STZ) company news",
-      "retrieved_at": "2026-12-30T00:26:09.156643+00:00",
+      "retrieved_at": "2026-12-30T01:08:16.055925+00:00",
       "searched": true,
       "search_requests": 2,
       "items_found": 40,
@@ -105,7 +105,7 @@
       },
       "claims": [
         {
-          "claim": "Constellation Brands launched the Dryish Dispatch snail mail club to test products including Corona Non-Alcoholic.",
+          "claim": "Constellation Brands launched the Dryish Dispatch snail mail club.",
           "quote": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
           "source_id": "95fc129c32c9",
           "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stz-launches-dryish-200907912.html",
@@ -113,13 +113,13 @@
           "domain": "finance.yahoo.com",
           "published_at": "2026-12-15T20:09:07+00:00",
           "faithfulness": {
-            "verdict": "partial",
-            "reason": "The text does not state that the Dryish Dispatch club was created to test products such as Corona Non-Alcoholic."
+            "verdict": "supported",
+            "reason": ""
           },
-          "needs_review": true
+          "needs_review": false
         },
         {
-          "claim": "Constellation Brands expects to reach the high end of its fiscal 2027 guidance ranges for net sales, earnings per share, and free cash flow, according to Chief Financial Officer Garth Hankinson.",
+          "claim": "Constellation Brands expects to finish fiscal 2027 at the high end of its guidance ranges for enterprise net sales, earnings per share, and free cash flow.",
           "quote": "Constellation Brands (NYSE:STZ) expects to finish fiscal 2027 at the high end of its guidance ranges for enterprise net sales, earnings per share and free cash flow",
           "source_id": "805c1c3aa733",
           "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-sees-high-end-171309189.html",
@@ -133,7 +133,7 @@
           "needs_review": false
         },
         {
-          "claim": "Modelo became the official beer partner of the NCAA.",
+          "claim": "Modelo has taken on a new role as the official beer partner of the NCAA.",
           "quote": "Modelo's new role as the NCAA's official beer partner",
           "source_id": "e44775fdd25b",
           "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stz-stock-looks-021021079.html",
@@ -152,12 +152,17 @@
         "status": "ok",
         "model": "gemini-3.6-flash",
         "price_unverified": true,
-        "supported": 2,
-        "partial": 1,
+        "supported": 3,
+        "partial": 0,
         "unsupported": 0,
         "judged": 3,
         "sourced_claims": 3,
         "not_judged": 0
+      },
+      "repair": {
+        "attempted": 0,
+        "repaired": 0,
+        "judge_model": null
       },
       "prompt_hash": "493759523284",
       "models": {
