@@ -1800,3 +1800,20 @@ whether history is split-adjusted or restated; and does not give a number of dec
 file, so what they say about data sources is unconfirmed. So the question "is this gap a different definition" cannot be
 settled from Alpha Vantage's documentation. The only way left is the company's own release for a given quarter (for
 example META 2026-10-21: reported 3.83 in Yahoo, 7.40 in Alpha Vantage), which has not been done.
+
+**Checked on 2026-12-30: the commit status.** `ci` started by hand on `main` (run 52695294795) posted "ci (manual run)": pending
+at the first step, success at the last. The rollup for that commit now lists the `test` check and the status, state SUCCESS
+(before the change, a manually started run left the rollup null). Not yet seen on a news pull request.
+
+**Checked on 2026-12-30: META, quarter reported 2026-10-21, against the company's own release.** Read by a subagent from
+Meta's press release (investor.atmeta.com, dated 2026-10-21) and the SEC 8-K filing index (accession 0001628280-26-066700,
+filed 2026-10-21); it did not open Exhibit 99.1 or the 10-Q. GAAP diluted EPS was $3.83 (Yahoo's reported figure). The quarter
+includes a $9.89 billion charge for the August 2026 agreement with 52 state attorneys general, and the release says "Diluted
+EPS of $3.83 would have increased by $3.57 to $7.40" (Alpha Vantage's reported figure). Meta does not label $7.40 as
+non-GAAP or adjusted. So this gap is a definition difference, not an error in either vendor: Yahoo's reported figure is GAAP,
+Alpha Vantage's excludes the charge. The same pattern fits META 2025-10-29 (Yahoo's alternate pull 1.05, Alpha Vantage 7.25).
+Not explained: the estimates (Yahoo 5.42, Alpha Vantage 6.52); neither vendor documents the basis of its consensus. On
+Yahoo's numbers the quarter reads as a $1.59 miss and on the ex-charge basis as a $0.88 beat, opposite directions. **Not
+yet checked:** how the street-beat surprise in the forward log treats a quarter like this (the 50% cap on a quarter's
+surprise would not catch it: 3.83 against 5.42 is about -29%). One quarter of one name; the other 8 "no scale pattern"
+quarters were not checked against filings.
