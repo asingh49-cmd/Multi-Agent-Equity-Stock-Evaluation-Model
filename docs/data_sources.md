@@ -10,7 +10,7 @@ The yfinance pulls that feed the street-beat forward log need no key and are not
 | Service | Key variable | Status in this project | Spend so far |
 |---|---|---|---|
 | Databento | `DATABENTO_API_KEY` | Used once, for the reaction-size experiment. Null result; not pursued further. | $6.72 (that run's cap was $10; the account cap is $50) |
-| Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | Used by `crosscheck`, a spot check of saved Yahoo pulls on a seeded sample. Run once on 2026-12-28. | 22 of that day's 25 free requests |
+| Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | Used by `crosscheck`, a spot check of saved Yahoo pulls on a seeded sample. Run on 2026-12-28 (22 of that day's 25 requests) and again on 2026-12-30 (25 requests, one pull, seed 20261230). | 25 free requests a day, rolling window |
 | Tavily | `TAVILY_API_KEY` | Key is set. Read by `spotlightnews` only (news notes for the dashboard's spotlight page). | 2 credits per name per run (two searches), inside the free 1,000 a month |
 
 ## What "live" means in this document

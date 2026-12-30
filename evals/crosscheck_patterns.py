@@ -6,8 +6,8 @@ The report names the Yahoo pulls it compared and the folder of Alpha Vantage ans
 pull (the one the forward log was built from; default: the last one in the report) this prints:
 
 1. beat/miss agreement: over every matched quarter with all four figures, how often the sign of (reported - estimate)
-   is the same in Yahoo and Alpha Vantage, split into "Alpha Vantage says in line" (its surprise is exactly zero, so
-   a Yahoo surprise of a cent is a tie against a beat) and a real disagreement about direction;
+   is the same in Yahoo and Alpha Vantage, split into "one vendor shows exactly in line, the other a beat or miss" (a
+   tie against a one-cent surprise; Alpha Vantage states two decimals) and "one shows a beat and the other a miss";
 2. the quarters where a figure is outside the $0.02 band, grouped by a mechanical rule:
    - scale factor: estimate and reported both differ by the same whole number of 2 or more (within 6%), which is what a
      stock split restated on one side and not the other looks like;
@@ -102,14 +102,14 @@ def main(argv: list[str] | None = None) -> int:
         avs = _sign(round(p["av_reported"] - p["av_estimate"], 4))
         if ys == avs:
             same += 1
-        elif avs == 0:
-            tie.append((t, p))
+        elif ys == 0 or avs == 0:
+            tie.append((t, p))  # one vendor shows exactly in line and the other a beat or miss
         else:
-            real.append((t, p))
+            real.append((t, p))  # one shows a beat and the other a miss
     print(f"base pull {base}; {len(matched)} matched quarters, {len(full)} with all four figures")
     print(f"beat/miss sign agrees: {same} of {len(full)}")
-    print(f"  Alpha Vantage says in line, Yahoo shows a beat or miss: {len(tie)}")
-    print(f"  real disagreement about the direction: {len(real)}")
+    print(f"  one vendor shows exactly in line, the other a beat or miss: {len(tie)}")
+    print(f"  one shows a beat and the other a miss: {len(real)}")
     for t, p in real:
         print(
             f"    {t} {p['date']}: Yahoo est {p['yahoo_estimate']} rep {p['yahoo_reported']}; "

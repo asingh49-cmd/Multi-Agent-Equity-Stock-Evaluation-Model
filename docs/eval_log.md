@@ -1753,3 +1753,35 @@ miss of $0.01 to $0.09 (Alpha Vantage states two decimals), and 3 are real disag
   universe), so the 90% gate cannot be applied to it formally. At or above 90%, the street-surprise write-up may say
   "agrees with Alpha Vantage on X% of sampled estimates in a random 25-name draw". Below 90%, it stays labelled
   single-source with the number beside it. Neither result gates anything in code.
+
+**Round 2 result (run 2026-12-30 06:03 UTC, report `crosscheck_20261230T060339Z`, 25 of 25 names returned data, 25
+requests, nothing refused).** Pull `pull_20261229T014125Z`, 289 quarters matched (8 had no Alpha Vantage row).
+- Estimate within $0.02: **276 of 289 (96%)**. Reported figure within $0.02: 284 of 289 (98%).
+- A resample over names (descriptive, added after the result, not in the plan): 95% of resamples fall between 92.9% and
+  97.7%. Names below 90%: ED, FANG, LULU (10 of 12 each) and VYLR (0 of 1).
+- Beat/miss sign agrees in 282 of 289 (98%). Six of the 7 differences are one vendor showing exactly in line and the other
+  a beat or miss of a cent or two; one (ED 2026-11-05) is a beat in Yahoo and a miss in Alpha Vantage (+0.04 against -0.01).
+- Outside the band: 17 quarters: 9 reported figures agree with the estimate gap up to $0.15, 3 reported figures agree with a
+  larger estimate gap (FANG twice, VEEV), 4 estimate agrees and the reported figure differs (CTAS twice, LULU, TSCO), 1 both
+  differ (LULU 2026-12-08). No scale-factor quarter.
+- Fix made after seeing this result, to `crosscheck_patterns.py` only: the first version counted only "Alpha Vantage in
+  line" as a tie, so it called 7 differences real. It now also counts "Yahoo in line" as a tie. No agreement count
+  changed, and the first sample's split (6 and 3) is unchanged.
+
+**What this does and does not show.** Under the reading fixed above, the 96% is at or above 90%, so the street-surprise
+write-up may say: "estimates agree with Alpha Vantage within $0.02 on 96% of quarters in a random 25-name draw". It is not
+the pre-registered draw, so it is not the formal gate result. The first run's 84% came from a sample half taken from names
+where the two pulls disagreed, which is why it was lower; on its 10 names the pulls agree on it was 94%. Still true:
+25 names of 394 is a spot check; agreement is consistency, not independence (both may license the same feed); and the
+cause of any single gap (snapshot date, definition, an error) was not established. Spent: 25 of the day's Alpha Vantage
+requests; nothing was written to the forward log.
+
+## 2026-12-30: CI on the news pull request, first live check
+
+Live run `52691365020` (dispatched by hand, dry run unticked) opened PR #4 and logged "started ci on spotlight-news".
+`ci` ran as a `workflow_dispatch` run on the pull request's head commit and passed. **No `pull_request` run was created, so
+nothing was held for approval** (the `paths-ignore` rule and the manual start both did what they were meant to). One
+thing was not as expected: the pull request's status-check rollup is empty (`gh pr checks` says no checks reported, and
+GraphQL `statusCheckRollup` is null on that commit), although the check suite exists, passed, and the API links it to the
+pull request. On the earlier push-triggered commits the rollup is SUCCESS. So the pull request does not show a green tick in
+its merge box from this run; whether its Checks tab lists the run was not seen (no browser here).
