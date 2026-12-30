@@ -1817,3 +1817,39 @@ Yahoo's numbers the quarter reads as a $1.59 miss and on the ex-charge basis as 
 yet checked:** how the street-beat surprise in the forward log treats a quarter like this (the 50% cap on a quarter's
 surprise would not catch it: 3.83 against 5.42 is about -29%). One quarter of one name; the other 8 "no scale pattern"
 quarters were not checked against filings.
+
+## 2026-12-30: how the street signals treat a GAAP versus excluding-charge quarter, and how much they depend on the vendor
+
+**How it is handled today: not at all.** `consensus.py` takes Yahoo's estimate, reported figure and its own Surprise(%) column as
+they come. A quarter is a beat if reported minus estimate is at least one cent; the three signals are `beat_rate_8`, `last_surprise_pct`
+(clipped to +-50) and `mean_surprise_4`. Nothing records whether a reported figure is GAAP or excludes a one-off, and the model is
+frozen, so nothing was changed. META 2026-10-21 therefore enters META's history as a -29.3% miss (Yahoo: 3.83 against 5.42); on Alpha
+Vantage's figures it is a +13.5% beat (7.40 against 6.52).
+
+**A Yahoo-only detector does not work.** The obvious one is "a very large surprise". In the last 8 known quarters of the 392 names
+with signals in the 2026-12-29 pull, 353 of 3,130 quarters (11%) have |surprise| of 25% or more (147 are at the 50% clip), and 143
+names (36%) have one. Many are real: a small estimate makes a small dollar gap a large percentage. Against the two Alpha Vantage
+samples it flagged 17% and 10% of quarters and caught 1 of the 4 beat-versus-miss disagreements. Not used.
+
+**Direct measure, from the two Alpha Vantage samples (Mac pull, quarters since 2024-01-01).**
+| | quarters | vendors call beat, miss or in line differently | opposite direction | reported figure differs by more than $0.02 |
+|---|---|---|---|---|
+| Sample 2, random 25 names | 289 | 7 (2.4%) | 1 (0.3%) | 5 (1.7%) |
+| Sample 1, half from names where the pulls disagree | 225 | 9 (4.0%) | 3 (1.3%) | 11 (4.9%) |
+
+**Signal sensitivity** (`evals/crosscheck_sensitivity.py`): the three signals as of 2026-12-30 from the 2026-12-29 pull, and again with
+Alpha Vantage's figures replacing Yahoo's for every quarter both have.
+- Sample 2 (25 random names): `mean_surprise_4` moves by 2 points or more for 6 (24%), by 5 or more for 3 (12%); `beat_rate_8` moves by
+  a quarter or more for 3 (12%); `last_surprise_pct` changes sign for none. Largest: LULU (mean 26.5 to 9.9, last +50 to +19), VEEV
+  (4.9 to 14.6), PLTR (13.4 to 20.4).
+- Sample 1 (19 names with signals, half chosen because the pulls disagree, so inflated): 42%, 21%, 26%, and 2 sign changes (META, MLM).
+
+**Reading it.** The street signals depend on the data vendor for roughly one name in four at a modest level and one in eight at a
+large one, in a random draw. That is not evidence Yahoo is wrong: Alpha Vantage's own figures are undocumented (see above), states two
+decimals, and some gaps are only a different consensus date. It is a measure of how sensitive a name's signals are to the choice.
+It supports keeping the street-surprise result labelled single-source, and the dashboard's Yahoo single-source note stays. It does
+not change the frozen model or any logged entry. Spotlight ordering uses `|mean_surprise_4|`, so a name's position can depend on the
+vendor too; the cards show Yahoo's numbers.
+
+**Not done.** The other 8 "no scale pattern" quarters were not read against filings (one, META, was). Alpha Vantage's Terms of Service
+were not readable, so its figures stay local and are not shown on the dashboard. 44 names is not the universe.
