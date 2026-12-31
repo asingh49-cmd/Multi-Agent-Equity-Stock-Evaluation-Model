@@ -1,6 +1,6 @@
 {
   "kind": "spotlight_news",
-  "generated_at": "2026-12-30T01:26:47.283848+00:00",
+  "generated_at": "2026-12-30T06:02:44.860927+00:00",
   "live_only": true,
   "note": "What a news search returned on the day it ran, written up under the citation contract. Not point-in-time data and never evidence for the model or the backtest.",
   "window_days": 30,
@@ -15,7 +15,7 @@
       "ticker": "STZ",
       "company": "Constellation Brands",
       "query": "Constellation Brands (STZ) company news",
-      "retrieved_at": "2026-12-30T01:26:47.283848+00:00",
+      "retrieved_at": "2026-12-30T06:02:44.860927+00:00",
       "searched": true,
       "search_requests": 2,
       "items_found": 40,
@@ -33,6 +33,13 @@
           "title": "2026 Morgan Stanley Global Consumer & Retail Conference :: Constellation Brands, Inc. (STZ)",
           "domain": "ir.cbrands.com",
           "published_at": "2026-12-01T00:00:00+00:00"
+        },
+        {
+          "source_id": "30edbd0ba636",
+          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-quarterly-earnings-preview-122255988.html",
+          "title": "Constellation Brands’ Quarterly Earnings Preview: What You Need to Know",
+          "domain": "finance.yahoo.com",
+          "published_at": "2026-12-28T12:22:55+00:00"
         },
         {
           "source_id": "49de99039697",
@@ -82,13 +89,6 @@
           "title": "Constellation Brands Sees High-End Results Despite Beer Demand Pressure",
           "domain": "finance.yahoo.com",
           "published_at": "2026-12-04T17:13:09+00:00"
-        },
-        {
-          "source_id": "115cfe0645b7",
-          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stock-real-bargain-142542263.html",
-          "title": "Constellation Brands Stock: Real Bargain Or Fair Price?",
-          "domain": "finance.yahoo.com",
-          "published_at": "2026-12-02T14:25:42+00:00"
         }
       ],
       "found_by_source": {
@@ -97,35 +97,21 @@
         "investor relations": 2
       },
       "dropped_items": {
-        "quote page or price headline": 7,
+        "quote page or price headline": 6,
         "source not on the allowlist": 17,
         "no publication date": 1,
         "duplicate": 1,
-        "beyond the item limit": 4
+        "beyond the item limit": 5
       },
       "claims": [
         {
-          "claim": "Constellation Brands expects to reach the high end of its fiscal 2027 guidance ranges for enterprise net sales, earnings per share, and free cash flow, according to Chief Financial Officer Garth Hankinson.",
+          "claim": "Constellation Brands expects to reach the high end of its guidance ranges for enterprise net sales, earnings per share, and free cash flow for fiscal 2027, according to Chief Financial Officer Garth Hankinson.",
           "quote": "Constellation Brands (NYSE:STZ) expects to finish fiscal 2027 at the high end of its guidance ranges for enterprise net sales, earnings per share and free cash flow",
           "source_id": "805c1c3aa733",
           "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-sees-high-end-171309189.html",
           "title": "Constellation Brands Sees High-End Results Despite Beer Demand Pressure",
           "domain": "finance.yahoo.com",
           "published_at": "2026-12-04T17:13:09+00:00",
-          "faithfulness": {
-            "verdict": "supported",
-            "reason": ""
-          },
-          "needs_review": false
-        },
-        {
-          "claim": "Constellation Brands launched a initiative called Dryish Dispatch Snail Mail Club.",
-          "quote": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
-          "source_id": "95fc129c32c9",
-          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stz-launches-dryish-200907912.html",
-          "title": "Constellation Brands (STZ) Launches Dryish Dispatch Snail Mail Club",
-          "domain": "finance.yahoo.com",
-          "published_at": "2026-12-15T20:09:07+00:00",
           "faithfulness": {
             "verdict": "supported",
             "reason": ""
@@ -140,6 +126,20 @@
           "title": "Constellation Brands (STZ) Stock Looks Reasonable With Earnings In Focus",
           "domain": "finance.yahoo.com",
           "published_at": "2026-12-16T02:10:21+00:00",
+          "faithfulness": {
+            "verdict": "supported",
+            "reason": ""
+          },
+          "needs_review": false
+        },
+        {
+          "claim": "For its second quarter of fiscal 2027, Constellation Brands reported net sales increased 6% year over year to $2.6 billion and net income rose 21% to $565.8 million.",
+          "quote": "The company reported its second-quarter fiscal 2027 results on Oct. 6, with net sales increasing 6% YOY to $2.6 billion and net income rising 21% to $565.8 million.",
+          "source_id": "53cf003edfe0",
+          "url": "https://finance.yahoo.com/markets/stocks/articles/constellation-brands-stock-performance-compared-153549515.html",
+          "title": "How Is Constellation Brands Stock Performance Compared to Other Beverage Stocks?",
+          "domain": "finance.yahoo.com",
+          "published_at": "2026-12-11T15:35:49+00:00",
           "faithfulness": {
             "verdict": "supported",
             "reason": ""
