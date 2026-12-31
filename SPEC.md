@@ -581,6 +581,11 @@ code-only forms fit the project's rules, below. Reasons for the refusal:
 - *Label.* "An illustration of stated assumptions, not a forecast." Names with negative free cash flow show "not
   meaningful". It is live-only, so it is not evidence about the model.
 
+**Status (2026-12-31).** The node and its point-in-time check are built and passed: `src/equity_agents/fundamentals.py` (5 measures,
+first-filed values, as-of guard), `evals/fundamentals_pit_check.py`, results in docs/eval_log.md (2026-12-31), two names checked by
+hand (META, WSM). Not built: the dashboard panel, and the experiment (which would be a new model with its own pre-registration,
+including which of first-filed and latest-public-by-as-of it uses).
+
 **Worth building when.** A: after the dashboard's forward-log page exists and the point-in-time check above passes, as
 its own pre-registered experiment. B: with the dashboard, after A reports, so the panel does not shape which
 measures are chosen.

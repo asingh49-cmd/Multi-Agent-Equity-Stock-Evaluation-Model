@@ -149,8 +149,8 @@ Actions; see `docs/spotlight_news.md` and `docs/dashboard_hosting.md`.
 
 - **More dashboard pages.** A "just reported" section for names that have released, and a filing drill-down with the
   cited brief (SPEC.md section 8).
-- **A fundamentals node.** Code-only earnings-quality measures from SEC XBRL, shown first as context on each name
-  (SPEC.md section 13.2).
+- **Fundamentals on each name.** The code-only earnings-quality measures from SEC XBRL are built and checked against filings
+  (SPEC.md section 13.2); next is showing them as context on each name.
 - **Data versioning.** DVC with a private bucket, so every log entry traces to the exact bytes behind it (SPEC.md section
   13.1).
 - **A second-generation street experiment** that pre-registers the basis of the street figures and holds on both bases

@@ -2044,3 +2044,48 @@ terms are unread): nothing from it goes on the dashboard.
 
 Order: part 1, part 3, part 2 is not required; the three are separate commands and a refusal in one does not decide the others,
 except that a quota refusal means stop for the day.
+
+
+## 2026-12-31: the fundamentals node, and its point-in-time check
+
+**Built (SPEC.md section 13.2, form A).** `src/equity_agents/fundamentals.py`: five earnings-quality measures from SEC XBRL company
+facts, code only, no model. Definitions (the pre-registration, fixed before any result): operating cash flow / net income (only
+when net income is positive); (net income - operating cash flow) / average of total assets at the quarter's two ends; gross
+margin minus the same quarter a year earlier; operating margin minus the same quarter a year earlier; change in (current assets
+- current liabilities) over a year / revenue of the last four quarters. Rules in code: a value is used only if filed on or
+before the as-of date; each period uses its **first-filed** value (a later restatement never leaks backward); a quarter derived by
+differencing (a 10-Q gives cash-flow items year to date; Q4 is the year less nine months) is public only when every part is;
+a missing input gives None, never an imputed number. 21 tests on a synthetic company with hand-worked values. Nothing here
+enters the street-beat model or its log, and no experiment has been run on the measures.
+
+**The check, on the 119 names whose SEC facts are saved** (`evals/fundamentals_pit_check.py`, no request made):
+- *Coverage* (as of 2026-12-30, names with the measure, of 119): operating cash flow / net income 98, accruals 103, gross margin
+  change 84, operating margin change 101, working capital change 112. Gross margin is the weakest because banks, insurers and
+  utilities have no gross profit or cost of revenue to read; it is not a tagging problem to fix.
+- *Guard*: for four as-of dates from 2024-06-30 to 2026-12-30, every input of every measure was filed on or before its as-of
+  date. Zero violations.
+- *Restatements*: a later filing changed the first-filed figure in 2.3% to 13.8% of periods depending on the line (revenue 11.0%
+  of 11,671 periods, median change 4.0%; operating income 13.8%; net income 5.9%; total assets 4.2%). So using the latest value
+  ever filed would let a recast leak backward in roughly 5% to 14% of periods for the income-statement and cash-flow lines,
+  which is what the first-filed rule prevents.
+- *First-filed against latest-public-by-as-of* (both are point in time; they differ only where a company recast a period before
+  the as-of date): the same number for 98 of 98 cash flow ratios, 102 of 103 accruals, 78 of 84 gross margin changes, 96 of 101
+  operating margin changes and 111 of 112 working capital changes. Where they differ the gap is as large as a typical value
+  (gross margin change: median difference 0.6 points against a median value of 1.0). The node supports both (`latest=True`);
+  which one a model uses is for its pre-registration to fix, and it was not chosen here.
+- *Hand check against the companies' own releases* (read by two subagents from the releases on EDGAR and the companies' sites; I
+  did not open them): META Q3 2026 and WSM fiscal Q3 2026. All 26 figures per company equal the computed inputs: revenue, cost of
+  revenue or gross profit, operating income and net income for the quarter and for the same quarter a year earlier, total assets
+  at the quarter end and the quarter before, current assets and liabilities now and a year earlier, revenue for each of the last
+  four quarters, and the nine-month and six-month (META) or 39- and 26-week (WSM) operating cash flow, whose difference is the
+  quarter's. This also confirms the year-to-date differencing (the quarter's operating cash flow) and the Q4 derivation for revenue (a
+  fourth quarter from the year less nine months matched the printed fourth-quarter revenue for both).
+
+**What the measures are not.** They are GAAP. A large one-off moves them: META's operating margin change for Q3 2026 is -0.20
+because of the $9.89 billion legal charge, and its cash flow to net income ratio is 3.3. They say how the reported numbers
+moved, and nothing here shows they predict a surprise or a reaction. The filing date SEC attaches to a quarter's facts is the 10-Q's
+(WSM: 2026-11-24), which is after the press release (2026-11-19), so a measure becomes usable a few days later than the news.
+Foreign filers and any company that tags a line with an extension element get None.
+
+**Not done.** The dashboard panel (context on each name, with source and filing date, "not part of the score"); a command to
+run it; any experiment. Form B, the scenario panel, is untouched.
