@@ -3,7 +3,7 @@
 [![ci](https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model/actions/workflows/ci.yml)
 
 **A multi-agent research tool that helps analysts decide where to dig first, built around an evaluation framework that
-keeps every claim honest.** LLM agents read SEC filings and news and write short summaries in which every claim carries a
+provides a citation for every claim made.** LLM agents read SEC filings and news and write short summaries in which every claim carries a
 source link and a verbatim quote that code verifies. A transparent model estimates whether a company will beat analyst
 consensus at its next earnings release, and every prediction is written to a tamper-evident log *before* the release and
 graded after it.
@@ -58,7 +58,7 @@ and ranks nothing.
 
 The full specification is [SPEC.md](SPEC.md), and every experiment, dated, is in [docs/eval_log.md](docs/eval_log.md).
 
-## Why it is built this way
+## Rationale
 
 Some of the data choices and later iterations, and the reason for each:
 
@@ -262,7 +262,7 @@ uv run ruff check .      # lint
 `evals/` holds the live evaluation drivers, the labeled gold files and the pinned filing text they run on. They call
 Gemini and cost a few cents to a few tens of cents each; see [evals/README.md](evals/README.md).
 
-## Observability (optional)
+## Observability
 
 Every graph node and every LLM call is recorded as an OpenTelemetry span with OpenInference attribute names, so
 [Arize Phoenix](https://github.com/Arize-ai/phoenix) shows the run as a trace: which node ran, how many tokens and how
