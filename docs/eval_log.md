@@ -2097,3 +2097,45 @@ before any result. The file holds only names whose SEC facts are saved; a name w
 or a guess. Tests: the document is built from the hand-worked synthetic company, nothing filed after the as-of date is used,
 a missing input gives no row, the command's fetch path is exercised with a fake SEC client (it fetches only names with nothing
 saved, and a dry run sends nothing), and the card tests cover shown, absent and garbled-file cases.
+
+## 2026-12-31: Alpha Vantage requests, results (the plan above was written before any request)
+
+Run at 06:04 UTC, after the rolling 24-hour ledger emptied. 25 requests (8 + 2 + 15), none refused. Nothing was changed after
+seeing a result: the same $0.02 band, the same pull (`pull_20261229T014125Z`), the same scripts. The figures stay local; this entry
+holds counts and ticker names only.
+
+**1. Eight names chosen for being next to report** (STZ, DAL, UNH, DHI, FAST, JBHT, MMM, PRGS; chosen by the owner, not drawn, so not
+a sample of anything). 95 quarters matched, none without an Alpha Vantage row. Beat/miss sign agrees in 95 of 95. Estimate within
+$0.02 in 89 of 95 (94%); reported within $0.02 in 92 of 95. The six estimate gaps are DAL, DHI, JBHT and STZ (one quarter each, reported
+figures agreeing, gap up to $0.15) and PRGS (two quarters, both figures differ); the reported-figure gaps are PRGS (two) and MMM
+(one). On the signals the forward log used for these names, none moved: mean surprise over four quarters, beat rate over eight
+and the sign of the last surprise are the same on both bases for all eight.
+
+**2. Two endpoint probes, STZ only, shape recorded and nothing else.** `EARNINGS_ESTIMATES` answers with JSON: a symbol and a list
+of 42 estimate records. `EARNINGS_CALENDAR` answers with a CSV download of one row for STZ, columns symbol, name, reportDate,
+fiscalDateEnding, estimate, currency, timeOfTheDay. Both are on the free tier. Raw answers are saved locally and not read into
+this log. What they could be used for (a second source for expected release dates, or for the upcoming estimate) is not decided,
+and no feature or check was built on them.
+
+**3. Round 3, a random draw** (seed 20261231, 15 names from the 343 not seen before; ACN, ADI, AWK, CMG, CNP, DRI, GD, GEV, GIS, HUBB,
+LEN, NUE, ROIV, TGT, YUM). 179 quarters matched. Beat/miss sign agrees in 174 of 179: four where one vendor shows exactly in line
+and the other a beat or miss, and one beat against a miss (NUE 2026-10-26, where the estimates differ by 12 cents). Estimate
+within $0.02 in 166 of 179 (93%). 13 quarters outside the band: 8 with reported figures agreeing (estimate gap up to $0.15),
+5 where both differ (ROIV three, TGT two), plus 2 where the estimate agrees and the reported figure differs (LEN, ROIV).
+Signals: `mean_surprise_4` moved by 2 points or more for 2 of 15 names, by 5 or more for 1 (TGT, 26.9 to 10.5 on one side); `beat_rate_8`
+moved by a quarter or more for 2 (NUE, ROIV); the last surprise changed sign for none.
+
+**Pooled, the two random draws (rounds 2 and 3, 40 names, 468 quarters).** Sign agrees in 458 (97.9%): 8 quarters one vendor in
+line and the other not, 2 a beat against a miss. Estimate within $0.02 in 442 (94.4%). `mean_surprise_4` moved by 2 points or more
+for 8 of 40 names (20%) and by 5 or more for 4 (10%); `beat_rate_8` by a quarter or more for 5 (12.5%); the last surprise changed sign
+for 0. The first 25-name draw alone gave 24% and 12% on the two surprise thresholds; round 3 alone gave 13% and 7%.
+
+**Reading.** Which side of the estimate the reported figure falls on is stable across the two vendors (about 98%), so the
+grading of a release is unlikely to depend on the vendor in more than a few percent of cases. The size of a surprise is less
+stable: for roughly one name in five the four-quarter average surprise differs by two points or more between vendors, and the
+large differences cluster in names with a one-off item or a recast (TGT, ROIV, LULU). That fits the finding that Yahoo's reported
+figure is on different bases for different companies. The 8 near-term names are unaffected on every signal. Limits: Alpha Vantage
+and Yahoo are not independent sources, so agreement is consistency and not proof; 40 names is a sample of the 394; Alpha Vantage is
+not split-adjusted; and nothing here says which vendor is closer to the filing (the fair test on 12 pooled differences did that
+for the two Yahoo pulls, not for Alpha Vantage). No rule, band or name selection was changed. The daily allowance is used up until
+2027-01-01 06:04 UTC.
