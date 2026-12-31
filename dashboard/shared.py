@@ -55,4 +55,12 @@ def title_row(title: str, icon: str, view: StreetView | None, now: datetime) -> 
 def glossary_expander() -> None:
     """The terms the pages use, in plain words. Drawn once by the app, so it appears under every page."""
     with st.expander("Terms used on this site", icon=":material/menu_book:"):
-        st.table([{"Term": term, "Plain meaning": meaning} for term, meaning in GLOSSARY])
+        # One row per term: a narrow column for the term and a wide one for its meaning. A table lets the browser size
+        # the columns, and the meaning column came out narrow with the lines wrapping early. This keeps it wide.
+        head_term, head_meaning = st.columns([1, 4])
+        head_term.caption("Term")
+        head_meaning.caption("Plain meaning")
+        for term, meaning in GLOSSARY:
+            c_term, c_meaning = st.columns([1, 4], vertical_alignment="top")
+            c_term.markdown(f"**{term}**")
+            c_meaning.markdown(meaning)
