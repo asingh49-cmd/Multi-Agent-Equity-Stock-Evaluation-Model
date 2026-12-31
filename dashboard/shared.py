@@ -34,6 +34,11 @@ def performance_dir() -> Path:
     return Path(os.environ.get("EQUITY_PERFORMANCE_DIR") or ROOT / "data" / "performance")
 
 
+def fundamentals_dir() -> Path:
+    """The folder holding the committed fundamentals file. EQUITY_FUNDAMENTALS_DIR exists so tests can use a copy."""
+    return Path(os.environ.get("EQUITY_FUNDAMENTALS_DIR") or ROOT / "data" / "fundamentals")
+
+
 def title_row(title: str, icon: str, view: StreetView | None, now: datetime) -> None:
     """The page title with the chain badge and the age of the newest entry beside it."""
     with st.container(horizontal=True, vertical_alignment="center"):

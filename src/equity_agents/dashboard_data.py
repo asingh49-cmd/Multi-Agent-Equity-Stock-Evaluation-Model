@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from equity_agents.forward import GRADES_NAME, LOG_NAME, read_lines, verify_chain
+from equity_agents.fundamentals_file import load as load_fundamentals  # noqa: F401  (the page reads it through here)
 from equity_agents.performance import load as load_performance  # noqa: F401  (the page reads it through here)
 from equity_agents.streetforward import (
     MIN_GRADED_FOR_READING,
@@ -287,6 +288,11 @@ GLOSSARY = (
         "How closely two orderings of companies agree: +1 is identical, 0 is unrelated, -1 is reversed.",
     ),
     (
+        "Earnings-quality measures",
+        "Five ratios computed from a company's own SEC filings: cash flow against profit, accruals, and the change in "
+        "margins and in working capital. Shown beside a name for context. They are not part of P(beat).",
+    ),
+    (
         "Backtest and forward test",
         "A backtest replays a model on past data (here fetched after the events). The forward test records each "
         "score before the release exists and grades it afterwards.",
@@ -351,6 +357,77 @@ def performance_rows(section: dict) -> list[dict]:
             }
         )
     return out
+
+
+FUNDAMENTALS_MEASURES = (
+    (
+        "ocf_to_net_income",
+        "Cash flow vs profit",
+        "Operating cash flow divided by net income for the quarter. Above 1.0 means the profit arrived as cash. "
+        "Left out when net income is not positive.",
+    ),
+    (
+        "accruals_to_assets",
+        "Accruals",
+        "Net income minus operating cash flow, as a share of average total assets. Higher means more of the profit "
+        "had not yet arrived as cash.",
+    ),
+    (
+        "gross_margin_change",
+        "Gross margin, change",
+        "Gross profit as a share of revenue, minus the same quarter a year earlier, in percentage points.",
+    ),
+    (
+        "operating_margin_change",
+        "Operating margin, change",
+        "Operating income as a share of revenue, minus the same quarter a year earlier, in percentage points.",
+    ),
+    (
+        "working_capital_change",
+        "Working capital, change",
+        "Current assets minus current liabilities, against a year earlier, as a share of the last four quarters' "
+        "revenue.",
+    ),
+)
+FUNDAMENTALS_NOTE = (
+    "GAAP figures from the company's own 10-Q and 10-K, as first filed, so a one-off item moves them. Context only: "
+    "not part of P(beat), and nothing here has been shown to predict anything."
+)
+
+
+def _fundamental_text(key: str, value: float) -> str:
+    if key == "ocf_to_net_income":
+        return f"{value:.2f}x"
+    if key in ("gross_margin_change", "operating_margin_change"):
+        return f"{100 * value:+.1f} pts"
+    return f"{100 * value:+.1f}%"
+
+
+def fundamentals_rows(doc: dict | None, ticker: str) -> list[dict]:
+    """The rows for one name's panel, formatted for display. Empty when the file has nothing for the name.
+
+    A measure the filings could not give is omitted, never shown as zero. Each row says which quarter it describes and
+    the day it became public."""
+    if not doc:
+        return []
+    entries = (doc.get("names") or {}).get(ticker) or {}
+    rows = []
+    for key, label, meaning in FUNDAMENTALS_MEASURES:
+        e = entries.get(key)
+        if e is None:
+            continue
+        rows.append(
+            {
+                "key": key,
+                "measure": label,
+                "value": _fundamental_text(key, e["value"]),
+                "quarter": e["quarter_end"],
+                "public": e["available_at"],
+                "meaning": meaning,
+                "accessions": list(e["accessions"]),
+            }
+        )
+    return rows
 
 
 def data_age_text(last: datetime | None, now: datetime) -> str:

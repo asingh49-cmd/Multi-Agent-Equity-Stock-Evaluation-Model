@@ -2089,3 +2089,11 @@ Foreign filers and any company that tags a line with an extension element get No
 
 **Not done.** The dashboard panel (context on each name, with source and filing date, "not part of the score"); a command to
 run it; any experiment. Form B, the scenario panel, is untouched.
+
+**The panel.** The "also useful with no experiment" use in SPEC.md section 13.2 form A is built: `fundamentals build` writes
+`data/fundamentals/latest.json` and each Spotlight card has an "Earnings quality" expander (quarter, day public, plain meaning;
+labelled context, not part of P(beat), not shown to predict anything). It adds no selection: the five measures were fixed above
+before any result. The file holds only names whose SEC facts are saved; a name without them shows no panel rather than a blank
+or a guess. Tests: the document is built from the hand-worked synthetic company, nothing filed after the as-of date is used,
+a missing input gives no row, the command's fetch path is exercised with a fake SEC client (it fetches only names with nothing
+saved, and a dry run sends nothing), and the card tests cover shown, absent and garbled-file cases.

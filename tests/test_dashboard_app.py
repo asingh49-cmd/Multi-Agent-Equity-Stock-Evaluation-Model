@@ -25,6 +25,7 @@ APP = str(Path(__file__).resolve().parent.parent / "dashboard" / "app.py")
 def run(monkeypatch, directory) -> AppTest:
     monkeypatch.setenv("EQUITY_FORWARD_LOG_DIR", str(directory))
     monkeypatch.setenv("EQUITY_SPOTLIGHT_DIR", str(Path(directory) / "spotlight"))  # not the real news file
+    monkeypatch.setenv("EQUITY_FUNDAMENTALS_DIR", str(Path(directory) / "fundamentals"))  # nor the real fundamentals
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     return at
@@ -375,6 +376,64 @@ def run_performance(monkeypatch, directory, results=True) -> AppTest:
     at.switch_page("performance_page.py")
     at.run()
     return at
+
+
+def write_fundamentals(directory, doc):
+    d = Path(directory) / "fundamentals"
+    d.mkdir(exist_ok=True)
+    (d / "latest.json").write_text(json.dumps(doc))
+
+
+def fund_doc(**names):
+    return {
+        "version": 1,
+        "built_at": "2026-12-30T00:00:00+00:00",
+        "as_of": "2026-12-30",
+        "source": "SEC",
+        "names": names,
+    }
+
+
+def fund_entry(value, quarter="2026-09-30", public="2026-11-05"):
+    return {"value": value, "quarter_end": quarter, "available_at": public, "accessions": ["0000000000-26-000001"]}
+
+
+class TestSpotlightFundamentals:
+    def test_a_card_shows_the_measures_with_quarter_and_filing_day_and_says_it_is_context_only(
+        self, monkeypatch, tmp_path
+    ):
+        write_street(tmp_path, [street("AAA", day=soon(2)), street("BBB", day=soon(3))])
+        write_fundamentals(
+            tmp_path,
+            fund_doc(
+                AAA={
+                    "ocf_to_net_income": fund_entry(1.234),
+                    "accruals_to_assets": None,
+                    "gross_margin_change": fund_entry(-0.0123),
+                    "operating_margin_change": None,
+                    "working_capital_change": fund_entry(0.05),
+                }
+            ),
+        )
+        text = blob(run(monkeypatch, tmp_path))
+        assert "Earnings quality" in text and "Cash flow vs profit" in text and "1.23x" in text
+        assert "-1.2 pts" in text and "+5.0%" in text
+        assert "Quarter ended 2026-09-30, public 2026-11-05." in text
+        assert "Accruals" not in text.split("Earnings quality")[1].split("Source:")[0].replace("Accruals,", "")
+        assert "not part of P(beat)" in text and "nothing here has been shown to predict anything" in text
+
+    def test_a_name_without_an_entry_gets_no_panel(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA", day=soon(2))])
+        write_fundamentals(tmp_path, fund_doc(ZZZ={"ocf_to_net_income": fund_entry(1.0)}))
+        assert "Earnings quality" not in blob(run(monkeypatch, tmp_path))
+
+    def test_a_missing_or_garbled_file_does_not_break_the_page(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA", day=soon(2))])
+        assert not run(monkeypatch, tmp_path).exception
+        (tmp_path / "fundamentals").mkdir()
+        (tmp_path / "fundamentals" / "latest.json").write_text("{nope")
+        at = run(monkeypatch, tmp_path)
+        assert not at.exception and "Earnings quality" not in blob(at)
 
 
 class TestPerformancePage:

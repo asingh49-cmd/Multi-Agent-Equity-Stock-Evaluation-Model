@@ -13,11 +13,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import streamlit as st  # noqa: E402
-from shared import log_dir, spotlight_dir, title_row  # noqa: E402
+from shared import fundamentals_dir, log_dir, spotlight_dir, title_row  # noqa: E402
 
 from equity_agents.dashboard_data import (  # noqa: E402
+    FUNDAMENTALS_NOTE,
     NEWS_FILE,
     SPOTLIGHT_DAYS,
+    fundamentals_rows,
+    load_fundamentals,
     load_news,
     load_street,
     md_escape,
@@ -54,7 +57,20 @@ def _news(note: dict | None) -> None:
             st.caption(f"{md_escape(c['title'])}. Gathered {note['gathered']}.")
 
 
-def _card(c: dict, note: dict | None = None) -> None:
+def _fundamentals(rows: list[dict]) -> None:
+    """The earnings-quality measures for one card, each with the quarter it describes and the day it was filed."""
+    if not rows:
+        return
+    with st.expander("Earnings quality", icon=":material/account_balance:"):
+        for r in rows:
+            head, value = st.columns([3, 2], vertical_alignment="center")
+            head.markdown(f"**{r['measure']}**", help=r["meaning"])
+            value.markdown(f"**{r['value']}**")
+            st.caption(f"Quarter ended {r['quarter']}, public {r['public']}.")
+        st.caption(FUNDAMENTALS_NOTE)
+
+
+def _card(c: dict, note: dict | None = None, fundamentals: list[dict] | None = None) -> None:
     when = "today" if c["days_to_release"] == 0 else f"in {c['days_to_release']} days"
     with st.card(c["ticker"], icon=":material/trending_up:", caption=f"Reports {c['expected_day']}, {when}"):
         with st.container(horizontal=True):
@@ -77,6 +93,7 @@ def _card(c: dict, note: dict | None = None) -> None:
         )
         st.markdown(c["why"])
         _news(note)
+        _fundamentals(fundamentals or [])
         st.caption(f"Source: forward-log entry `{c['entry']}`. {c['known_quarters']} quarters of history.")
 
 
@@ -123,11 +140,12 @@ def spotlight_page() -> None:
             else f"{_names(spot['candidates'])} expected to report in the next {SPOTLIGHT_DAYS} days."
         )
     news = load_news(spotlight_dir() / NEWS_FILE)
+    fundamentals = load_fundamentals(fundamentals_dir() / "latest.json")
     per_row = 3
     for i in range(0, n, per_row):
         for col, card in zip(st.columns(per_row), spot["cards"][i : i + per_row], strict=False):
             with col:
-                _card(card, news_for(news, card["ticker"], now))
+                _card(card, news_for(news, card["ticker"], now), fundamentals_rows(fundamentals, card["ticker"]))
     st.caption(
         "Surprise is the percentage Yahoo reports for each quarter, capped at 50% in the log so a tiny estimate cannot "
         "dominate. In a quarter with a one-off item, Yahoo's reported figure can be the GAAP number while its estimate "

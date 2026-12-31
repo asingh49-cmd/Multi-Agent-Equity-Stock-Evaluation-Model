@@ -80,6 +80,7 @@ The same table appears under every dashboard page.
 | **SUE** | Standardized unexpected earnings: the change in GAAP EPS from the same quarter a year earlier, in units of the company's own recent variability. |
 | **5-day excess return** | The stock's return over the five trading days after the release, minus a sector fund's return over the same days. |
 | **Rank correlation** | How closely two orderings of companies agree: +1 is identical, 0 is unrelated, -1 is reversed. |
+| **Earnings-quality measures** | Five ratios computed from a company's own SEC filings: cash flow against profit, accruals, and the change in margins and in working capital. Shown beside a name for context. They are not part of P(beat). |
 | **Backtest and forward test** | A backtest replays a model on past data (here fetched after the events). The forward test records each score before the release exists and grades it afterwards. |
 <!-- glossary:end -->
 
@@ -149,8 +150,9 @@ Actions; see `docs/spotlight_news.md` and `docs/dashboard_hosting.md`.
 
 - **More dashboard pages.** A "just reported" section for names that have released, and a filing drill-down with the
   cited brief (SPEC.md section 8).
-- **Fundamentals on each name.** The code-only earnings-quality measures from SEC XBRL are built and checked against filings
-  (SPEC.md section 13.2); next is showing them as context on each name.
+- **Fundamentals on each name.** The code-only earnings-quality measures from SEC XBRL are built, checked against filings,
+  and shown as context on each Spotlight card (SPEC.md section 13.2). Testing whether they add anything is a separate,
+  pre-registered experiment.
 - **Data versioning.** DVC with a private bucket, so every log entry traces to the exact bytes behind it (SPEC.md section
   13.1).
 - **A second-generation street experiment** that pre-registers the basis of the street figures and holds on both bases

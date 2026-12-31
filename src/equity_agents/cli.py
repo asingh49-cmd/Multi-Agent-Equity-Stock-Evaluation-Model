@@ -16,6 +16,7 @@ Commands
     intraday backtest  the pre-registered intraday-data experiment on reaction size
     crosscheck      spot-check saved Yahoo pulls against Alpha Vantage on a seeded sample (--dry-run draws only)
     performance build  copy the headline results from the saved reports into the committed file the dashboard reads
+    fundamentals build  the five earnings-quality measures for every logged name, into the file the dashboard reads
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -39,6 +40,8 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from equity_agents import crosscheck as xc
+from equity_agents import fundamentals as fnd
+from equity_agents import fundamentals_file as fnd_file
 from equity_agents import performance as perf
 from equity_agents.backtest import (
     backtest_intraday,
@@ -68,7 +71,15 @@ from equity_agents.consensus import (
 from equity_agents.consensus import audit as consensus_audit
 from equity_agents.consensus import fetch_and_save as consensus_fetch
 from equity_agents.dashboard_data import load_street, name_rows, spotlight
-from equity_agents.dataset import DATASET_FILE, build_dataset, load_dataset, save_dataset, share_count_splits
+from equity_agents.dataset import (
+    DATASET_FILE,
+    _gz,
+    _stash,
+    build_dataset,
+    load_dataset,
+    save_dataset,
+    share_count_splits,
+)
 from equity_agents.diffbrief import build_diff_graph
 from equity_agents.edgar import ALL_FORMS, EdgarClient, EdgarConfigError, validate_user_agent
 from equity_agents.eps import quarterly_eps
@@ -1154,6 +1165,71 @@ def cmd_performance(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK
 
 
+def cmd_fundamentals(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """Write data/fundamentals/latest.json: the five measures for every name in the forward log, from saved SEC facts.
+
+    Names with no saved facts are listed and left out. ``--fetch`` downloads the missing ones from the SEC (one
+    request per name, at the SEC's polite rate, identified by SEC_USER_AGENT); ``--dry-run`` says what it would do and
+    sends nothing."""
+    import gzip
+
+    now = (deps.now or (lambda: datetime.now(UTC)))()
+    as_of = date.fromisoformat(args.as_of) if args.as_of else now.date()
+    if args.tickers:
+        tickers = sorted({t.strip().upper() for t in args.tickers.split(",") if t.strip()})
+    else:
+        view = load_street(Path(args.log_dir))
+        if not view.entries:
+            raise CliError(f"nothing is logged in {args.log_dir}")
+        tickers = sorted({e["ticker"] for e in view.entries})
+    store = RawStore(Path(args.data_dir) / "raw")
+
+    def saved() -> dict[str, dict]:
+        found = {}
+        for t in tickers:
+            rec = store.get("edgar_companyfacts", t)
+            if rec is not None:
+                found[t] = json.loads(gzip.decompress(rec.read_bytes()))
+        return found
+
+    facts = saved()
+    missing = [t for t in tickers if t not in facts]
+    failed: list[str] = []
+    if missing and args.fetch:
+        if args.dry_run:
+            out.write(f"dry run: would fetch {len(missing)} names from the SEC; nothing sent\n")
+        else:
+            with deps.edgar() as edgar:
+                ciks = edgar.ticker_map()
+                for t in missing:
+                    cik = ciks.get(t)
+                    if cik is None:
+                        failed.append(f"{t}: not in the SEC's ticker list")
+                        continue
+                    try:
+                        _stash(store, "edgar_companyfacts", t, _gz(edgar.company_facts(cik)), f"edgar:facts:{cik}", now)
+                    except Exception as exc:  # one name's outage must not stop the rest; it is reported
+                        failed.append(f"{t}: {type(exc).__name__}")
+            facts = saved()
+            missing = [t for t in tickers if t not in facts]
+    doc = fnd_file.build_document(facts, as_of, now)
+    counts = {k: sum(1 for n in doc["names"].values() if n[k] is not None) for k in fnd.MEASURES}
+    out.write(f"{len(facts)} of {len(tickers)} names have saved SEC facts; as of {as_of}\n")
+    for k, n in counts.items():
+        out.write(f"  {k}: {n} names\n")
+    if missing:
+        shown = ", ".join(missing[:15]) + (f" and {len(missing) - 15} more" if len(missing) > 15 else "")
+        out.write(f"left out, no saved facts ({len(missing)}): {shown}\n")
+    for line in failed:
+        out.write(f"  fetch failed: {line}\n")
+    if args.dry_run:
+        out.write("dry run: nothing written\n")
+        return EXIT_OK
+    path = fnd_file.save(doc, args.data_dir)
+    out.write(f"written to {path}\n")
+    return EXIT_INCOMPLETE if failed else EXIT_OK
+
+
 def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     """News notes for the names on the spotlight page. Live-only: nothing here is evidence for the model."""
     now = (deps.now or (lambda: datetime.now(UTC)))()
@@ -1426,6 +1502,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir", default="data", help="holds models/ (the reports) and receives performance/")
     p.add_argument("--dry-run", action="store_true", help="read the reports and say what would be written")
 
+    p = sub.add_parser("fundamentals", help="the five earnings-quality measures, into the file the dashboard reads")
+    p.add_argument("action", choices=["build"])
+    p.add_argument("--data-dir", default="data", help="holds raw/ (saved SEC facts) and receives fundamentals/")
+    p.add_argument("--log-dir", default="data/forward_log", help="the names come from this forward log")
+    p.add_argument("--tickers", help="comma-separated; default: every name in the forward log")
+    p.add_argument("--as-of", help="YYYY-MM-DD; only filings made by this day are used (default: today)")
+    p.add_argument("--fetch", action="store_true", help="download SEC facts for names that have none saved")
+    p.add_argument("--dry-run", action="store_true", help="say what would happen; fetch and write nothing")
+
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
@@ -1457,6 +1542,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "streetforward": cmd_streetforward,
         "crosscheck": cmd_crosscheck,
         "performance": cmd_performance,
+        "fundamentals": cmd_fundamentals,
         "spotlightnews": cmd_spotlightnews,
     }
     try:

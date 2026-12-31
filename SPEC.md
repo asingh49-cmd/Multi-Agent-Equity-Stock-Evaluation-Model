@@ -583,8 +583,12 @@ code-only forms fit the project's rules, below. Reasons for the refusal:
 
 **Status (2026-12-31).** The node and its point-in-time check are built and passed: `src/equity_agents/fundamentals.py` (5 measures,
 first-filed values, as-of guard), `evals/fundamentals_pit_check.py`, results in docs/eval_log.md (2026-12-31), two names checked by
-hand (META, WSM). Not built: the dashboard panel, and the experiment (which would be a new model with its own pre-registration,
-including which of first-filed and latest-public-by-as-of it uses).
+hand (META, WSM). **Panel (2026-12-31)**, the "also useful with no experiment" use above: `python -m equity_agents fundamentals build`
+writes `data/fundamentals/latest.json` (the five measures per logged name, each with its quarter, the day it became public and its
+SEC accession numbers), and an "Earnings quality" expander on each Spotlight card shows them, labelled as context and not part of
+P(beat). The measures were fixed before any result, so the panel chooses nothing. Names with no saved SEC facts are left out of
+the file rather than filled in; `--fetch` downloads them (one SEC request per name). Not built: the experiment (which would be a
+new model with its own pre-registration, including which of first-filed and latest-public-by-as-of it uses).
 
 **Worth building when.** A: after the dashboard's forward-log page exists and the point-in-time check above passes, as
 its own pre-registered experiment. B: with the dashboard, after A reports, so the panel does not shape which
