@@ -5,20 +5,32 @@ timestamped features, each claim backed by a source link and a quote that is ver
 a small universe of stocks, and an interactive dashboard shows the ranking, the evidence behind each row, and how the
 model has performed.
 
-> **Status: early build.** Two agents work: one writes a cited brief from an earnings filing (8-K, 6-K) and one
-> describes the changes between two years' risk factors (10-K). A dataset of earnings events, a transparent model with
-> a walk-forward backtest, and an append-only forward-test log are built. **The backtest does not show the model beating
-> a simple baseline** (last quarter's SUE class), its return model is no better than predicting zero, and a
-> pre-registered reaction-size model does not beat each company's own average reaction. A decision tree and a random
-> forest do not beat their baselines either, and adding intraday minute-bar signals does not improve the size forest. A pre-registered replication on 100 further S&P 500 companies (about 3,800 rows) found the same:
-> no model beats its baseline at the level it was held to. A separate pre-registered test with analyst-consensus data
-> (Yahoo, single source) found that the street surprise tracks the 5-day reaction about three times as closely as the GAAP
-> SUE does (rank correlation +0.25 against +0.09), and that recent beat history predicts whether a company beats
-> consensus with slightly better probabilities than its own long-run beat rate (a 3% log-loss gain, no accuracy gain,
-> and the bar was probably stale). It has not been forward-tested. The forward log has no graded results yet. The dashboard has two pages so far (a spotlight of names reporting soon, and the forward log, unranked), hosted read-only at
-> https://agentic-equity-evaluation.streamlit.app . Not built: the
-> alt-data agent, the dashboard's evidence and performance pages, and scoring inside the run graph. What has been measured, and its limits, is in
-> [docs/eval_log.md](docs/eval_log.md).
+> **Status: early build.**
+>
+> **What works.**
+> - Three agents: one writes a cited brief from an earnings filing (8-K, 6-K), one describes the changes between two
+>   years' risk factors (10-K), and one looks up news for the names on the dashboard's spotlight page (Tavily, an
+>   allowlist of sources, every claim checked in code against its quote and published only after a pull-request review).
+> - A dataset of earnings events, a transparent model with a walk-forward backtest, and an append-only,
+>   hash-chained forward-test log with a weekly workflow.
+> - A hosted, read-only dashboard with two pages (a spotlight of names reporting soon, and the forward log, unranked):
+>   https://agentic-equity-evaluation.streamlit.app
+>
+> **What the evaluation shows.** The backtest does not show the model beating a simple baseline (last quarter's SUE class),
+> its return model is no better than predicting zero, and a pre-registered reaction-size model does not beat each
+> company's own average reaction. A decision tree and a random forest do not beat their baselines either, and adding
+> intraday minute-bar signals does not improve the size forest. A pre-registered replication on 100 further S&P 500
+> companies (about 3,800 rows) found the same: no model beats its baseline at the level it was held to. A separate
+> pre-registered test with analyst-consensus data (Yahoo, single source) found that the street surprise tracks the 5-day
+> reaction about three times as closely as the GAAP SUE does (rank correlation +0.25 against +0.09), and that recent beat
+> history predicts whether a company beats consensus with slightly better probabilities than its own long-run beat rate
+> (a 3% log-loss gain, no accuracy gain, and the bar was probably stale). That model has not been forward-tested: the
+> forward log has no graded results yet.
+>
+> **Not built.** The dashboard's evidence and performance pages, an alt-data node in the run graph (the news agent runs on
+> its own and is not wired into `run`), and a fundamentals node.
+>
+> What has been measured, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
 
 **This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
 
@@ -103,9 +115,10 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
   A 10-Q is not used because it points back to the 10-K.
 - `run` is the whole LangGraph pipeline (SPEC.md section 4) over several tickers at once, in parallel, under one cost cap.
   For each ticker the filings agent writes the brief for the latest results 8-K and describes the risk-factor changes
-  between the two latest 10-Ks; the report adds point-in-time features built from those. **Only the filings agent is
-  real.** The alt-data agent, the score and the reconcile step are stubs, and the report lists them as such: nothing is
-  scored or ranked yet. Names outside the v1 universe, phase-2 names, and foreign filers (no automatic results-filing
+  between the two latest 10-Ks; the report adds point-in-time features built from those. **The filings agent is real.**
+  The alt-data node is a stub, and the report lists it as such. The score and reconcile steps are real only when a
+  street-beat forward log is present in `data/forward_log`: `score` then reads the log's latest entry for each name and
+  never ranks or recomputes, and `reconcile` is code only; without a log they are stubs too. Nothing is ranked. Names outside the v1 universe, phase-2 names, and foreign filers (no automatic results-filing
   marker) are listed as not run, and a run that skips or fails anything exits 3.
 - `dataset build` assembles the earnings-event table (SPEC.md section 3): one row per company-quarter with the earnings
   release's SEC acceptance time, the SUE class from first-filed GAAP EPS, and the 5-trading-day excess return against
