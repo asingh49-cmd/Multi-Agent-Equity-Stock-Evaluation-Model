@@ -9,12 +9,15 @@ from pathlib import Path
 
 import pytest
 from test_dashboard_data import skipped, street, write_street
+from test_performance import HASHES, make_reports
 
 if os.environ.get("REQUIRE_DASHBOARD_TESTS"):
     import streamlit  # noqa: F401  (CI sets this: a missing install must fail the run, not skip these tests)
 else:
     pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from equity_agents import performance as perf  # noqa: E402
 
 APP = str(Path(__file__).resolve().parent.parent / "dashboard" / "app.py")
 
@@ -357,3 +360,73 @@ class TestSpotlightNews:
         assert "\\\\$17.6 billion" in text and "\\\\$1.72" in text  # protobuf text shows the backslash escaped
         assert "](http://evil.example.com)" not in text
         assert "](https://news.example.com/a)" in text  # the card's own link still works
+
+
+def run_performance(monkeypatch, directory, results=True) -> AppTest:
+    """The performance page against a scratch log and, if ``results``, a results file built from fixture reports."""
+    directory = Path(directory)
+    monkeypatch.setenv("EQUITY_FORWARD_LOG_DIR", str(directory))
+    monkeypatch.setenv("EQUITY_SPOTLIGHT_DIR", str(directory / "spotlight"))
+    monkeypatch.setenv("EQUITY_PERFORMANCE_DIR", str(directory / "performance"))
+    if results:
+        perf.save(perf.build_document(make_reports(), HASHES, datetime(2026, 12, 30, tzinfo=UTC)), directory)
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.run()
+    at.switch_page("performance_page.py")
+    at.run()
+    return at
+
+
+class TestPerformancePage:
+    def test_it_shows_every_comparison_with_its_sample_and_verdict(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA")])
+        at = run_performance(monkeypatch, tmp_path)
+        assert not at.exception
+        assert at.title[0].value == "Performance"
+        text = blob(at)
+        assert "Beats the baseline" in text and "Not distinguishable" in text and "Worse than the baseline" in text
+        assert "3,476 releases" in text and "+0.0163" in text and "(99%)" in text
+        assert "Backtest on 100 large US companies" in text
+
+    def test_the_earlier_experiments_sit_in_a_closed_section_but_are_there(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA")])
+        at = run_performance(monkeypatch, tmp_path)
+        text = blob(at)
+        assert "Earlier experiments" in text and "First backtest, nine companies" in text
+        assert "Replication on 100 further S&P 500 companies" in text
+        assert len(at.dataframe) == 5  # street beat, street signal, nine, hundred, intraday
+
+    def test_it_says_these_are_backtests_and_gives_the_forward_test_status(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA"), street("BBB")])
+        at = run_performance(monkeypatch, tmp_path)
+        text = blob(at)
+        assert "Reconstructed from data fetched after the events" in text
+        assert "Forward test" in text and "graded releases" in text and "Too early to read" in text
+        assert "Chain intact" in text
+        assert "not investment advice" in texts(at.caption)
+
+    def test_no_row_is_ranked_or_called_a_pick(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA")])
+        text = blob(run_performance(monkeypatch, tmp_path)).lower()
+        for word in ("top pick", "buy", "sell", "outperform"):
+            assert word not in text
+
+    def test_a_missing_results_file_is_said_in_words_and_the_forward_test_still_shows(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA")])
+        at = run_performance(monkeypatch, tmp_path, results=False)
+        assert not at.exception
+        assert "results file is missing or unreadable" in texts(at.info)
+        assert "Forward test" in blob(at)
+
+    def test_an_empty_log_is_not_a_traceback(self, monkeypatch, tmp_path):
+        at = run_performance(monkeypatch, tmp_path)
+        assert not at.exception
+        assert "Nothing has been logged yet" in blob(at)
+        assert len(at.dataframe) == 5
+
+    def test_a_garbled_results_file_is_treated_as_missing(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA")])
+        (tmp_path / "performance").mkdir()
+        (tmp_path / "performance" / "results.json").write_text("{nope")
+        at = run_performance(monkeypatch, tmp_path, results=False)
+        assert not at.exception and "results file is missing or unreadable" in texts(at.info)

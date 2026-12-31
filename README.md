@@ -23,8 +23,9 @@ and ranks nothing.
 - **A transparent model and a live forward test.** A logistic model on code-only signals gives P(beat) for about 390 large
   US companies. Scores go into an append-only, hash-chained log committed to this repository before each release, and a
   weekly GitHub Actions workflow grades them after it.
-- **A hosted dashboard.** A spotlight of names reporting soon, chosen and written by code from the log, and the forward log
-  itself, with each number shown beside the baselines it has to beat.
+- **A hosted dashboard with three pages.** A spotlight of names reporting soon, chosen and written by code from the log; a
+  performance page with the backtest results (sample size, baseline and interval on every row) and the forward test's
+  progress; and the forward log itself, with each number shown beside the baselines it has to beat.
 
 ## What this project demonstrates
 
@@ -121,8 +122,8 @@ Actions; see `docs/spotlight_news.md` and `docs/dashboard_hosting.md`.
 
 ## Future improvements in the works
 
-- **More dashboard pages.** A performance page, a "just reported" section for names that have released, and a filing
-  drill-down with the cited brief (SPEC.md section 8).
+- **More dashboard pages.** A "just reported" section for names that have released, and a filing drill-down with the
+  cited brief (SPEC.md section 8).
 - **A fundamentals node.** Code-only earnings-quality measures from SEC XBRL, shown first as context on each name
   (SPEC.md section 13.2).
 - **Data versioning.** DVC with a private bucket, so every log entry traces to the exact bytes behind it (SPEC.md section
@@ -184,6 +185,7 @@ python -m equity_agents intraday pull [--dry-run] [--cap 10]   # Databento minut
 python -m equity_agents intraday backtest           # the pre-registered intraday experiment (null result)
 python -m equity_agents crosscheck [--dry-run] [--pull FILE ...] [--n 20]   # spot-check saved Yahoo pulls against Alpha Vantage
 python -m equity_agents spotlightnews [--dry-run] [--judge]   # news notes for the spotlight page (Tavily + one model call per name)
+python -m equity_agents performance build [--dry-run]   # copy the headline results into the file the performance page reads
 uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads the committed forward log, never writes
 ```
 
@@ -222,8 +224,12 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
   writes are refused. `forward grade` adds outcomes to a separate file once a release has resolved, and `forward report`
   says how many releases are graded and whether that is enough to read anything (below 30, it says it is not). Run
   `forward log --dry-run` first to look. Logging is not scheduled: run it before each release, ideally weekly.
+- `performance build` reads the saved experiment reports in `data/models/` and writes `data/performance/results.json`
+  (committed), the only file the performance page reads besides the log. It copies each estimate, interval, n and verdict
+  as the reports hold them; nothing is recomputed. Run the experiments, then this, then commit the file.
 - The dashboard (`dashboard/app.py`, SPEC.md section 8) has a spotlight page (up to six names reporting within a week, by
-  the size of their recent earnings surprises, chosen and written by code from the log; no model is called) and a page
+  the size of their recent earnings surprises, chosen and written by code from the log; no model is called), a
+  performance page (the backtest results and the forward test's progress), and a page
   for the street-beat forward log: chain status, one row per name
   ordered by expected release date (not ranked), P(beat) beside the baselines it has to beat, and each name's history.
   It reads the committed files only, shows no analyst estimates, and says in words when too few releases are graded to

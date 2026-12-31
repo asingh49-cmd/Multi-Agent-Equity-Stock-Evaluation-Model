@@ -28,6 +28,7 @@ def main() -> None:
     page = st.navigation(
         [
             st.Page("spotlight_page.py", title="Spotlight", icon=":material/flare:", default=True),
+            st.Page("performance_page.py", title="Performance", icon=":material/query_stats:", url_path="performance"),
             st.Page("forward_log_page.py", title="Forward log", icon=":material/monitoring:", url_path="forward-log"),
         ]
     )

@@ -1991,3 +1991,31 @@ Of the 11 testable quarters: alt only 9, both 1, neither 1, Mac only 0. The Mac 
   beat flag differs in 36 (0.77%); 33 of the 39 differing calls are beat against miss. The choice of pull rarely changes a label; it changes the
   surprise sizes of the names it touches (29 names in the reported-figure pool).
 - Limits: 12 quarters, 11 testable; an inference about bases, not a measurement; filings read by subagents.
+
+
+## 2026-12-30: the performance page
+
+**What.** A third dashboard page, "Performance" (SPEC.md section 8). `python -m equity_agents performance build` copies 14
+comparisons out of six saved reports (`backtest`, `backtest_sample`, `consensus_beat`, `consensus_validity`,
+`consensus_audit`, `intraday` in `data/models/`) into `data/performance/results.json`, committed, with each report's SHA-256.
+Every estimate, interval, n and verdict is the value the report holds; the only text written is fixed wording saying what each
+comparison is and which direction is better. The page reads that file and the forward log only.
+
+**One bug caught before it shipped.** The random forest's comparison with the company's own beat rate has a 95% interval
+(+0.0019 to +0.0216) that excludes zero, next to the report's verdict "not distinguishable". The report judged it at 99%
+(the tree models made six comparisons at once, pre-registered), where the interval is -0.0016 to +0.0255. Showing the 95%
+interval beside that verdict would have looked like a contradiction. Each row now shows the interval its verdict was judged on
+and says which (95% or 99%). A test checks, for every row on fixtures and on the committed file, that the verdict is the one
+the fixed rule gives for the interval shown.
+
+**What the page shows, as built.** The street-beat model (the one in the forward log): logistic against the company's own beat
+rate +0.0163 log loss (95% +0.0068 to +0.0253, 3,476 releases, 39 quarters, beats the baseline), against the pooled rate
++0.0417, the forest not distinguishable; accuracy 78.9% against 78.7% and 79.1% for always predicting a beat; the street
+surprise's rank correlation with the 5-day excess return +0.246 against +0.087 for the GAAP surprise (40 quarters). The earlier
+filings-based experiments sit in a closed section (nine companies, 258 releases; 100 further companies, 3,317 releases; the
+intraday experiment, 245 releases): none beats its main baselines (last quarter's class, predicting zero, the company's own average size); the up, flat or down call beats only the weak "always the most common class" rule, in both samples.
+The forward test shows 0 of 500 graded releases. All of it is a backtest on data fetched after the events; the page says so.
+
+**Not done.** The rows are static until the experiments are rerun and `performance build` is run again by hand. Forward-test
+results are not on the page yet because there are none. The page has not been viewed in a browser (this machine has none);
+it renders without error headless, against the real file and in 7 tests.

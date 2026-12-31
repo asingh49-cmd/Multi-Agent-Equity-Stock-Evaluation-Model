@@ -15,6 +15,7 @@ Commands
     intraday pull   fetch Databento minute bars (priced first, hard cap, --dry-run to see the estimate only)
     intraday backtest  the pre-registered intraday-data experiment on reaction size
     crosscheck      spot-check saved Yahoo pulls against Alpha Vantage on a seeded sample (--dry-run draws only)
+    performance build  copy the headline results from the saved reports into the committed file the dashboard reads
 
 Every command that calls a model runs under a hard cost cap (``--cap`` or ``LLM_COST_CAP_USD``), prints what it spent
 against that cap, and exits non-zero if the run was cut short. Nothing here talks to a vendor SDK directly: it builds
@@ -38,6 +39,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from equity_agents import crosscheck as xc
+from equity_agents import performance as perf
 from equity_agents.backtest import (
     backtest_intraday,
     format_backtest,
@@ -1080,6 +1082,21 @@ def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK if rep["complete"] else EXIT_INCOMPLETE
 
 
+def cmd_performance(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """Write data/performance/results.json from the saved experiment reports. Copies, never recomputes."""
+    now = (deps.now or (lambda: datetime.now(UTC)))()
+    doc = perf.build(Path(args.data_dir) / "models", now)
+    rows = sum(len(s["rows"]) for g in doc["groups"] for s in g["sections"])
+    if args.dry_run:
+        out.write(f"dry run: {rows} comparisons from {len(doc['sources'])} reports; nothing written\n")
+        return EXIT_OK
+    path = perf.save(doc, args.data_dir)
+    out.write(f"{rows} comparisons from {len(doc['sources'])} reports written to {path}\n")
+    for s in doc["sources"]:
+        out.write(f"  {s['report']}  sha256 {s['sha256'][:12]}\n")
+    return EXIT_OK
+
+
 def cmd_spotlightnews(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     """News notes for the names on the spotlight page. Live-only: nothing here is evidence for the model."""
     now = (deps.now or (lambda: datetime.now(UTC)))()
@@ -1337,6 +1354,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="show the names and the request count; call nothing")
     p.add_argument("--review-md", metavar="PATH", help="also write a sheet for the person approving the notes")
 
+    p = sub.add_parser("performance", help="copy the headline results into the committed file the dashboard reads")
+    p.add_argument("action", choices=["build"])
+    p.add_argument("--data-dir", default="data", help="holds models/ (the reports) and receives performance/")
+    p.add_argument("--dry-run", action="store_true", help="read the reports and say what would be written")
+
     p = sub.add_parser("intraday", help="Databento minute bars and the pre-registered intraday experiment")
     p.add_argument("action", choices=["pull", "backtest"])
     p.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="pull only: hard cap in USD (default 10)")
@@ -1367,6 +1389,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         "consensus": cmd_consensus,
         "streetforward": cmd_streetforward,
         "crosscheck": cmd_crosscheck,
+        "performance": cmd_performance,
         "spotlightnews": cmd_spotlightnews,
     }
     try:
@@ -1381,6 +1404,7 @@ def main(argv: list[str] | None = None, *, deps: Deps | None = None, out: TextIO
         SampleError,
         ConsensusError,
         xc.CrosscheckError,
+        perf.PerformanceError,
         TavilyError,
     ) as exc:
         sys.stderr.write(f"error: {exc}\n")

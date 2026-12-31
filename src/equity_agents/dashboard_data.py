@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from equity_agents.forward import GRADES_NAME, LOG_NAME, read_lines, verify_chain
+from equity_agents.performance import load as load_performance  # noqa: F401  (the page reads it through here)
 from equity_agents.streetforward import (
     MIN_GRADED_FOR_READING,
     MIN_QUARTERS_FOR_READING,
@@ -224,6 +225,58 @@ def earlier_log_rows(directory: Path | str) -> tuple[list[dict], list[str]]:
         rows.append(row)
     rows.sort(key=lambda r: r["ticker"])
     return rows, verify_chain(entries)
+
+
+PERFORMANCE_FILE = "results.json"
+
+VERDICT_TEXT = {
+    "beats the baseline": "Beats the baseline",
+    "worse than the baseline": "Worse than the baseline",
+    "not distinguishable from the baseline": "Not distinguishable",
+}
+
+PERFORMANCE_HELP = {
+    "comparison": "What is being compared. The baseline is a simple rule the model has to do better than.",
+    "estimate": (
+        "The size of the difference between the model and the baseline (or, for a correlation, its value). "
+        "For differences, a positive number means the model did better."
+    ),
+    "interval": (
+        "The range the true difference plausibly lies in, found by resampling whole calendar quarters, because rows in "
+        "one quarter share market conditions. A range that includes zero means the difference is not distinguishable "
+        "from no difference."
+    ),
+    "n": "How many releases (or quarters, for a correlation) the comparison is based on.",
+    "quarters": (
+        "How many calendar quarters those releases span. The interval resamples these, so this is the effective sample."
+    ),
+    "result": (
+        "Beats: the whole interval is above zero. Worse: it is entirely below. Not distinguishable: it includes zero. "
+        "The rule was fixed before any result was seen."
+    ),
+    "what": "What the number measures, and which direction is better.",
+}
+
+
+def performance_rows(section: dict) -> list[dict]:
+    """One table row per comparison in a results section, formatted for display. No number is changed."""
+    out = []
+    for r in section["rows"]:
+        corr = r["kind"] == "correlation"
+        places = 3 if corr else 4
+        lo, hi = r["ci"]
+        out.append(
+            {
+                "comparison": r["label"],
+                "estimate": f"{r['estimate']:+.{places}f}",
+                "interval": f"{lo:+.{places}f} to {hi:+.{places}f} ({r['ci_level']}%)",
+                "n": f"{r['n']:,} {r['n_unit']}",
+                "quarters": r["quarters"],
+                "result": "Reference, no baseline" if r["verdict"] is None else VERDICT_TEXT[r["verdict"]],
+                "what": r["what"],
+            }
+        )
+    return out
 
 
 def data_age_text(last: datetime | None, now: datetime) -> str:

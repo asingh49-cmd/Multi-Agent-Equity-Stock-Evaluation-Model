@@ -1,0 +1,296 @@
+{
+ "version": 1,
+ "built_at": "2026-12-31T01:01:22.380684+00:00",
+ "sources": [
+  {
+   "report": "backtest.json",
+   "sha256": "0b355140373cfec598163171a1ba6675b574794c82674d146788a8525e9436a2"
+  },
+  {
+   "report": "backtest_sample.json",
+   "sha256": "78b8e57238d09a0f0b52fbf3be519c31fcb7c30e697af89fc6f73ec5b5a3d415"
+  },
+  {
+   "report": "consensus_beat.json",
+   "sha256": "9a117661079e362ba3aec1fc69f3842f9b228df34437ebd916021cabb854a6f0"
+  },
+  {
+   "report": "consensus_validity.json",
+   "sha256": "9677a67dd49140bca1d7d326a46ab0422549a101aa6ae436f6d285819f49d6f8"
+  },
+  {
+   "report": "consensus_audit.json",
+   "sha256": "f289200f6d9c4a1124cec0a7a444906e132e2dc20568f45340bbc3726f966ad4"
+  },
+  {
+   "report": "intraday.json",
+   "sha256": "429816f684f62c380cb0925274234204ca3a62350e92188d01f3726a397dcb15"
+  }
+ ],
+ "groups": [
+  {
+   "id": "street",
+   "title": "The street-beat model",
+   "sections": [
+    {
+     "id": "street_beat",
+     "title": "Will the company beat analyst consensus? The model in the forward log",
+     "scope": "Backtest on 100 large US companies, 39 quarters, 3,476 releases scored.",
+     "rows": [
+      {
+       "label": "Logistic model vs the company's own beat rate",
+       "what": "Difference in log loss, baseline minus model, per release. Positive means the model's probabilities were better.",
+       "kind": "difference",
+       "n": 3476,
+       "n_unit": "releases",
+       "quarters": 39,
+       "estimate": 0.016281750968531104,
+       "ci": [
+        0.006829277365653523,
+        0.025329990835354865
+       ],
+       "ci_level": 95,
+       "verdict": "beats the baseline"
+      },
+      {
+       "label": "Logistic model vs the pooled beat rate across companies",
+       "what": "Difference in log loss, baseline minus model, per release. Positive means the model's probabilities were better.",
+       "kind": "difference",
+       "n": 3476,
+       "n_unit": "releases",
+       "quarters": 39,
+       "estimate": 0.04170174543090868,
+       "ci": [
+        0.032320324054149176,
+        0.051147697664100884
+       ],
+       "ci_level": 95,
+       "verdict": "beats the baseline"
+      },
+      {
+       "label": "Random forest vs the company's own beat rate (also tried)",
+       "what": "Difference in log loss, baseline minus model, per release. Positive means the model's probabilities were better. Judged at 99%: the tree models made six comparisons at once.",
+       "kind": "difference",
+       "n": 3476,
+       "n_unit": "releases",
+       "quarters": 39,
+       "estimate": 0.012016504135856908,
+       "ci": [
+        -0.0015758926076723991,
+        0.025480692193308528
+       ],
+       "ci_level": 99,
+       "verdict": "not distinguishable from the baseline"
+      }
+     ],
+     "notes": [
+      "Accuracy on the same releases: the model 78.9%, the company's own beat rate 78.7%, always predicting a beat 79.1% (79.1% of releases beat). The gain is in the quality of the probabilities, not in how often the beat or miss call is right."
+     ]
+    },
+    {
+     "id": "street_signal",
+     "title": "Does the analyst-consensus surprise carry information about the stock's move?",
+     "scope": "3,566 releases with a street surprise and a return, 40 quarters.",
+     "rows": [
+      {
+       "label": "Street surprise vs the 5-day excess return",
+       "what": "Rank correlation across companies within each quarter, averaged over quarters. Higher means the surprise lines up more closely with how the stock moved.",
+       "kind": "correlation",
+       "n": 40,
+       "n_unit": "quarters",
+       "quarters": 40,
+       "estimate": 0.2464520327488599,
+       "ci": [
+        0.2148868394755353,
+        0.2764752391554369
+       ],
+       "ci_level": 95,
+       "verdict": null
+      },
+      {
+       "label": "GAAP surprise (SUE) vs the 5-day excess return",
+       "what": "Rank correlation across companies within each quarter, averaged over quarters. Higher means the surprise lines up more closely with how the stock moved.",
+       "kind": "correlation",
+       "n": 40,
+       "n_unit": "quarters",
+       "quarters": 40,
+       "estimate": 0.0866102390599208,
+       "ci": [
+        0.055667646758853065,
+        0.11971076833581215
+       ],
+       "ci_level": 95,
+       "verdict": null
+      }
+     ],
+     "notes": []
+    }
+   ]
+  },
+  {
+   "id": "earlier",
+   "title": "Earlier experiments: predicting the surprise in filed earnings",
+   "sections": [
+    {
+     "id": "nine",
+     "title": "First backtest, nine companies",
+     "scope": "258 releases scored over 31 quarters.",
+     "rows": [
+      {
+       "label": "Up, flat or down call vs the same class as last quarter",
+       "what": "Difference in accuracy of the up, flat or down call, model minus baseline. Positive means the model was better.",
+       "kind": "difference",
+       "n": 258,
+       "n_unit": "releases",
+       "quarters": 31,
+       "estimate": -0.04263565891472868,
+       "ci": [
+        -0.12109375,
+        0.03891430569066146
+       ],
+       "ci_level": 95,
+       "verdict": "not distinguishable from the baseline"
+      },
+      {
+       "label": "Up, flat or down call vs always the most common class",
+       "what": "Difference in accuracy of the up, flat or down call, model minus baseline. Positive means the model was better.",
+       "kind": "difference",
+       "n": 258,
+       "n_unit": "releases",
+       "quarters": 31,
+       "estimate": 0.09302325581395349,
+       "ci": [
+        0.01952746487403101,
+        0.17122294503891042
+       ],
+       "ci_level": 95,
+       "verdict": "beats the baseline"
+      },
+      {
+       "label": "Return model vs predicting zero",
+       "what": "Difference in mean absolute error, baseline minus model. Positive means the model was closer.",
+       "kind": "difference",
+       "n": 258,
+       "n_unit": "releases",
+       "quarters": 31,
+       "estimate": -0.0022070807485962364,
+       "ci": [
+        -0.003971723990762376,
+        -0.0006024218317334351
+       ],
+       "ci_level": 95,
+       "verdict": "worse than the baseline"
+      },
+      {
+       "label": "Reaction-size model vs each company's own average size",
+       "what": "Difference in mean absolute error, baseline minus model. Positive means the model was closer.",
+       "kind": "difference",
+       "n": 259,
+       "n_unit": "releases",
+       "quarters": 30,
+       "estimate": 0.0007040616971650109,
+       "ci": [
+        -0.002626886785625772,
+        0.003945791346267728
+       ],
+       "ci_level": 95,
+       "verdict": "not distinguishable from the baseline"
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "hundred",
+     "title": "Replication on 100 further S&P 500 companies",
+     "scope": "3,317 releases scored over 38 quarters.",
+     "rows": [
+      {
+       "label": "Up, flat or down call vs the same class as last quarter",
+       "what": "Difference in accuracy of the up, flat or down call, model minus baseline. Positive means the model was better.",
+       "kind": "difference",
+       "n": 3317,
+       "n_unit": "releases",
+       "quarters": 38,
+       "estimate": 0.0027132951462164605,
+       "ci": [
+        -0.01747520570085219,
+        0.024421102303277636
+       ],
+       "ci_level": 95,
+       "verdict": "not distinguishable from the baseline"
+      },
+      {
+       "label": "Up, flat or down call vs always the most common class",
+       "what": "Difference in accuracy of the up, flat or down call, model minus baseline. Positive means the model was better.",
+       "kind": "difference",
+       "n": 3317,
+       "n_unit": "releases",
+       "quarters": 38,
+       "estimate": 0.07958999095568285,
+       "ci": [
+        0.0483515172379256,
+        0.1094158592611095
+       ],
+       "ci_level": 95,
+       "verdict": "beats the baseline"
+      },
+      {
+       "label": "Return model vs predicting zero",
+       "what": "Difference in mean absolute error, baseline minus model. Positive means the model was closer.",
+       "kind": "difference",
+       "n": 3333,
+       "n_unit": "releases",
+       "quarters": 38,
+       "estimate": -0.0003294187410525321,
+       "ci": [
+        -0.000589904116553584,
+        -0.00011958817017105732
+       ],
+       "ci_level": 95,
+       "verdict": "worse than the baseline"
+      },
+      {
+       "label": "Reaction-size model vs each company's own average size",
+       "what": "Difference in mean absolute error, baseline minus model. Positive means the model was closer.",
+       "kind": "difference",
+       "n": 3333,
+       "n_unit": "releases",
+       "quarters": 37,
+       "estimate": -7.488849607113254e-05,
+       "ci": [
+        -0.0005921729030161138,
+        0.0004556789760904576
+       ],
+       "ci_level": 95,
+       "verdict": "not distinguishable from the baseline"
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "intraday",
+     "title": "Do intraday minute-bar signals improve the reaction-size model?",
+     "scope": "245 releases, 28 quarters, nine companies.",
+     "rows": [
+      {
+       "label": "Daily plus intraday signals vs daily signals only",
+       "what": "Difference in mean absolute error, baseline minus model. Positive means the model was closer.",
+       "kind": "difference",
+       "n": 245,
+       "n_unit": "releases",
+       "quarters": 28,
+       "estimate": -0.0003704496801843498,
+       "ci": [
+        -0.000860465823920403,
+        0.00013585880281126382
+       ],
+       "ci_level": 95,
+       "verdict": "not distinguishable from the baseline"
+      }
+     ],
+     "notes": []
+    }
+   ]
+  }
+ ]
+}

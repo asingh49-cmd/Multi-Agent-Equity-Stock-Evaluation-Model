@@ -29,6 +29,11 @@ def spotlight_dir() -> Path:
     return Path(os.environ.get("EQUITY_SPOTLIGHT_DIR") or ROOT / "data" / "spotlight")
 
 
+def performance_dir() -> Path:
+    """The folder holding the committed results file. EQUITY_PERFORMANCE_DIR exists so tests can use a scratch copy."""
+    return Path(os.environ.get("EQUITY_PERFORMANCE_DIR") or ROOT / "data" / "performance")
+
+
 def title_row(title: str, icon: str, view: StreetView | None, now: datetime) -> None:
     """The page title with the chain badge and the age of the newest entry beside it."""
     with st.container(horizontal=True, vertical_alignment="center"):

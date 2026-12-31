@@ -343,7 +343,14 @@ Later stages:
 
 - Drill-down per stock (filings): the filing brief with numbered citations, each linking to the source with the quote
   expandable; the "what changed" diff against the same company's previous filing; alt-data panels with their sources.
-- Performance page: backtest and forward-test results with n, baseline and interval.
+- Performance page (built 2026-12-30): backtest results with n, baseline and interval on every row, and the forward test's
+  progress toward a first reading. `python -m equity_agents performance build` copies each comparison out of the saved
+  experiment reports in `data/models/` (gitignored) into `data/performance/results.json` (committed, with the SHA-256 of
+  every report); the page reads only that file and the forward log. Nothing is recomputed, and each row shows the interval
+  its verdict was judged on (95%, or 99% for the tree models, which made six comparisons at once), so the two always
+  agree; a test checks this on the committed file. The street-beat model comes first; the earlier filings-based
+  experiments are in a closed section. Rows are never ranked, and the page says they are backtests (reconstructions), not
+  the forward test. Forward-test results will be added as releases are graded.
 - Footer on every page, including the first: research prioritization, not investment advice.
 
 ## 9. Build order
