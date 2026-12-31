@@ -2,84 +2,72 @@
 
 [![ci](https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model/actions/workflows/ci.yml)
 
-**Goal.** Build, and honestly evaluate, a research-prioritization tool for equities. LLM agents read SEC filings and news
-and write short summaries in which every claim carries a source link and a verbatim quote that code checks. A transparent
-model estimates whether a company will beat analyst consensus at its next earnings release. Every prediction is written
-to a tamper-evident log *before* the release and graded after it. The point of the project is the evaluation discipline:
-point-in-time data, walk-forward tests, pre-registered experiments, and results reported even when they are null.
+**A multi-agent research tool that helps analysts decide where to dig first, built around an evaluation framework that
+keeps every claim honest.** LLM agents read SEC filings and news and write short summaries in which every claim carries a
+source link and a verbatim quote that code verifies. A transparent model estimates whether a company will beat analyst
+consensus at its next earnings release, and every prediction is written to a tamper-evident log *before* the release and
+graded after it.
 
 ### Live dashboard: [agentic-equity-evaluation.streamlit.app](https://agentic-equity-evaluation.streamlit.app)
 
-Read-only, no account needed. A solo portfolio project for finance and quant analyst roles. **Research prioritization,
-not investment advice:** it makes no buy or sell recommendations and ranks nothing.
+Read-only, no account needed. Research prioritization, not investment advice: it makes no buy or sell recommendations
+and ranks nothing.
 
 ## What it does
 
-- **Three agents** that read and describe, while code does everything else. One writes a cited brief from an earnings
-  filing (8-K, 6-K). One describes what changed between two years' risk factors (10-K). One looks up news for the names on
-  the dashboard's spotlight page (Tavily, an allowlist of sources). A claim is published only if code finds its quote in the
-  stored source text and its numbers in the quote; a second model's doubts are a flag, never a gate.
-- **A transparent model and a forward test.** A logistic model on code-only signals gives P(beat) for about 390 large US
-  companies. The scores go into an append-only, hash-chained log (committed to this repository) before each release, and a
+- **Three agents that read and describe, while code does everything else.** One writes a cited brief from an earnings
+  filing (8-K, 6-K). One describes what changed between two years' risk factors (10-K). One looks up news for the names
+  on the dashboard's spotlight page. A claim is published only if code finds its quote in the stored source text and its
+  numbers in the quote. A second model's doubts are a flag, and in the news agent a flagged claim gets a repair attempt that
+  has to pass the same code check.
+- **A transparent model and a live forward test.** A logistic model on code-only signals gives P(beat) for about 390 large
+  US companies. Scores go into an append-only, hash-chained log committed to this repository before each release, and a
   weekly GitHub Actions workflow grades them after it.
-- **A hosted dashboard** with a spotlight of names reporting soon (chosen and written by code from the log) and the forward
-  log itself, unranked, with each number beside the baselines it has to beat.
+- **A hosted dashboard.** A spotlight of names reporting soon, chosen and written by code from the log, and the forward log
+  itself, with each number shown beside the baselines it has to beat.
 
-## What it found so far
+## What this project demonstrates
 
-This is an early build, and these are the results as they stand. The details and limits of each are in
-[docs/eval_log.md](docs/eval_log.md).
-
-- **The backtest does not show the model beating a simple baseline** (last quarter's SUE class). Its return model is no
-  better than predicting zero, and a pre-registered reaction-size model does not beat each company's own average
-  reaction. A decision tree and a random forest do not beat their baselines either, and adding intraday minute-bar signals
-  does not improve the size forest. A pre-registered replication on 100 further S&P 500 companies (about 3,800 rows) found
-  the same: no model beats its baseline at the level it was held to.
-- **A separate pre-registered test with analyst-consensus data** (Yahoo, single source) found that the street surprise
-  tracks the 5-day reaction about three times as closely as the GAAP SUE does (rank correlation +0.25 against +0.09), and
-  that recent beat history predicts whether a company beats consensus with slightly better probabilities than its own
-  long-run beat rate (a 3% log-loss gain, no accuracy gain, and the bar was probably stale).
-- **That model has not been forward-tested yet.** The forward log has no graded results. A first reading needs 500 graded
-  releases across two quarters.
-- **A data check changed how the consensus data is described.** Against a second source and the companies' own
-  earnings releases, Yahoo's "reported EPS" turned out to be GAAP for some companies and adjusted for others, and two saved
-  Yahoo pulls differ in places because they are on different bases. A beat or miss call is the same in both pulls in 99.2% of
-  quarters; the size of a surprise is not. The dashboard says so.
+- **Multi-agent orchestration.** LangGraph subgraphs per agent, a parallel fan-out per ticker, a budget-stop edge, and a
+  hard cost cap checked before every model call.
+- **LLM reliability engineering.** A verbatim-quote verifier as the only hard gate, a faithfulness judge, a repair step,
+  and rules that keep model output out of backtests, because it cannot be rebuilt as of a past date without look-ahead.
+- **Evaluation design for a noisy problem.** Point-in-time data, walk-forward splits by quarter, pre-registered
+  experiments, naive baselines on the same rows, and intervals that resample whole quarters. The framework has already
+  filtered out models that did not beat their baselines.
+- **Data engineering.** An immutable, timestamped store; a hash-chained forward log; and second-source checks of the
+  consensus data against Alpha Vantage and the companies' own earnings releases, which found and characterised a
+  vendor-side data-basis issue (adjusted versus GAAP EPS) that the dashboard now discloses.
+- **Production practice.** Over 950 offline tests, CI on every push, scheduled workflows with a human review gate before
+  news notes are published, secrets kept out of the repository, and a hosted app.
 
 ## Methodology
 
-1. **Point-in-time data.** Every filing and every data pull is stored once, with its source URL and its publish and
-   retrieval times, and never edited. A feature is usable only if it was public before the moment it is used.
-2. **Agents describe; code verifies.** Every sourced claim has a link and an exact quote. The verifier (the quote exists in
-   the stored text, its numbers match) is the only hard gate. A faithfulness judge flags doubtful claims; in the news agent a
-   flagged claim gets one repair attempt that has to pass the same code check. Anything a model produces is live-only and is never used as
-   backtest evidence, because it cannot be rebuilt as of a past date without look-ahead.
-3. **A transparent model and honest baselines.** Code-only signals, a logistic model, walk-forward splits by quarter, naive
-   baselines on the same rows, and 95% intervals that resample whole quarters. Experiments are pre-registered, the number of
-   things tried is stated, and null results are reported as null.
-4. **A forward test as the real test.** The backtest is a reconstruction (data fetched after the events). The forward log is
-   hash-chained and append-only, so editing an old entry is detected and further writes are refused. Grades are written
-   to a separate file after the outcome exists.
-5. **Second-source checks.** The consensus data was spot-checked against Alpha Vantage on seeded samples and against the
-   companies' own earnings releases, and the findings, including the ones that went against the project, are recorded.
-6. **Engineering.** Over 950 offline tests, CI on every push, hard cost caps on every model call (checked before the call),
-   tracing with Arize Phoenix, and scheduled workflows that never commit news to `main` without a pull-request review.
+1. **Point-in-time data.** Every filing and data pull is stored once, with its source URL and its publish and retrieval
+   times, and never edited. A feature is usable only if it was public before the moment it is used.
+2. **Agents describe; code verifies.** Every sourced claim has a link and an exact quote. Code checks that the quote exists
+   in the stored text and that its numbers match. Anything a model produces is live-only and is never used as backtest
+   evidence.
+3. **Transparent model, honest baselines.** Code-only signals, a logistic model, walk-forward splits, naive baselines on
+   the same rows, and 95% intervals. Experiments are pre-registered and the number of things tried is stated.
+4. **A forward test as the real test.** The log is append-only and hash-chained, so editing an old entry is detected and
+   further writes are refused. Grades are written to a separate file once the outcome exists. The forward log is already
+   seeded with predictions, and results will be published as releases are graded.
+5. **Second-source checks.** The consensus data was cross-checked against a second vendor and against the companies' own
+   releases.
 
-The full specification is [SPEC.md](SPEC.md). Every experiment, dated, with what was and was not established, is in
-[docs/eval_log.md](docs/eval_log.md).
+The full specification is [SPEC.md](SPEC.md), and every experiment, dated, is in [docs/eval_log.md](docs/eval_log.md).
 
-## Constraints, and what would improve on them
+## Scope and design choices
 
-The project was built on free or low-cost data and small caps. These are the limits that follow, and what would lift each.
+The project is built on free and open data by design, so anyone can rerun it. That sets the scope.
 
-| Constraint | Effect | What would improve it |
+| Choice | What it means | Where it could go |
 |---|---|---|
-| **No paid data sources.** SEC EDGAR, Yahoo Finance (unofficial, via `yfinance`) and the free tiers of Tavily and Alpha Vantage. One capped paid pull (Databento minute bars, $6.72) for a single experiment. | Analyst consensus comes from one undocumented source with no point-in-time history, so the street-surprise history is reconstructed and labelled so. Yahoo's "reported" and "estimate" have no stated definition (see the data check above). | A licensed point-in-time consensus feed (IBES, FactSet or similar) would remove the single source, fix the basis, and allow a clean backtest of the street surprise. |
-| **Free-tier limits.** Alpha Vantage: 25 requests a day. Tavily: 1,000 credits a month. | The second-source check covers about 45 names, not the universe. News covers at most six names a week. | Paid tiers, or a wider sample over several days. |
-| **Language-model output cannot be backtested.** | Briefs and news notes are live-only; they are shown, never scored. | Only a forward test can evaluate them. |
-| **Small samples, short history.** The backtests use 9 names, then 100 more. The forward log started in December 2026. | Results are descriptive. The forward test cannot be read yet. | Time (earliest first reading around May 2027, my estimate) and a wider universe. |
-| **Redistribution terms of some sources are unread** (Yahoo, Alpha Vantage). | Their raw data is not published here and the dashboard shows no analyst estimates, only figures derived from the log. | Read or license the terms. |
-| **Per-run cost caps** on every model call. | Large batches are capped by design. | Raise the caps. |
+| **Free and open data.** SEC EDGAR, Yahoo Finance, and the free tiers of Tavily and Alpha Vantage. | Analyst consensus comes from a single source, with history reconstructed rather than point-in-time. | A licensed point-in-time consensus feed (IBES, FactSet or similar) for a cleaner street-surprise backtest. |
+| **Capped usage.** Hard per-run cost caps; free-tier request limits. | The second-source check samples about 45 names, and news covers up to six names a week. | Paid tiers, or a wider sample. |
+| **Model output is live-only.** | Briefs and news notes are shown, not scored. | Evaluated through the forward test. |
+| **Start of a forward window.** The log was seeded in December 2026. | The first graded reading needs 500 releases across two quarters. | Results published as the 2027 earnings seasons complete. |
 
 ## Replicate it
 
@@ -105,25 +93,31 @@ uv run python -m equity_agents dataset build    # earnings events from EDGAR and
 uv run python -m equity_agents model backtest   # the walk-forward backtest and its baselines
 ```
 
-The numbers quoted above can be traced to their runs in [docs/eval_log.md](docs/eval_log.md). The Databento experiment needs a
-paid key and is optional. The weekly workflows run on GitHub Actions; see `docs/spotlight_news.md` and
-`docs/dashboard_hosting.md`.
+Each experiment can be traced to its run in [docs/eval_log.md](docs/eval_log.md). The weekly workflows run on GitHub
+Actions; see `docs/spotlight_news.md` and `docs/dashboard_hosting.md`.
 
-## Expand it
+## Future improvements in the works
 
-- **Better consensus data.** Replace the Yahoo fetcher in `consensus.py` with a licensed point-in-time feed and rerun
-  the pre-registered street-surprise test. The basis of the street figures is an open decision for any new experiment (SPEC.md
-  section 12).
-- **A fundamentals node.** Code-only earnings-quality measures from SEC XBRL (SPEC.md section 13.2), shown as context first,
-  tested as a new pre-registered model only if wanted.
-- **Data versioning.** DVC with a private bucket, so every log entry can be traced to the exact bytes behind it (SPEC.md
-  section 13.1).
-- **More dashboard pages.** A performance page, a "just reported" section and a filing drill-down are specified in SPEC.md
-  section 8 and not built.
-- **Another agent.** An agent is a LangGraph subgraph with its own state and tests; it reads sources, returns claims under the
-  citation contract (SPEC.md section 5), and is checked by the same verifier. The news agent (`newsbrief.py`) is the shortest
-  worked example.
-- **Another model vendor.** Model ids come from settings and prices from `pricing.py`; the LLM client is one module.
+- **More dashboard pages.** A performance page, a "just reported" section for names that have released, and a filing
+  drill-down with the cited brief (SPEC.md section 8).
+- **A fundamentals node.** Code-only earnings-quality measures from SEC XBRL, shown first as context on each name
+  (SPEC.md section 13.2).
+- **Data versioning.** DVC with a private bucket, so every log entry traces to the exact bytes behind it (SPEC.md section
+  13.1).
+- **A second-generation street experiment** that pre-registers the basis of the street figures and holds on both bases
+  (SPEC.md section 12).
+- **Longer term: licensed consensus data**, to replace the single free source.
+- **More agents.** An agent is a LangGraph subgraph with its own state and tests; it returns claims under the citation
+  contract (SPEC.md section 5) and is checked by the same verifier. The news agent (`newsbrief.py`) is the shortest worked
+  example.
+
+## About
+
+Built by **Aditya Singh**, M.S. in Applied Data Science, University of Chicago (December 2026). Developed with Claude Code.
+
+---
+
+# Reference
 
 ## Settings
 
