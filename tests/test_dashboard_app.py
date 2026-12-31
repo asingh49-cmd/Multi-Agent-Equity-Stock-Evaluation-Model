@@ -433,7 +433,7 @@ class TestPerformancePage:
 
 
 class TestGlossary:
-    TERMS = "Terms used on this site"
+    TERMS = "Terms used on this dashboard"
 
     def test_it_is_under_every_page(self, monkeypatch, tmp_path):
         write_street(tmp_path, [street("AAA", day=soon(2))])
