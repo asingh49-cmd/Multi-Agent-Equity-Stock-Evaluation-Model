@@ -2120,14 +2120,15 @@ and no feature or check was built on them.
 **3. Round 3, a random draw** (seed 20261231, 15 names from the 343 not seen before; ACN, ADI, AWK, CMG, CNP, DRI, GD, GEV, GIS, HUBB,
 LEN, NUE, ROIV, TGT, YUM). 179 quarters matched. Beat/miss sign agrees in 174 of 179: four where one vendor shows exactly in line
 and the other a beat or miss, and one beat against a miss (NUE 2026-10-26, where the estimates differ by 12 cents). Estimate
-within $0.02 in 166 of 179 (93%). 13 quarters outside the band: 8 with reported figures agreeing (estimate gap up to $0.15),
-5 where both differ (ROIV three, TGT two), plus 2 where the estimate agrees and the reported figure differs (LEN, ROIV).
+within $0.02 in 166 of 179 (93%). 15 quarters have a figure outside the band: 8 with reported figures agreeing (estimate gap up
+to $0.15), 5 where both differ (ROIV three, TGT two) and 2 where the estimate agrees and the reported figure differs (LEN, ROIV);
+the 13 estimate gaps are the first two groups.
 Signals: `mean_surprise_4` moved by 2 points or more for 2 of 15 names, by 5 or more for 1 (TGT, 26.9 to 10.5 on one side); `beat_rate_8`
-moved by a quarter or more for 2 (NUE, ROIV); the last surprise changed sign for none.
+moved by one quarter's worth (0.125, one beat in eight) or more for 2 (NUE, ROIV); the last surprise changed sign for none.
 
 **Pooled, the two random draws (rounds 2 and 3, 40 names, 468 quarters).** Sign agrees in 458 (97.9%): 8 quarters one vendor in
 line and the other not, 2 a beat against a miss. Estimate within $0.02 in 442 (94.4%). `mean_surprise_4` moved by 2 points or more
-for 8 of 40 names (20%) and by 5 or more for 4 (10%); `beat_rate_8` by a quarter or more for 5 (12.5%); the last surprise changed sign
+for 8 of 40 names (20%) and by 5 or more for 4 (10%); `beat_rate_8` by 0.125 or more for 5 (12.5%); the last surprise changed sign
 for 0. The first 25-name draw alone gave 24% and 12% on the two surprise thresholds; round 3 alone gave 13% and 7%.
 
 **Reading.** Which side of the estimate the reported figure falls on is stable across the two vendors (about 98%), so the
