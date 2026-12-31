@@ -58,6 +58,29 @@ and ranks nothing.
 
 The full specification is [SPEC.md](SPEC.md), and every experiment, dated, is in [docs/eval_log.md](docs/eval_log.md).
 
+## Why it is built this way
+
+Some of the data choices and later iterations, and the reason for each:
+
+- **Started from filings, not consensus.** The first target was the surprise in first-filed GAAP EPS from SEC data, because analyst
+  consensus is not free as point-in-time data. First-filed values mean a later restatement can never leak backward.
+- **Then added consensus, and a replication.** Once a free source (Yahoo) was in hand, a pre-registered test asked whether
+  the street surprise relates to the stock's reaction more closely than the filings-based one. A replication on 100 more
+  companies followed the first small sample, so conclusions did not rest on nine names.
+- **Cross-checked the consensus source.** Yahoo is unofficial and served two slightly different histories on pulls made
+  minutes apart. A retry guard keeps the log on one version, and a second-source and filings check showed the two versions
+  reflect different EPS bases. The dashboard now says so, and any new experiment has to pick its basis in advance.
+- **Paid data tried once, with a cap.** Minute bars (Databento) were bought for a single experiment on reaction size, priced
+  before each request and capped. They did not help, so the project stayed on free data.
+- **Model output kept out of backtests.** A model that has read the future cannot be replayed as of a past date, so
+  briefs and news notes are live-only and the forward test is the way to evaluate them.
+- **Strict checks on news.** Live runs found quote-page and price-move headlines, social posts and a stale page with the
+  wrong date, so the news agent uses an allowlist of sources and code filters, not a blocklist. The first claim the
+  judge flagged was a real overreach (a brand name the quote did not contain), which added the repair step. Notes are
+  published only after a pull-request review.
+- **The dashboard does not rank.** A higher P(beat) is not a better pick, so the table is ordered by release date beside
+  its baselines, and the spotlight picks names by the size of recent surprises, never by the model's score.
+
 ## Scope and design choices
 
 The project is built on free and open data by design, so anyone can rerun it. That sets the scope.
@@ -110,10 +133,6 @@ Actions; see `docs/spotlight_news.md` and `docs/dashboard_hosting.md`.
 - **More agents.** An agent is a LangGraph subgraph with its own state and tests; it returns claims under the citation
   contract (SPEC.md section 5) and is checked by the same verifier. The news agent (`newsbrief.py`) is the shortest worked
   example.
-
-## About
-
-Built by **Aditya Singh**, M.S. in Applied Data Science, University of Chicago (December 2026). Developed with Claude Code.
 
 ---
 
