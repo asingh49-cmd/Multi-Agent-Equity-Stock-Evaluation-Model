@@ -1,59 +1,129 @@
 # Multi-Agent Equity Stock Evaluation Model
 
-A research-prioritization tool for equities. LLM agents turn SEC filings and alternative data into structured,
-timestamped features, each claim backed by a source link and a quote that is verified in code. A transparent model ranks
-a small universe of stocks, and an interactive dashboard shows the ranking, the evidence behind each row, and how the
-model has performed.
+[![ci](https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model/actions/workflows/ci.yml)
 
-> **Status: early build.**
->
-> **What works.**
-> - Three agents: one writes a cited brief from an earnings filing (8-K, 6-K), one describes the changes between two
->   years' risk factors (10-K), and one looks up news for the names on the dashboard's spotlight page (Tavily, an
->   allowlist of sources, every claim checked in code against its quote and published only after a pull-request review).
-> - A dataset of earnings events, a transparent model with a walk-forward backtest, and an append-only,
->   hash-chained forward-test log with a weekly workflow.
-> - A hosted, read-only dashboard with two pages (a spotlight of names reporting soon, and the forward log, unranked):
->   https://agentic-equity-evaluation.streamlit.app
->
-> **What the evaluation shows.** The backtest does not show the model beating a simple baseline (last quarter's SUE class),
-> its return model is no better than predicting zero, and a pre-registered reaction-size model does not beat each
-> company's own average reaction. A decision tree and a random forest do not beat their baselines either, and adding
-> intraday minute-bar signals does not improve the size forest. A pre-registered replication on 100 further S&P 500
-> companies (about 3,800 rows) found the same: no model beats its baseline at the level it was held to. A separate
-> pre-registered test with analyst-consensus data (Yahoo, single source) found that the street surprise tracks the 5-day
-> reaction about three times as closely as the GAAP SUE does (rank correlation +0.25 against +0.09), and that recent beat
-> history predicts whether a company beats consensus with slightly better probabilities than its own long-run beat rate
-> (a 3% log-loss gain, no accuracy gain, and the bar was probably stale). That model has not been forward-tested: the
-> forward log has no graded results yet.
->
-> **Not built.** The dashboard's evidence and performance pages, an alt-data node in the run graph (the news agent runs on
-> its own and is not wired into `run`), and a fundamentals node.
->
-> What has been measured, and its limits, is in [docs/eval_log.md](docs/eval_log.md).
+**Goal.** Build, and honestly evaluate, a research-prioritization tool for equities. LLM agents read SEC filings and news
+and write short summaries in which every claim carries a source link and a verbatim quote that code checks. A transparent
+model estimates whether a company will beat analyst consensus at its next earnings release. Every prediction is written
+to a tamper-evident log *before* the release and graded after it. The point of the project is the evaluation discipline:
+point-in-time data, walk-forward tests, pre-registered experiments, and results reported even when they are null.
 
-**This is research prioritization, not investment advice.** It makes no buy or sell recommendations.
+### Live dashboard: [agentic-equity-evaluation.streamlit.app](https://agentic-equity-evaluation.streamlit.app)
 
-## Design priorities
+Read-only, no account needed. A solo portfolio project for finance and quant analyst roles. **Research prioritization,
+not investment advice:** it makes no buy or sell recommendations and ranks nothing.
 
-1. **Evaluation honesty:** point-in-time data, walk-forward splits, a committed forward-test log, and sample sizes
-   stated with every result.
-2. **Traceability:** every sourced claim cites its filing or article and includes an exact quote that code checks
-   against the stored source text.
+## What it does
 
-## Quick start
+- **Three agents** that read and describe, while code does everything else. One writes a cited brief from an earnings
+  filing (8-K, 6-K). One describes what changed between two years' risk factors (10-K). One looks up news for the names on
+  the dashboard's spotlight page (Tavily, an allowlist of sources). A claim is published only if code finds its quote in the
+  stored source text and its numbers in the quote; a second model's doubts are a flag, never a gate.
+- **A transparent model and a forward test.** A logistic model on code-only signals gives P(beat) for about 390 large US
+  companies. The scores go into an append-only, hash-chained log (committed to this repository) before each release, and a
+  weekly GitHub Actions workflow grades them after it.
+- **A hosted dashboard** with a spotlight of names reporting soon (chosen and written by code from the log) and the forward
+  log itself, unranked, with each number beside the baselines it has to beat.
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/). You also need a Google Gemini API key.
+## What it found so far
+
+This is an early build, and these are the results as they stand. The details and limits of each are in
+[docs/eval_log.md](docs/eval_log.md).
+
+- **The backtest does not show the model beating a simple baseline** (last quarter's SUE class). Its return model is no
+  better than predicting zero, and a pre-registered reaction-size model does not beat each company's own average
+  reaction. A decision tree and a random forest do not beat their baselines either, and adding intraday minute-bar signals
+  does not improve the size forest. A pre-registered replication on 100 further S&P 500 companies (about 3,800 rows) found
+  the same: no model beats its baseline at the level it was held to.
+- **A separate pre-registered test with analyst-consensus data** (Yahoo, single source) found that the street surprise
+  tracks the 5-day reaction about three times as closely as the GAAP SUE does (rank correlation +0.25 against +0.09), and
+  that recent beat history predicts whether a company beats consensus with slightly better probabilities than its own
+  long-run beat rate (a 3% log-loss gain, no accuracy gain, and the bar was probably stale).
+- **That model has not been forward-tested yet.** The forward log has no graded results. A first reading needs 500 graded
+  releases across two quarters.
+- **A data check changed how the consensus data is described.** Against a second source and the companies' own
+  earnings releases, Yahoo's "reported EPS" turned out to be GAAP for some companies and adjusted for others, and two saved
+  Yahoo pulls differ in places because they are on different bases. A beat or miss call is the same in both pulls in 99.2% of
+  quarters; the size of a surprise is not. The dashboard says so.
+
+## Methodology
+
+1. **Point-in-time data.** Every filing and every data pull is stored once, with its source URL and its publish and
+   retrieval times, and never edited. A feature is usable only if it was public before the moment it is used.
+2. **Agents describe; code verifies.** Every sourced claim has a link and an exact quote. The verifier (the quote exists in
+   the stored text, its numbers match) is the only hard gate. A faithfulness judge flags doubtful claims; in the news agent a
+   flagged claim gets one repair attempt that has to pass the same code check. Anything a model produces is live-only and is never used as
+   backtest evidence, because it cannot be rebuilt as of a past date without look-ahead.
+3. **A transparent model and honest baselines.** Code-only signals, a logistic model, walk-forward splits by quarter, naive
+   baselines on the same rows, and 95% intervals that resample whole quarters. Experiments are pre-registered, the number of
+   things tried is stated, and null results are reported as null.
+4. **A forward test as the real test.** The backtest is a reconstruction (data fetched after the events). The forward log is
+   hash-chained and append-only, so editing an old entry is detected and further writes are refused. Grades are written
+   to a separate file after the outcome exists.
+5. **Second-source checks.** The consensus data was spot-checked against Alpha Vantage on seeded samples and against the
+   companies' own earnings releases, and the findings, including the ones that went against the project, are recorded.
+6. **Engineering.** Over 950 offline tests, CI on every push, hard cost caps on every model call (checked before the call),
+   tracing with Arize Phoenix, and scheduled workflows that never commit news to `main` without a pull-request review.
+
+The full specification is [SPEC.md](SPEC.md). Every experiment, dated, with what was and was not established, is in
+[docs/eval_log.md](docs/eval_log.md).
+
+## Constraints, and what would improve on them
+
+The project was built on free or low-cost data and small caps. These are the limits that follow, and what would lift each.
+
+| Constraint | Effect | What would improve it |
+|---|---|---|
+| **No paid data sources.** SEC EDGAR, Yahoo Finance (unofficial, via `yfinance`) and the free tiers of Tavily and Alpha Vantage. One capped paid pull (Databento minute bars, $6.72) for a single experiment. | Analyst consensus comes from one undocumented source with no point-in-time history, so the street-surprise history is reconstructed and labelled so. Yahoo's "reported" and "estimate" have no stated definition (see the data check above). | A licensed point-in-time consensus feed (IBES, FactSet or similar) would remove the single source, fix the basis, and allow a clean backtest of the street surprise. |
+| **Free-tier limits.** Alpha Vantage: 25 requests a day. Tavily: 1,000 credits a month. | The second-source check covers about 45 names, not the universe. News covers at most six names a week. | Paid tiers, or a wider sample over several days. |
+| **Language-model output cannot be backtested.** | Briefs and news notes are live-only; they are shown, never scored. | Only a forward test can evaluate them. |
+| **Small samples, short history.** The backtests use 9 names, then 100 more. The forward log started in December 2026. | Results are descriptive. The forward test cannot be read yet. | Time (earliest first reading around May 2027, my estimate) and a wider universe. |
+| **Redistribution terms of some sources are unread** (Yahoo, Alpha Vantage). | Their raw data is not published here and the dashboard shows no analyst estimates, only figures derived from the log. | Read or license the terms. |
+| **Per-run cost caps** on every model call. | Large batches are capped by design. | Raise the caps. |
+
+## Replicate it
+
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+**Without any keys** (see the dashboard and run the checks on your own machine):
 
 ```bash
 git clone https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model.git
 cd Multi-Agent-Equity-Stock-Evaluation-Model
-uv sync                                   # create the environment
-uv run pytest                             # offline tests; need no .env and no network
-cp .env.example .env                      # then fill it in (next section); .env is gitignored
-uv run python -m equity_agents check --live      # confirms the settings and that your key can use the model ids
-uv run python -m equity_agents brief --ticker PRGS --judge --cap 1
+uv sync --group dashboard
+uv run pytest                                   # offline tests; need no .env and no network
+uv run streamlit run dashboard/app.py           # the dashboard, reading the committed forward log
 ```
+
+**With keys** (run the agents and rebuild the data): you need a Google Gemini API key and an identifying SEC user agent.
+
+```bash
+cp .env.example .env                            # then fill it in (see Settings below); .env is gitignored
+uv run python -m equity_agents check --live     # confirms the settings and that your key can use the model ids
+uv run python -m equity_agents brief --ticker PRGS --judge --cap 1
+uv run python -m equity_agents dataset build    # earnings events from EDGAR and Yahoo: no model, no cost
+uv run python -m equity_agents model backtest   # the walk-forward backtest and its baselines
+```
+
+The numbers quoted above can be traced to their runs in [docs/eval_log.md](docs/eval_log.md). The Databento experiment needs a
+paid key and is optional. The weekly workflows run on GitHub Actions; see `docs/spotlight_news.md` and
+`docs/dashboard_hosting.md`.
+
+## Expand it
+
+- **Better consensus data.** Replace the Yahoo fetcher in `consensus.py` with a licensed point-in-time feed and rerun
+  the pre-registered street-surprise test. The basis of the street figures is an open decision for any new experiment (SPEC.md
+  section 12).
+- **A fundamentals node.** Code-only earnings-quality measures from SEC XBRL (SPEC.md section 13.2), shown as context first,
+  tested as a new pre-registered model only if wanted.
+- **Data versioning.** DVC with a private bucket, so every log entry can be traced to the exact bytes behind it (SPEC.md
+  section 13.1).
+- **More dashboard pages.** A performance page, a "just reported" section and a filing drill-down are specified in SPEC.md
+  section 8 and not built.
+- **Another agent.** An agent is a LangGraph subgraph with its own state and tests; it reads sources, returns claims under the
+  citation contract (SPEC.md section 5), and is checked by the same verifier. The news agent (`newsbrief.py`) is the shortest
+  worked example.
+- **Another model vendor.** Model ids come from settings and prices from `pricing.py`; the LLM client is one module.
 
 ## Settings
 
@@ -168,16 +238,6 @@ uv run --group dashboard streamlit run dashboard/app.py   # the dashboard: reads
 
 Deleting `data/raw/` is safe for the commands above (filings are fetched again), but it discards the record of when each
 document was first seen, which the point-in-time rules depend on.
-
-## A limit of the consensus data
-
-The street-beat work uses Yahoo Finance's earnings table (one source), which defines neither its estimate nor its reported
-EPS. Checked against the companies' own releases, Yahoo's reported figure is the company's adjusted EPS for some companies
-and the GAAP figure for others, and two saved Yahoo pulls differ in places because they are on different bases. A
-beat or miss call is the same in both pulls in 99.2% of quarters; the size of a surprise is not, and for a quarter with a
-large one-off item a surprise can be wrong-basis (an adjusted estimate against a GAAP figure). The model and its log are
-frozen on the pull they were built from. The numbers, the quarters checked and what was not established are in
-[docs/eval_log.md](docs/eval_log.md) (2026-12-30), and the open design decision for a next experiment is in SPEC.md section 12.
 
 ## Tests and evals
 
