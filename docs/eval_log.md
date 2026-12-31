@@ -2019,3 +2019,28 @@ The forward test shows 0 of 500 graded releases. All of it is a backtest on data
 **Not done.** The rows are static until the experiments are rerun and `performance build` is run again by hand. Forward-test
 results are not on the page yet because there are none. The page has not been viewed in a browser (this machine has none);
 it renders without error headless, against the real file and in 7 tests.
+
+## 2026-12-31: Alpha Vantage requests, three tasks (plan written before any request)
+
+The quota should be free from 06:03 UTC (the rolling window the `crosscheck` ledger uses; the 25 requests of 2026-12-30 were
+made between 06:03 and 06:04). **25 requests, split 8 + 2 + 15.** Alpha Vantage's figures stay local (its redistribution
+terms are unread): nothing from it goes on the dashboard.
+
+1. **The names the spotlight page will show (8 requests, chosen, not drawn):** STZ, DAL, UNH, DHI, FAST, JBHT, MMM, PRGS
+   (the names expected to report on 2027-01-06, -12, -15 and -19, the first releases of the season). `crosscheck --tickers`,
+   which records them as chosen. Reported: for each name, Yahoo's reported figure and estimate against Alpha Vantage's for the
+   quarters since 2024-01-01, and the three signals (and so the card's average surprise) on each source's figures
+   (`evals/crosscheck_sensitivity.py`). This closes the STZ gap: the reported side matched the company's releases, the estimate
+   side was never checked. Because the names are chosen, no agreement rate from this part is read as a sample rate.
+2. **Two endpoint probes (2 requests, `crosscheck --probe`, asked about STZ):** `EARNINGS_ESTIMATES` (does it answer on this
+   key, is it free, does it carry dates for revisions, which is what point-in-time use would need) and `EARNINGS_CALENDAR`
+   (does it answer for one symbol, in what shape). The summary records shape only (keys, columns, counts); the raw answer is
+   saved locally. A refusal stops the probes.
+3. **Round 3, a random draw (15 requests):** `crosscheck --n 15 --seed 20261231 --exclude-seen`, one pull (the latest in
+   `data/consensus/live`), names never used by an earlier check. Same readouts as round 2: estimate and reported agreement
+   within $0.02 over released quarters since 2024-01-01, beat/miss agreement in whole cents, and the signal sensitivity. Pooled with
+   round 2 (seed 20261230) that makes 40 random names; each round is also shown on its own. As before, not the pre-registered
+   draw, so no formal use of the 90% bar. No band, rule or name is changed after seeing a result.
+
+Order: part 1, part 3, part 2 is not required; the three are separate commands and a refusal in one does not decide the others,
+except that a quota refusal means stop for the day.

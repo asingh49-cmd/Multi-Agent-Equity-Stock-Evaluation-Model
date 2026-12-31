@@ -22,7 +22,7 @@ import json
 import math
 import random
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -136,12 +136,21 @@ def changed_names(base: Mapping, other: Mapping, since: date) -> set[str]:
     return out
 
 
-def draw_sample(universe: Sequence[str], changed: Sequence[str], *, n: int, seed: int = SEED) -> dict:
+def draw_sample(
+    universe: Sequence[str],
+    changed: Sequence[str],
+    *,
+    n: int,
+    seed: int = SEED,
+    exclude: Collection[str] = (),
+) -> dict:
     """Seeded and reproducible: about half from names the pulls disagree on (so the check can tell the versions
-    apart), the rest from the others. With no disagreement, all of it comes from the universe."""
+    apart), the rest from the others. With no disagreement, all of it comes from the universe. Names in ``exclude``
+    (for example those an earlier check already used) are never drawn."""
     if not 1 <= n <= DAILY_QUOTA:
         raise CrosscheckError(f"the sample must be between 1 and {DAILY_QUOTA} names (the free daily quota), not {n}")
-    pool = sorted(set(universe))
+    skip = set(exclude)
+    pool = sorted(set(universe) - skip)
     chg = sorted(set(changed) & set(pool))
     rest = [t for t in pool if t not in set(chg)]
     rng = random.Random(seed)
@@ -152,11 +161,46 @@ def draw_sample(universe: Sequence[str], changed: Sequence[str], *, n: int, seed
         "seed": seed,
         "n": n,
         "universe": len(pool),
+        "excluded_seen": len(skip & set(universe)),
         "disagreeing_names": len(chg),
         "names": [*from_changed, *from_rest],
         "from_disagreeing": from_changed,
         "from_rest": from_rest,
     }
+
+
+def choose_sample(universe: Sequence[str], names: Sequence[str]) -> dict:
+    """A sample the owner names instead of a draw (for example the companies the dashboard is about to show). Recorded
+    as chosen, never as drawn, so a reader can tell the two apart and no rate from it is read as a random-sample
+    rate."""
+    wanted = list(dict.fromkeys(n.strip().upper() for n in names if n.strip()))
+    if not 1 <= len(wanted) <= DAILY_QUOTA:
+        raise CrosscheckError(f"name between 1 and {DAILY_QUOTA} companies, not {len(wanted)}")
+    unknown = [n for n in wanted if n not in set(universe)]
+    if unknown:
+        raise CrosscheckError(f"not in the saved pull: {', '.join(unknown)}")
+    return {
+        "seed": None,
+        "chosen": True,
+        "n": len(wanted),
+        "universe": len(set(universe)),
+        "excluded_seen": 0,
+        "disagreeing_names": 0,
+        "names": wanted,
+        "from_disagreeing": [],
+        "from_rest": wanted,
+    }
+
+
+def seen_names(directory: Path | str) -> set[str]:
+    """Every name an earlier crosscheck report in ``directory`` sampled, drawn or chosen."""
+    out: set[str] = set()
+    for f in Path(directory).glob("crosscheck_*.json"):
+        try:
+            out |= set(json.loads(f.read_text(encoding="utf-8"))["sample"]["names"])
+        except (ValueError, KeyError, TypeError):
+            continue
+    return out
 
 
 # --- the comparison --------------------------------------------------------------------------------------------
@@ -357,11 +401,16 @@ def _pct(a: int, b: int) -> str:
 
 def format_report(rep: dict) -> list[str]:
     s = rep["sample"]
+    how = (
+        "names chosen by the owner, not drawn"
+        if s.get("chosen")
+        else f"seed {s['seed']}; {len(s['from_disagreeing'])} from the {s['disagreeing_names']} names the pulls "
+        f"disagree on, {len(s['from_rest'])} from the rest of {s['universe']}"
+        + (f", {s['excluded_seen']} names seen before excluded" if s.get("excluded_seen") else "")
+    )
     lines = [
         f"crosscheck: Alpha Vantage spot check of {rep['fetched']} of {len(s['names'])} sampled names "
-        f"(seed {s['seed']}; {len(s['from_disagreeing'])} from the {s['disagreeing_names']} names the pulls "
-        f"disagree on, {len(s['from_rest'])} from the rest of {s['universe']}); quarters since {rep['since']}; "
-        f"agreement is within ${rep['tolerance']:.2f}",
+        f"({how}); quarters since {rep['since']}; agreement is within ${rep['tolerance']:.2f}",
     ]
     for lab, t in rep["per_pull"].items():
         lines.append(
@@ -388,6 +437,65 @@ def format_report(rep: dict) -> list[str]:
         "nothing in the forward log was changed"
     )
     return lines
+
+
+# --- endpoint probes -------------------------------------------------------------------------------------------
+
+PROBE_FUNCTIONS = ("EARNINGS_ESTIMATES", "EARNINGS_CALENDAR")
+PROBE_DIR = "probe"
+
+
+def http_probe(key: str, function: str, symbol: str, get: Callable | None = None) -> tuple[int, str, str]:
+    """One GET of another endpoint: (status, content type, body text). Errors name the exception's type only."""
+    import httpx
+
+    params = {"function": function, "symbol": symbol, "apikey": key}
+    if function == "EARNINGS_CALENDAR":
+        params["horizon"] = "3month"
+    try:
+        r = (get or httpx.get)(AV_URL, params=params, timeout=60.0)
+    except Exception as exc:
+        raise CrosscheckError(f"the {function} request failed ({type(exc).__name__})") from None
+    return r.status_code, r.headers.get("content-type", ""), r.text
+
+
+def summarize_probe(function: str, status: int, content_type: str, body: str) -> dict:
+    """What an endpoint answered, as facts about its shape. No data values and no key: only keys, counts and columns."""
+    out: dict = {"function": function, "http_status": status, "content_type": content_type.split(";")[0].strip()}
+    if status != 200:
+        out["outcome"] = f"HTTP {status}"
+        return out
+    text = body.strip()
+    try:
+        data = json.loads(text)
+    except ValueError:
+        lines = text.splitlines()
+        out["outcome"] = "csv" if lines and "," in lines[0] else "unreadable"
+        if out["outcome"] == "csv":
+            out["columns"] = [c.strip() for c in lines[0].split(",")]
+            out["rows"] = len(lines) - 1
+        return out
+    for k in REFUSAL_KEYS:
+        if isinstance(data, dict) and k in data:
+            out["outcome"] = "refused"
+            out["message"] = str(data[k])[:240]
+            return out
+    if isinstance(data, dict) and "Error Message" in data:
+        out["outcome"] = "error"
+        out["message"] = str(data["Error Message"])[:240]
+        return out
+    out["outcome"] = "json"
+    out["keys"] = {k: (len(v) if isinstance(v, list | dict) else type(v).__name__) for k, v in dict(data).items()}
+    return out
+
+
+def save_probe(directory: Path | str, function: str, symbol: str, body: str, now: datetime) -> Path:
+    """Local only: the raw answer, for reading by eye."""
+    d = Path(directory) / PROBE_DIR
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{now.strftime('%Y%m%dT%H%M%SZ')}_{function}_{symbol}.txt"
+    path.write_text(body, encoding="utf-8")
+    return path
 
 
 def save_report(directory: Path | str, rep: dict, raw: Mapping[str, Mapping], now: datetime) -> Path:

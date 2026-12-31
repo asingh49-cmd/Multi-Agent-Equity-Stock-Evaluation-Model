@@ -191,6 +191,9 @@ class Deps:
     page: Callable[[str], bytes] | None = None  # None means a real HTTP GET (the constituent list)
     yahoo: Callable[[str], list[dict]] | None = None  # None means yfinance's earnings table (consensus)
     alphavantage: Callable[[str], Any] | None = None  # None means Alpha Vantage's EARNINGS endpoint with the key
+    alphavantage_probe: Callable[[str, str], tuple[int, str, str]] | None = (
+        None  # (function, symbol) -> status, type, body
+    )
     sleep: Callable[[float], None] | None = None  # None means time.sleep (the pause between Yahoo pull attempts)
     tavily: Callable[[Any], Any] | None = None  # request body -> reply; None means Tavily's search, with the key
 
@@ -1010,8 +1013,53 @@ def cmd_streetforward(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _crosscheck_probes(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
+    """Ask Alpha Vantage's other endpoints one question each, report only what shape the answer has, keep it locally."""
+    root = Path(args.data_dir)
+    ledger_dir = root / "crosscheck"
+    clock = deps.now or (lambda: datetime.now(UTC))
+    functions = [f.strip().upper() for f in args.probe]
+    bad = [f for f in functions if f not in xc.PROBE_FUNCTIONS]
+    if bad:
+        raise CliError(f"--probe takes one of {', '.join(xc.PROBE_FUNCTIONS)}, not {', '.join(bad)}")
+    used = xc.ledger_used(ledger_dir, clock())
+    if used + len(functions) > xc.DAILY_QUOTA:
+        raise CliError(
+            f"{len(functions)} more requests would pass the {xc.DAILY_QUOTA} a day this command has counted "
+            f"({used} in the last 24 hours). Wait"
+        )
+    symbol = args.probe_symbol.strip().upper()
+    if deps.alphavantage_probe is not None:
+        get = deps.alphavantage_probe
+    else:
+        key = os.environ.get("ALPHA_VANTAGE_API_KEY", "").strip()
+        if not key:
+            raise CliError("ALPHA_VANTAGE_API_KEY is not set; add it to .env and run `check`")
+
+        def get(function: str, sym: str) -> tuple[int, str, str]:
+            return xc.http_probe(key, function, sym)
+
+    for i, function in enumerate(functions):
+        if i and deps.alphavantage_probe is None:
+            time.sleep(xc.PAUSE_SECONDS)
+        now = clock()
+        xc.ledger_add(ledger_dir, now, 1)
+        status, ctype, body = get(function, symbol)
+        summary = xc.summarize_probe(function, status, ctype, body)
+        path = xc.save_probe(ledger_dir, function, symbol, body, now)
+        out.write(
+            f"{function} for {symbol}: {json.dumps(summary, sort_keys=True)}\n  raw answer saved locally: {path}\n"
+        )
+        if summary.get("outcome") == "refused":
+            out.write("STOPPED: Alpha Vantage refused a request; no more were sent\n")
+            return EXIT_INCOMPLETE
+    return EXIT_OK
+
+
 def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     root = Path(args.data_dir)
+    if args.probe:
+        return _crosscheck_probes(args, deps, out)
     paths = [Path(x) for x in args.pull] or sorted((root / "consensus" / "live").glob("pull_*.json"))[-1:]
     if not paths:
         raise CliError(
@@ -1032,13 +1080,22 @@ def cmd_crosscheck(args: argparse.Namespace, deps: Deps, out: TextIO) -> int:
     for lab in labels[1:]:
         changed |= xc.changed_names(base, pulls[lab], since)
     universe = sorted(set.intersection(*(set(p) for p in pulls.values())))
-    sample = xc.draw_sample(universe, sorted(changed), n=args.n, seed=args.seed)
-    out.write(
-        f"draw: {len(sample['names'])} names, seed {sample['seed']}, from {sample['universe']} names in every pull; "
-        f"{sample['disagreeing_names']} disagree between the pulls since {since}, "
-        f"{len(sample['from_disagreeing'])} of them drawn\n"
-        f"names: {', '.join(sample['names'])}\n"
-    )
+    if args.tickers:
+        sample = xc.choose_sample(universe, args.tickers.split(","))
+        out.write(
+            f"chosen: {len(sample['names'])} names, not drawn, from {sample['universe']} names in every pull\n"
+            f"names: {', '.join(sample['names'])}\n"
+        )
+    else:
+        seen = xc.seen_names(root / "crosscheck") if args.exclude_seen else ()
+        sample = xc.draw_sample(universe, sorted(changed), n=args.n, seed=args.seed, exclude=seen)
+        seen_note = f" ({sample['excluded_seen']} seen before, excluded)" if args.exclude_seen else ""
+        out.write(
+            f"draw: {len(sample['names'])} names, seed {sample['seed']}, from {sample['universe']} names in every "
+            f"pull{seen_note}; {sample['disagreeing_names']} disagree between the pulls since {since}, "
+            f"{len(sample['from_disagreeing'])} of them drawn\n"
+            f"names: {', '.join(sample['names'])}\n"
+        )
     ledger_dir = root / "crosscheck"
     used = xc.ledger_used(ledger_dir, now)
     out.write(
@@ -1341,6 +1398,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--n", type=int, default=xc.DEFAULT_SAMPLE, help=f"names to check, at most {xc.DAILY_QUOTA}")
     p.add_argument("--seed", type=int, default=xc.SEED, help="seed for the draw (recorded in the report)")
     p.add_argument("--since", default=xc.DEFAULT_SINCE, help="compare quarters released on or after this date")
+    p.add_argument("--tickers", help="comma-separated names to check instead of a draw (recorded as chosen, not drawn)")
+    p.add_argument("--exclude-seen", action="store_true", help="never draw a name an earlier check already used")
+    p.add_argument(
+        "--probe",
+        action="append",
+        default=[],
+        metavar="FUNCTION",
+        help=f"ask another endpoint one question ({', '.join(xc.PROBE_FUNCTIONS)}); no draw is made",
+    )
+    p.add_argument("--probe-symbol", default="STZ", help="the company a probe asks about (default STZ)")
     p.add_argument("--dry-run", action="store_true", help="show the draw and make no request")
     p.add_argument("--data-dir", default="data", help="holds consensus/ and crosscheck/ (default: data)")
 

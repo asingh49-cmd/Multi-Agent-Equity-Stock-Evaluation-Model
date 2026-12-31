@@ -311,3 +311,151 @@ class TestCommand:
     def test_a_bad_since_date_is_a_usage_error(self, tmp_path, capsys):
         code, _ = self.run(tmp_path, *self.pulls(tmp_path), "--since", "last year", "--dry-run")
         assert code != 0 and "--since must be a date" in capsys.readouterr().err
+
+
+class TestChosenAndSeen:
+    UNIVERSE = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+
+    def test_a_chosen_sample_is_recorded_as_chosen_and_never_as_drawn(self):
+        s = xc.choose_sample(self.UNIVERSE, ["bbb", " AAA ", "bbb"])
+        assert s["names"] == ["BBB", "AAA"] and s["chosen"] is True and s["seed"] is None
+        assert s["from_disagreeing"] == []
+
+    def test_a_chosen_name_not_in_the_pull_is_refused_by_name(self):
+        with pytest.raises(xc.CrosscheckError, match="ZZZ"):
+            xc.choose_sample(self.UNIVERSE, ["AAA", "ZZZ"])
+        with pytest.raises(xc.CrosscheckError):
+            xc.choose_sample(self.UNIVERSE, [])
+
+    def test_a_draw_never_picks_an_excluded_name(self):
+        for seed in range(20):
+            s = xc.draw_sample(self.UNIVERSE, [], n=3, seed=seed, exclude={"AAA", "BBB"})
+            assert not ({"AAA", "BBB"} & set(s["names"])) and s["excluded_seen"] == 2 and s["universe"] == 3
+
+    def test_seen_names_reads_earlier_reports_and_ignores_junk(self, tmp_path):
+        (tmp_path / "crosscheck_1.json").write_text(json.dumps({"sample": {"names": ["AAA", "BBB"]}}))
+        (tmp_path / "crosscheck_2.json").write_text(json.dumps({"sample": {"names": ["CCC"]}}))
+        (tmp_path / "crosscheck_3.json").write_text("{nope")
+        (tmp_path / "crosscheck_4.json").write_text(json.dumps({"other": 1}))
+        assert xc.seen_names(tmp_path) == {"AAA", "BBB", "CCC"}
+        assert xc.seen_names(tmp_path / "missing") == set()
+
+    def test_the_report_says_chosen_and_does_not_invent_a_seed(self):
+        rep = {
+            "sample": xc.choose_sample(self.UNIVERSE, ["AAA", "BBB"]),
+            "fetched": 2,
+            "since": "2024-01-01",
+            "tolerance": 0.02,
+            "per_pull": {},
+            "no_data": [],
+            "errors": {},
+            "refused": None,
+        }
+        head = xc.format_report(rep)[0]
+        assert "chosen by the owner, not drawn" in head and "seed" not in head
+
+
+class TestProbes:
+    def test_a_json_answer_is_summarised_by_its_shape_only(self):
+        body = json.dumps({"symbol": "STZ", "estimates": [{"eps": "1.0"}, {"eps": "2.0"}], "note": "x"})
+        s = xc.summarize_probe("EARNINGS_ESTIMATES", 200, "application/json; charset=utf-8", body)
+        assert s["outcome"] == "json" and s["keys"]["estimates"] == 2 and s["keys"]["symbol"] == "str"
+        assert "1.0" not in json.dumps(s)  # no data values in the summary
+
+    def test_a_csv_answer_gives_its_columns_and_row_count(self):
+        s = xc.summarize_probe(
+            "EARNINGS_CALENDAR", 200, "text/csv", "symbol,name,reportDate\nSTZ,Constellation,2027-01-06\n"
+        )
+        assert s["outcome"] == "csv" and s["columns"] == ["symbol", "name", "reportDate"] and s["rows"] == 1
+
+    def test_a_vendor_message_is_a_refusal_and_a_bad_status_is_named(self):
+        s = xc.summarize_probe("X", 200, "application/json", json.dumps({"Information": "premium endpoint"}))
+        assert s["outcome"] == "refused" and "premium" in s["message"]
+        assert xc.summarize_probe("X", 503, "", "")["outcome"] == "HTTP 503"
+        assert xc.summarize_probe("X", 200, "text/plain", "garbage")["outcome"] == "unreadable"
+
+    def test_the_request_carries_the_key_but_an_error_never_does(self):
+        seen = {}
+
+        class R:
+            status_code, headers, text = 200, {"content-type": "text/csv"}, "a,b\n1,2\n"
+
+        def get(url, params, timeout):
+            seen.update(params)
+            return R()
+
+        assert xc.http_probe("SECRETKEY", "EARNINGS_CALENDAR", "STZ", get=get) == (200, "text/csv", "a,b\n1,2\n")
+        assert seen["function"] == "EARNINGS_CALENDAR" and seen["horizon"] == "3month" and seen["apikey"] == "SECRETKEY"
+
+        def boom(url, params, timeout):
+            raise RuntimeError(f"failed for {params['apikey']}")
+
+        with pytest.raises(xc.CrosscheckError) as exc:
+            xc.http_probe("SECRETKEY", "EARNINGS_ESTIMATES", "STZ", get=boom)
+        assert "SECRETKEY" not in str(exc.value) and "RuntimeError" in str(exc.value)
+
+
+class TestCommandNewOptions:
+    def run(self, tmp_path, *argv, fetch=None, probe=None):
+        out = io.StringIO()
+        code = cli.main(
+            ["crosscheck", "--data-dir", str(tmp_path), *argv],
+            deps=cli.Deps(alphavantage=fetch, alphavantage_probe=probe, now=lambda: NOW),
+            out=out,
+        )
+        return code, out.getvalue()
+
+    def pull(self, tmp_path):
+        return ["--pull", str(write_pull(tmp_path, "pull_20261228T033200Z.json", NORMAL))]
+
+    def test_chosen_names_are_fetched_and_the_report_says_chosen(self, tmp_path):
+        code, text = self.run(
+            tmp_path,
+            *self.pull(tmp_path),
+            "--tickers",
+            "bbb,aaa",
+            fetch=lambda s: av_payload(("2026-02-11", "1.1", "1.0")),
+        )
+        assert code == 0 and "chosen: 2 names, not drawn" in text and "chosen by the owner, not drawn" in text
+        assert xc.ledger_used(tmp_path / "crosscheck", NOW) == 2
+
+    def test_a_chosen_name_that_is_not_in_the_pull_stops_before_any_request(self, tmp_path, capsys):
+        calls = []
+        code, _ = self.run(tmp_path, *self.pull(tmp_path), "--tickers", "AAA,ZZZ", fetch=calls.append)
+        assert code != 0 and calls == [] and "ZZZ" in capsys.readouterr().err
+
+    def test_exclude_seen_skips_names_an_earlier_report_used(self, tmp_path):
+        xc.save_report(
+            tmp_path / "crosscheck",
+            {"sample": {"names": ["AAA", "BBB"]}},
+            {},
+            NOW - timedelta(days=1),
+        )
+        code, text = self.run(tmp_path, *self.pull(tmp_path), "--n", "1", "--exclude-seen", "--dry-run")
+        assert code == 0 and "names: CCC" in text and "2 seen before, excluded" in text
+
+    def test_probes_save_the_raw_answer_count_the_requests_and_stop_at_a_refusal(self, tmp_path):
+        answers = {
+            "EARNINGS_ESTIMATES": (200, "application/json", json.dumps({"estimates": [1, 2, 3]})),
+            "EARNINGS_CALENDAR": (200, "application/json", json.dumps({"Information": "premium"})),
+        }
+        code, text = self.run(
+            tmp_path,
+            "--probe",
+            "earnings_estimates",
+            "--probe",
+            "EARNINGS_CALENDAR",
+            "--probe",
+            "EARNINGS_ESTIMATES",
+            probe=lambda f, s: answers[f],
+        )
+        assert code == cli.EXIT_INCOMPLETE and "STOPPED" in text and '"estimates": 3' in text
+        assert xc.ledger_used(tmp_path / "crosscheck", NOW) == 2  # the third was never sent
+        assert len(list((tmp_path / "crosscheck" / "probe").glob("*_EARNINGS_*_STZ.txt"))) == 2
+
+    def test_an_unknown_probe_and_a_full_quota_are_refused(self, tmp_path, capsys):
+        code, _ = self.run(tmp_path, "--probe", "OVERVIEW", probe=lambda f, s: (200, "", ""))
+        assert code != 0 and "--probe takes one of" in capsys.readouterr().err
+        xc.ledger_add(tmp_path / "crosscheck", NOW - timedelta(hours=2), 25)
+        code, _ = self.run(tmp_path, "--probe", "EARNINGS_CALENDAR", probe=lambda f, s: (200, "", ""))
+        assert code != 0 and "would pass the 25 a day" in capsys.readouterr().err
