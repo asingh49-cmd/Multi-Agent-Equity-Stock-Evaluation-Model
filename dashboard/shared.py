@@ -14,7 +14,7 @@ if importlib.util.find_spec("equity_agents") is None:  # a hosted install may no
 
 import streamlit as st  # noqa: E402
 
-from equity_agents.dashboard_data import StreetView, data_age_text  # noqa: E402
+from equity_agents.dashboard_data import GLOSSARY, StreetView, data_age_text  # noqa: E402
 
 REPO_URL = "https://github.com/asingh49-cmd/Multi-Agent-Equity-Stock-Evaluation-Model"
 
@@ -50,3 +50,9 @@ def title_row(title: str, icon: str, view: StreetView | None, now: datetime) -> 
                 help="Every entry's hash matches the one before it, so nothing has been edited or removed.",
             )
         st.badge(f"Logged {data_age_text(view.last_logged_at, now)}", icon=":material/schedule:", color="gray")
+
+
+def glossary_expander() -> None:
+    """The terms the pages use, in plain words. Drawn once by the app, so it appears under every page."""
+    with st.expander("Terms used on this site", icon=":material/menu_book:"):
+        st.table([{"Term": term, "Plain meaning": meaning} for term, meaning in GLOSSARY])

@@ -522,3 +522,44 @@ class TestMarkdownSafety:
         u = safe_link("https://example.com/a_(b)/c d[1]")
         assert "(" not in u and ")" not in u and "[" not in u and " " not in u
         assert u.startswith("https://example.com/a_")
+
+
+# --- the glossary ---------------------------------------------------------------------------------------------------
+
+
+def test_the_glossary_defines_each_term_once_and_covers_the_words_the_pages_use():
+    from equity_agents.dashboard_data import GLOSSARY
+
+    terms = [term for term, _ in GLOSSARY]
+    assert len(terms) == len(set(terms)), "a term is defined twice"
+    assert all(meaning.strip().endswith(".") for _, meaning in GLOSSARY)
+    for needed in (
+        "Beat",
+        "P(beat)",
+        "Consensus estimate",
+        "Reported EPS",
+        "Log loss",
+        "SUE",
+        "Baseline",
+        "5-day excess return",
+    ):
+        assert needed in terms, needed
+
+
+def test_the_glossary_says_p_beat_is_about_the_earnings_number_and_not_the_stock_move():
+    from equity_agents.dashboard_data import GLOSSARY
+
+    meaning = dict(GLOSSARY)["P(beat)"]
+    assert "not a forecast of the stock move" in meaning and "not a pick" in meaning
+
+
+def test_the_readme_table_is_the_glossary():
+    """The README table is generated from GLOSSARY. Regenerate it with glossary_markdown() if this fails."""
+    from pathlib import Path
+
+    from equity_agents.dashboard_data import glossary_markdown
+
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    start, end = "<!-- glossary:start -->\n", "\n<!-- glossary:end -->"
+    assert start in readme and end in readme
+    assert readme.split(start)[1].split(end)[0] == glossary_markdown()

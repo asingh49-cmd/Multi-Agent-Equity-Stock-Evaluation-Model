@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import streamlit as st  # noqa: E402
-from shared import REPO_URL  # noqa: E402
+from shared import REPO_URL, glossary_expander  # noqa: E402
 
 from equity_agents.dashboard_data import NOT_ADVICE  # noqa: E402
 
@@ -34,6 +34,7 @@ def main() -> None:
     )
     page.run()
     st.space("small")
+    glossary_expander()
     st.caption(NOT_ADVICE)
     st.caption(
         "Consensus data: Yahoo Finance via yfinance, single source. "

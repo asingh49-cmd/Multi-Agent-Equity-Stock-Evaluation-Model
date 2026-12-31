@@ -430,3 +430,25 @@ class TestPerformancePage:
         (tmp_path / "performance" / "results.json").write_text("{nope")
         at = run_performance(monkeypatch, tmp_path, results=False)
         assert not at.exception and "results file is missing or unreadable" in texts(at.info)
+
+
+class TestGlossary:
+    TERMS = "Terms used on this site"
+
+    def test_it_is_under_every_page(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA", day=soon(2))])
+        pages = {
+            "spotlight": run(monkeypatch, tmp_path),
+            "forward log": run_forward(monkeypatch, tmp_path),
+            "performance": run_performance(monkeypatch, tmp_path),
+        }
+        for name, at in pages.items():
+            text = blob(at)
+            assert self.TERMS in text, name
+            assert "probability of a beat at the company" in text, name  # no apostrophe: the blob escapes it
+            assert text.count(self.TERMS) == 1, name
+
+    def test_it_comes_before_the_footer_note(self, monkeypatch, tmp_path):
+        write_street(tmp_path, [street("AAA")])
+        text = blob(run(monkeypatch, tmp_path))
+        assert text.index(self.TERMS) < text.index("not investment advice")

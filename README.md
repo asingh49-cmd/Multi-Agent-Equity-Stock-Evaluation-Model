@@ -59,6 +59,31 @@ and ranks nothing.
 
 The full specification is [SPEC.md](SPEC.md), and every experiment, dated, is in [docs/eval_log.md](docs/eval_log.md).
 
+### Terms used on the dashboard
+
+The same table appears under every dashboard page.
+
+<!-- glossary:start -->
+| Term | Plain meaning |
+|---|---|
+| **Beat** | Reported earnings per share (EPS) above the consensus estimate by at least one cent, using Yahoo's figures from before the release. |
+| **P(beat)** | The fixed model's probability of a beat at the company's next release. It is not a forecast of the stock move and not a pick. |
+| **Consensus estimate** | The analysts' consensus EPS forecast, as Yahoo shows it before the release. One source, and Yahoo does not publish its definition. |
+| **Reported EPS** | Earnings per share as Yahoo records it for a release. For some companies and quarters it is the GAAP figure and for others an adjusted one. |
+| **GAAP and adjusted EPS** | GAAP follows accounting rules and includes one-off items. Adjusted EPS leaves some of them out, and companies and analysts define it differently. |
+| **Surprise %** | The percentage Yahoo reports for a release: roughly reported minus estimate, as a share of the estimate. Capped at 50% in the log so a tiny estimate cannot dominate. |
+| **Own beat rate (last 8)** | How often that company beat in its last eight quarters. |
+| **Pooled rate** | How often all companies' releases beat, taken together. |
+| **Baseline** | A simple rule the model has to do better than, scored on the same releases. |
+| **Log loss** | A score for probabilities. Lower is better, and a confident wrong answer costs the most. |
+| **Interval (95% or 99%)** | The range the true difference plausibly lies in, found by resampling whole calendar quarters. A range that includes zero means no distinguishable difference. |
+| **SUE** | Standardized unexpected earnings: the change in GAAP EPS from the same quarter a year earlier, in units of the company's own recent variability. |
+| **5-day excess return** | The stock's return over the five trading days after the release, minus a sector fund's return over the same days. |
+| **Rank correlation** | How closely two orderings of companies agree: +1 is identical, 0 is unrelated, -1 is reversed. |
+| **Backtest and forward test** | A backtest replays a model on past data (here fetched after the events). The forward test records each score before the release exists and grades it afterwards. |
+<!-- glossary:end -->
+
+
 ## Rationale
 
 Some of the data choices and later iterations, and the reason for each:
