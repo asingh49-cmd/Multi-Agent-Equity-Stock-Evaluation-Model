@@ -2140,3 +2140,10 @@ and Yahoo are not independent sources, so agreement is consistency and not proof
 not split-adjusted; and nothing here says which vendor is closer to the filing (the fair test on 12 pooled differences did that
 for the two Yahoo pulls, not for Alpha Vantage). No rule, band or name selection was changed. The daily allowance is used up until
 2027-01-01 06:04 UTC.
+
+**Fetch (2026-12-31).** With the owner's yes, `fundamentals build --fetch` downloaded SEC company facts for the 276 logged names that
+had none saved (one request each, at the client's own rate limit); all 395 logged names now have saved facts and none failed.
+`data/fundamentals/latest.json` (as of 2026-12-31, 420 KB) has: cash flow vs profit for 344 names, accruals 356, gross margin
+change 278, operating margin change 338, working capital change 376. The latest filing used is dated 2026-12-22, none after the
+as-of date (a test checks this on the committed file). The raw SEC files stay local and uncommitted. The 276 new names were not
+hand-checked against filings; the hand check covered META and WSM only.

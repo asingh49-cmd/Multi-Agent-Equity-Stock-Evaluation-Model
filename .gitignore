@@ -25,6 +25,8 @@ data/*
 !data/spotlight/**
 !data/performance/
 !data/performance/**
+!data/fundamentals/
+!data/fundamentals/**
 data/universe/raw/
 
 # Notebooks and OS noise
